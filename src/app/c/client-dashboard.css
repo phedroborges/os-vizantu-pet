@@ -1,0 +1,62 @@
+.cd-root {
+  --cd-purple: var(--brand, var(--vz-brand));
+  --cd-purple-strong: var(--brand-strong, var(--vz-brand-strong));
+  --cd-ink: var(--dark, var(--vz-text));
+  --cd-muted: var(--muted-text, var(--vz-text-muted));
+  --cd-line: var(--line, var(--vz-line));
+  min-height: 100vh;
+  background: var(--background, var(--vz-bg));
+  color: var(--cd-ink);
+  padding: 18px 14px 64px;
+}
+
+.cd-shell { width: min(100%, 1120px); margin: 0 auto; display: grid; gap: 22px; }
+.cd-deliveries { display: grid; gap: 8px; }
+.cd-delivery-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.cd-delivery-row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.cd-overlay { position: fixed; z-index: 60; inset: 0; overflow-y: auto; display: flex; align-items: flex-start; justify-content: center; padding: 18px 0 0; background: rgba(16, 10, 22, .68); backdrop-filter: blur(4px); overscroll-behavior: contain; }
+.cd-approval-modal { position: relative; width: 100%; display: flex; flex-direction: column; padding: 24px 18px max(28px, env(safe-area-inset-bottom)); background: var(--vz-panel); border: 1px solid var(--vz-line); border-top: 4px solid var(--cd-purple); box-shadow: var(--vz-shadow-lg); }
+.cd-approval-modal > h3 { max-width: 820px; padding-right: 48px; margin: 0 0 7px; font-size: clamp(22px, 3vw, 30px); font-weight: 720; line-height: 1.2; letter-spacing: -.025em; }
+.cd-approval-modal .cd-meta { margin-bottom: 12px; color: var(--cd-purple-strong); font-size: 10px; font-weight: 720; text-transform: uppercase; letter-spacing: .07em; }
+.cd-close { position: absolute; top: 14px; right: 14px; width: 36px; height: 36px; display: grid; place-items: center; border: 1px solid var(--cd-line); color: var(--cd-muted); background: var(--vz-panel); cursor: pointer; }
+.cd-description-empty { min-height: auto; color: var(--cd-muted); }
+.cd-material-link { min-height: 58px; display: flex; align-items: center; gap: 11px; margin: 0 0 16px; padding: 12px 16px; color: #fff; background: var(--cd-purple-strong); border-radius: var(--vz-r-md); text-decoration: none; }
+.cd-material-link > span { display: grid; gap: 2px; }
+.cd-material-link strong { font-size: 12px; }
+.cd-material-link small { color: var(--vz-brand-line); font-size: 10px; }
+/* A mesma tabela do roteiro, nas cores do painel do cliente. É o lugar onde
+   ela mais serve: quem aprova precisa ver de relance o que é imagem, o que é
+   fala e o que aparece escrito na tela. */
+.cd-script-table { margin: 10px 0 4px; }
+.cd-script-table .script-table th { color: var(--cd-purple-strong); border-bottom-color: var(--cd-line); }
+.cd-script-table .script-table td { border-bottom-color: var(--cd-line); }
+.cd-script-table .script-scene-label { color: var(--cd-ink); }
+.cd-script-table .script-lettering .script-cell-text { color: var(--cd-purple-strong); }
+.cd-reviewer-field { display: grid; gap: 6px; margin-top: 5px; color: var(--cd-muted); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .055em; }
+.cd-identify-modal { display: block; }
+.cd-identify-modal h3 { margin-top: 0; }
+/* .cd-meta é caixa-alta em pill curta; aqui é uma frase inteira, que em caixa
+   alta fica cansativa de ler justamente pra quem está com pressa. */
+.cd-identify-modal .cd-meta { margin-bottom: 14px; color: var(--cd-muted); font-size: 12px; font-weight: 500; line-height: 1.5; text-transform: none; letter-spacing: normal; }
+.cd-reviewer-field input[aria-invalid="true"] { border-color: var(--vz-amber-line); background: var(--vz-amber-bg); }
+.cd-reviewer-field input, .cd-approval-modal textarea { width: 100%; color: var(--cd-ink); background: var(--vz-panel); border: 1px solid var(--cd-line); border-radius: 0; font-size: 16px; text-transform: none; letter-spacing: normal; }
+.cd-reviewer-field input { min-height: 46px; padding: 0 12px; }
+.cd-approval-modal textarea { min-height: 100px; margin-top: 10px; padding: 12px; resize: vertical; }
+.cd-celebrate-icon { animation: cdCheckPop .5s cubic-bezier(.34,1.56,.64,1); }
+.cd-confetti-canvas { position: fixed; z-index: 80; inset: 0; pointer-events: none; }
+
+@keyframes cdCheckPop { 0% { transform: scale(.4); opacity: 0; } 60% { transform: scale(1.15); opacity: 1; } 100% { transform: scale(1); } }
+
+@media (min-width: 620px) {
+  .cd-root { padding: 26px 22px 80px; }
+  .cd-overlay { padding: clamp(30px, 6vh, 72px) 24px; }
+  .cd-approval-modal { max-width: 680px; padding: 34px 38px 40px; border-radius: var(--vz-r-xl); }
+  .cd-content-review-modal { max-width: 980px; }
+}
+
+@media (min-width: 800px) {
+  .cd-shell { gap: 28px; }
+}
+
+@media (prefers-reduced-motion: reduce) { .cd-celebrate-icon { transition: none; animation: none; } }

@@ -1,0 +1,123 @@
+"use client";
+import { useState, useSyncExternalStore } from "react";
+import { VzLoading } from "@/components/vz/loading";
+import { ProjetosView } from "@/components/projetos-view";
+import { ProjectProfileView } from "@/components/project-profile-view";
+import { abasDoProjeto } from "@/lib/permissions";
+import { projectSection } from "@/lib/project-overview";
+import { contractRequest, demoContracts, demoHistory, demoProfile, demoTeam } from "./demo-contracts";
+import { reports, managementSamples } from "./client-sample";
+import { DemoPlans, demoPlans } from "./planos/demo";
+import { isoDateInSaoPaulo } from "@/lib/dates";
+import type { Task, Plan, ProjectProfile } from "@/lib/types";
+import Link from "next/link";
+import { AdminShell } from "@/components/admin-shell";
+import { TarefasView } from "@/components/tarefas-view";
+import { defaultPreferences } from "@/lib/preferences";
+import { CANAIS, FORMATOS, MEMBROS, USUARIO, CORES_STATUS } from "../previa/mock";
+import { readDemo as read, writeDemo } from "./demo-store";
+import { demoData } from "./demo-tasks";
+
+const subscribe = () => () => {};
+type Props = {
+  area: "projetos" | "tarefas" | "planos";
+  client?: string;
+  create?: boolean;
+  creative?: boolean;
+  month?: string;
+  id?: string;
+  aba?: string;
+  pacote?: string;
+  taskId?: string;
+};
+export function DemoWorkspace(props: Props) {
+  const ready = useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
+  return (
+    <AdminShell active={props.area} user={USUARIO} preview>
+      {ready ? <Workspace {...props} /> : <VzLoading label="Abrindo prévia…" />}
+    </AdminShell>
+  );
+}
+function Workspace(props: Props) {
+  const { area, id, aba, taskId } = props;
+  const [{ projects, tasks, key, nowIso }, setData] = useState(demoData);
+  function save(list: Task[]) {
+    writeDemo(key, id ? [...tasks.filter((t) => t.projectId !== id), ...list] : list);
+  }
+  if (area === "tarefas")
+    return (
+      <TarefasView
+        preview
+        onPreviewTasks={save}
+        initialTasks={tasks}
+        initialTaskId={taskId}
+        initialProjects={projects}
+        initialMembers={MEMBROS}
+        initialFormatTags={FORMATOS}
+        initialChannelTags={CANAIS}
+        initialStatusColors={CORES_STATUS}
+        initialPreferences={defaultPreferences()}
+        currentUserId={USUARIO.id}
+      />
+    );
+  const allPlans = read<Plan[]>("demo-plans-" + key, demoPlans(projects, nowIso));
+  if (area === "planos")
+    return <DemoPlans {...props} projects={projects} plans={allPlans} tasks={tasks} storageKey={key} />;
+  if (!id) return <ProjetosView preview initialProjects={projects} initialTasks={tasks} />;
+  const project = projects.find((p) => p.id === id);
+  if (!project)
+    return (
+      <main className="admin-page">
+        <Link href="/design-system/os/projetos">Voltar aos projetos</Link>
+      </main>
+    );
+  const sample = id.startsWith("pet-");
+  const demo = id === "pet-0" ? managementSamples(project) : null;
+  const abas = abasDoProjeto(USUARIO.role);
+  const plans = allPlans.filter((p) => p.projectId === id);
+  return (
+    <ProjectProfileView
+      preview
+      onPreviewProject={(next) => {
+        const updated = projects.map((p) => (p.id === next.id ? next : p));
+        sessionStorage.setItem("demo-projects", JSON.stringify(updated));
+        setData((current) => ({ ...current, projects: updated }));
+      }}
+      tab={projectSection(aba, abas)}
+      abas={abas}
+      project={project}
+      initialProfile={demoProfile(project) as ProjectProfile | null}
+      initialCredentials={demo?.accounts ?? []}
+      canManageCredentials
+      canViewCredentials
+      secretsConfigured
+      initialTasks={tasks.filter((t) => t.projectId === id)}
+      onPreviewTasks={save}
+      satisfactionScores={[]}
+      canEditProfile
+      canEditTasks
+      initialTeam={demoTeam(id)}
+      formatTags={FORMATOS}
+      channelTags={CANAIS}
+      members={MEMBROS}
+      initialPlans={plans}
+      initialSurveys={demo?.surveys ?? []}
+      initialContracts={demoContracts().filter((contract) => contract.projectId === id)}
+      request={contractRequest}
+      initialSources={read("demo-sources-" + id, [])}
+      aiEnabled={false}
+      currentUserId={USUARIO.id}
+      colors={CORES_STATUS}
+      approvalDays={read("demo-communication-" + id, { approvalDeadlineDays: 3 }).approvalDeadlineDays}
+      timeline={{
+        itens: demoHistory(id),
+        hoje: isoDateInSaoPaulo(Date.parse(nowIso)),
+      }}
+      previewResults={sample ? reports(id) : []}
+    />
+  );
+}

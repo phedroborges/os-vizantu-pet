@@ -1,0 +1,245 @@
+/* Ajustes do sistema no celular. Vem por último e só vale em tela estreita:
+ * letra a partir de 11px, alvo confortável para o dedo e nada quebrando linha à toa. */
+@media (max-width: 700px) {
+  :root {
+    --vz-t-micro: 11px;
+    --vz-t-tiny: 11.5px;
+  }
+
+  /* Letra miúda */
+  .os-shell :is(.os-mobile-preview, .os-preview, .os-group small, .os-axis-narrow, .dash-footnote, .task-cal-project b),
+  .os-shell :is(.vz-minitag, .os-key, .os-key b, .os-strip small, .os-col-label, .os-hist small, .os-people small),
+  .os-shell :is(.os-segment button, .mg-nav a, .mg-shortcuts button, .pc-muted, .board-tags span, .toolbar-count),
+  .os-shell :is(.task-board header button, .due-value small, .vz-cal small, .dash-kpi small, .dash-kpi b),
+  .os-detail [data-label]:before,
+  .os-task-detail :is(.meta-inheritance-hint, .status-timing-toggle, .status-cell span, .activity-toggle b),
+  .choice-foot,
+  .choice-foot button,
+  .choice-group,
+  .qt-hint {
+    font-size: 11px !important;
+  }
+  .os-shell :is(input, textarea):not([type="checkbox"], [type="radio"]),
+  :is(.choice-browser, .pl-dialog, .os-pop) :is(input, textarea):not([type="checkbox"]) {
+    font-size: 16px;
+  }
+
+  /* Menu */
+  .admin-sidebar .admin-menu-close {
+    width: 44px;
+    height: 44px;
+    border: 0;
+    margin: -6px -10px -6px auto;
+    flex: none;
+  }
+  .os-shell .admin-theme button {
+    min-height: 38px;
+  }
+  .os-shell .admin-mobile-bar :is(button, a) {
+    border-radius: 10px;
+  }
+  .os-shell .admin-mobile-bar button {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* Alvos de toque */
+  .os-shell .os-segment button {
+    min-height: 40px;
+    padding-inline: 11px;
+  }
+  .os-shell :is(.os-more, .pc-back, .pl-text, .pl-title, .pl-choice) {
+    min-height: 40px;
+  }
+  .os-shell .os-more {
+    display: flex;
+    align-items: center;
+  }
+  .os-shell .dash-info {
+    position: relative;
+  }
+  .os-shell .dash-info::before {
+    content: "";
+    position: absolute;
+    inset: -11px;
+  }
+  .os-shell .hist-entry :is(.hist-kind, .vz-date-picker) {
+    min-height: 34px;
+  }
+  .task-board .board-move {
+    width: 40px;
+    height: 40px;
+  }
+  .os-tasks .task-cal-add::before {
+    content: "";
+    position: absolute;
+    inset: -7px;
+  }
+  .os-tasks .task-calendar .task-cal-more {
+    min-height: 40px;
+  }
+
+  /* Abas que não cabem rolam para o lado, numa linha só. */
+  .pc-page .pc-nav {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 20px;
+    overflow-x: auto;
+  }
+  .pc-page .pc-nav :is(a, button) {
+    flex: none;
+    font-size: 13px;
+  }
+  .os-shell .os-tabs button {
+    min-height: 44px;
+  }
+
+  /* Lista de tarefas: prazo e etapa numa linha; pessoa, formato e canal na outra. */
+  .os-tasks .task-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 10px 7px;
+    padding: 14px;
+  }
+  .os-tasks .task-table tbody td.task-name-cell {
+    grid-column: 1 / -1;
+  }
+  .os-tasks .task-table tbody td:nth-child(3) {
+    grid-column: 2 / -1;
+    justify-self: end;
+  }
+  .os-tasks .task-table .cell-trigger {
+    min-height: 40px;
+  }
+  .os-tasks .task-table td:nth-child(4) .cell-trigger {
+    max-width: 100%;
+  }
+  .os-tasks .task-table .status-cell .start-task {
+    width: 36px;
+    height: 36px;
+  }
+  .os-tasks .task-toolbar .toolbar-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr 44px;
+    gap: 8px;
+  }
+  .os-tasks .task-toolbar .toolbar-actions > button {
+    width: 100%;
+    min-height: 44px;
+    margin: 0;
+    padding-inline: 8px;
+    justify-content: center;
+  }
+
+  /* Etapa comprida com o botão de começar ganha a própria linha. */
+  .os-tasks .task-table tbody tr:has(.start-task) td:nth-child(3) {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .os-tasks .task-table .avatar-name,
+  .os-tasks .task-table .avatar-name > span:last-child {
+    max-width: none;
+  }
+  .os-tasks .task-table td:nth-child(4) .cell-trigger > svg {
+    display: none;
+  }
+
+  /* Título e botão principal lado a lado */
+  .os-shell .os-title:has(> .os-new) {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .pc-reading article > a {
+    min-height: 40px;
+  }
+  .os-dashboard :is(.dash-kpi, .os-kpi, .os-strip, section, header) small,
+  .os-dashboard .os-kpis :is(small, b) {
+    font-size: 11px;
+  }
+  .os-shell ::placeholder {
+    font-size: 14px;
+  }
+
+  /* Janelas */
+  .os-task-detail .meta-title-input {
+    flex-basis: calc(100% - 92px);
+    height: auto !important;
+    field-sizing: content;
+  }
+  .os-task-detail [data-slot="dialog-close"],
+  .os-create [data-slot="dialog-close"],
+  .pl-dialog [data-slot="dialog-close"] {
+    width: 44px;
+    height: 44px;
+    top: 6px;
+    right: 6px;
+  }
+  .os-task-detail .task-modal-head .activity-toggle {
+    height: 38px;
+  }
+  .os-task-detail :is(.meta-trigger, .meta-value-trigger) {
+    min-height: 40px;
+  }
+  .choice-head button {
+    width: 44px;
+    height: 44px;
+  }
+  .choice-browser nav button {
+    min-height: 40px;
+    padding-inline: 9px;
+    font-size: 12px;
+  }
+  .choice-foot button {
+    min-height: 40px;
+  }
+}
+
+/* Relatório do cliente: cada linha da tabela vira um bloco com nome e números. */
+@media screen and (max-width: 700px) {
+  .pc-report table,
+  .pc-report table tbody {
+    display: block;
+  }
+  .pc-report table thead {
+    display: none;
+  }
+  .pc-report table tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+    gap: 10px 14px;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .pc-report table tr:last-child {
+    border-bottom: 0;
+  }
+  .pc-report table td,
+  .pc-report table td:not(:first-child) {
+    display: block;
+    padding: 0;
+    border: 0;
+    text-align: left;
+    white-space: normal;
+    font-size: 14px;
+    font-weight: 550;
+  }
+  .pc-report table td:first-child {
+    grid-column: 1 / -1;
+  }
+  .pc-report table td:not(:first-child)::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--quiet);
+    font-size: 12px;
+    font-weight: 400;
+  }
+  .pc-report .pc-flow:not([data-text]) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .pc-report .pc-metrics span {
+    hyphens: auto;
+  }
+}

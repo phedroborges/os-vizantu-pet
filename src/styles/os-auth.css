@@ -1,0 +1,245 @@
+/* Entrar, senha nova e avisos de link. */
+.au-root {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(400px, 1fr);
+  min-height: 100dvh;
+  background: var(--vz-panel);
+}
+.au-stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: clamp(28px, 4vw, 56px);
+  background: linear-gradient(110deg, #5923bd, #7435ea 66%, #8447f7);
+  color: #fff;
+}
+.au-stage:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url(/os/mesh.svg) right top / 92px;
+  mask-image: linear-gradient(205deg, #000 12%, transparent 62%);
+  opacity: 0.24;
+}
+.au-logo {
+  width: 150px;
+  height: auto;
+}
+.au-line {
+  max-width: 11ch;
+  margin: clamp(28px, 7vh, 76px) 0 0;
+  font: 760 clamp(38px, 4.6vw, 68px) / 1.02 var(--display);
+  font-stretch: 110%;
+  letter-spacing: -0.05em;
+}
+/* A turma em fila, cortada pela borda. A base usa a altura da tela para nunca
+   cobrir a frase. */
+.au-dogs {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: -1;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  height: min(46vh, 21.5vw);
+}
+.au-dogs img {
+  flex: none;
+  width: auto;
+  height: 118%;
+  margin: 0 -1.6% -9%;
+}
+.au-dogs img:nth-child(2) {
+  z-index: 1;
+  height: 134%;
+}
+.au-side {
+  display: grid;
+  align-items: center;
+  padding: 40px clamp(24px, 5vw, 84px);
+}
+.au-box {
+  width: 100%;
+  max-width: 380px;
+  margin: 0 auto;
+}
+.au-box h1 {
+  margin: 0;
+  font: 760 clamp(28px, 2.6vw, 36px) / 1.1 var(--display);
+  font-stretch: 110%;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.au-box > p {
+  margin: 10px 0 0;
+  color: var(--quiet);
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.au-form {
+  display: grid;
+  gap: 18px;
+  margin-top: 30px;
+}
+.au-field {
+  position: relative;
+}
+.au-field label {
+  display: grid;
+  gap: 7px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+.au-field .vz-input {
+  height: 48px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-size: 16px;
+}
+.au-field .vz-input:not(:focus, [aria-invalid]) {
+  border-color: color-mix(in srgb, var(--quiet) 42%, transparent);
+}
+.au-eye {
+  position: absolute;
+  top: 27px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 48px;
+  color: var(--quiet);
+}
+.au-eye:hover {
+  color: var(--accent);
+}
+.au-field:has(.au-eye) .vz-input {
+  padding-right: 48px;
+}
+.au-field small {
+  display: block;
+  margin-top: 7px;
+  color: var(--quiet);
+  font-size: 12px;
+}
+.au-field small[data-ok] {
+  color: var(--vz-green-ink);
+}
+.au-form .os-new {
+  justify-content: center;
+  width: 100%;
+  height: 48px;
+  margin-top: 4px;
+  font-size: 15px;
+}
+.au-form .os-new:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.au-form .os-new:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -6px;
+}
+.au-link {
+  justify-self: center;
+  padding: 8px 12px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 500;
+}
+.au-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.au-problem,
+.au-notice {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.au-problem {
+  color: var(--vz-red-ink);
+}
+.au-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: var(--vz-amber-bg);
+  color: var(--vz-amber-ink);
+}
+.au-notice[data-ok] {
+  background: var(--vz-green-bg);
+  color: var(--vz-green-ink);
+}
+.au-notice a {
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.au-note b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.au-box > .au-note {
+  margin-top: 26px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rule);
+  font-size: 12px;
+}
+
+/* Aviso para o cliente: só o dálmata, grande. */
+[data-client] .au-dogs {
+  height: min(74vh, 44vw);
+}
+[data-client] .au-dogs img {
+  height: 104%;
+  margin: 0 0 -4%;
+}
+
+@media (max-width: 860px) {
+  .au-root {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+  .au-stage {
+    height: 236px;
+    padding: 22px 24px;
+  }
+  .au-logo {
+    width: 116px;
+  }
+  .au-line {
+    display: none;
+  }
+  .au-dogs,
+  [data-client] .au-dogs {
+    height: 148px;
+  }
+  [data-client] .au-dogs img {
+    height: 116%;
+  }
+  .au-side {
+    align-items: start;
+    padding: 30px 24px 36px;
+  }
+  .au-form {
+    margin-top: 24px;
+  }
+}
+@media (max-width: 370px) {
+  .au-dogs {
+    height: 118px;
+  }
+}
+@media (max-width: 860px) and (max-height: 640px) {
+  .au-stage {
+    height: 150px;
+  }
+  .au-dogs {
+    height: 92px;
+  }
+}

@@ -1,0 +1,101 @@
+// A ponte entre o cadastro do cliente e o contrato.
+//
+// Os dados das partes moram num lugar só, a ficha do projeto. Enquanto o
+// contrato é rascunho, ele lê a ficha na hora: corrigir o endereço lá já corrige
+// aqui. Quando ele é enviado, os dados são gravados dentro dele e param de
+// mudar, porque a partir daí existe uma cópia na mão do cliente.
+
+import { CLIENT_FIELDS } from "./client-fields";
+import { contractTemplate } from "./contract-templates";
+import { derivedFields, missingInputKeys, parseFaixas, renderContract, type ContractFields } from "./contract-render";
+import { CONTRACT_FIELD_BY_KEY } from "./contract-templates";
+import { formatarReais } from "./numero-extenso";
+import type { Contract, ContractStatus, Project, ProjectProfile } from "./types";
+
+type Ficha = Partial<ProjectProfile> | null | undefined;
+
+/** Campo do contrato → campo da ficha. */
+export const PARTY_FIELDS = {
+  contratante_nome: "razaoSocial",
+  contratante_documento: "documento",
+  contratante_endereco: "endereco",
+  contratante_email: "responsavelEmail",
+  contratante_representante: "representanteNome",
+  contratante_representante_cpf: "representanteCpf",
+} as const satisfies Record<string, keyof ProjectProfile>;
+export const isPartyField = (key: string): key is keyof typeof PARTY_FIELDS => Object.hasOwn(PARTY_FIELDS, key);
+
+export function clientFields(profile: Ficha): ContractFields {
+  const fields: ContractFields = {};
+  for (const [field, source] of Object.entries(PARTY_FIELDS)) {
+    const value = profile?.[source]?.trim();
+    if (value) fields[field] = value;
+  }
+  return fields;
+}
+
+/** O contrato como ele deve ser lido hoje. Só o rascunho acompanha a ficha. */
+export function withClient(contract: Contract, project: Pick<Project, "name"> | undefined, profile: Ficha): Contract {
+  if (contract.status !== "rascunho" || !contract.projectId) return contract;
+  return { ...contract, fields: { ...contract.fields, marca: contract.fields.marca || project?.name || "", ...clientFields(profile) } };
+}
+
+/** O que cada situação permite. Fora do rascunho o texto está travado. */
+export const NEXT_STATUS: Record<ContractStatus, ContractStatus[]> = {
+  rascunho: ["enviado", "assinado"],
+  enviado: ["assinado", "rascunho"],
+  assinado: ["encerrado", "rascunho"],
+  encerrado: ["assinado"],
+};
+export const isLocked = (contract: Pick<Contract, "status">) => contract.status !== "rascunho";
+/** Assinar é a passagem que inicia as coisas: linha do tempo, Financeiro e Onboarding. */
+export const isSigning = (from: ContractStatus, to: ContractStatus) => to === "assinado" && (from === "rascunho" || from === "enviado");
+
+const digits = (value = "") => value.replace(/\D/g, "").length;
+
+/** As chaves que faltam para o contrato poder sair. */
+export function contractPending(contract: Contract): string[] {
+  const { missing } = renderContract(contract.body, contract.fields, contract.paymentMode, contract.paymentStructure);
+  const keys = new Set(missingInputKeys(missing, contract.fields));
+  // A qualificação do cliente se monta com o que houver, então um CNPJ sem
+  // ninguém assinando passaria em silêncio. Aqui ele aparece.
+  if (contract.body.includes("{{contratante_qualificacao}}")) {
+    const empty = (key: string) => !contract.fields[key]?.trim();
+    for (const key of ["contratante_nome", "contratante_documento", "contratante_endereco"]) if (empty(key)) keys.add(key);
+    keys.delete("contratante_email");
+    keys.delete("contratante_representante");
+    keys.delete("contratante_representante_cpf");
+    if (digits(contract.fields.contratante_documento) !== 11) {
+      if (empty("contratante_representante")) keys.add("contratante_representante");
+      if (empty("contratante_representante_cpf")) keys.add("contratante_representante_cpf");
+    }
+  }
+  return [...keys];
+}
+/** O mesmo nome que a pessoa vê no campo, para achar o que falta. */
+export const fieldLabel = (key: string) => (isPartyField(key) ? CLIENT_FIELDS[PARTY_FIELDS[key]].label : CONTRACT_FIELD_BY_KEY.get(key)?.label || key);
+
+/** Modelos que seguem mês a mês depois do prazo mínimo. */
+export const isOpenEnded = (templateId: string) => templateId === "pet_performance" || templateId === "pet_organico";
+
+export type ContractFigures = { value: string; detail: string; total: string; start: string; end: string; months: number };
+
+/** Os números do contrato, prontos para a lista, o resumo e o PDF. */
+export function contractFigures(contract: Pick<Contract, "fields" | "paymentMode" | "paymentStructure">): ContractFigures {
+  const { fields, paymentMode, paymentStructure } = contract;
+  const derived = derivedFields(fields, paymentMode, paymentStructure);
+  const months = Number(derived.vigencia_meses) || 0;
+  const total = derived.valor_total_formatado ? "R$ " + derived.valor_total_formatado : "";
+  const base = { total, start: fields.vigencia_inicio || "", end: derived.vigencia_fim || "", months };
+  const time = months ? `${months} ${months === 1 ? "mês" : "meses"}` : "";
+  if (paymentStructure === "projeto") {
+    const parts = Math.trunc(Number(fields.parcelas)) || 0;
+    return { ...base, value: total, detail: parts > 1 ? `em ${parts} parcelas` : "valor fechado" };
+  }
+  const tiers = paymentStructure === "escalonado" ? parseFaixas(fields.escalonamento) : [];
+  if (tiers.length) return { ...base, value: `R$ ${formatarReais(tiers[0].valor)}`, detail: `sobe até R$ ${formatarReais(tiers.at(-1)!.valor)}` };
+  return { ...base, value: derived.valor_mensal_formatado ? "R$ " + derived.valor_mensal_formatado : "", detail: ["por mês", time].filter(Boolean).join(", ") };
+}
+
+/** "Performance · Casa Caramelo": o nome com que um contrato nasce. */
+export const contractTitle = (templateId: string, projectName: string) => [contractTemplate(templateId)?.label || "Contrato", projectName].filter(Boolean).join(" · ");

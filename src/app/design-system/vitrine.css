@@ -1,0 +1,86 @@
+/* A moldura da vitrine do design system. Não faz parte do sistema — por
+   isso mora aqui, e não em styles/vizantu.css, que o app inteiro carrega. */
+
+/* ==========================================================================
+   A PÁGINA DO SISTEMA
+   ==========================================================================
+   O que segue não é o design system: é a moldura da vitrine. Fica aqui pra não
+   poluir o app quando os tokens subirem pro :root. */
+.ds-shell { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100vh; background: var(--vz-bg); }
+.ds-index { position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: var(--vz-s-5); padding: var(--vz-s-5) var(--vz-s-3) var(--vz-s-6); border-right: 1px solid var(--vz-line); background: var(--vz-panel); }
+.ds-index__nav { display: grid; gap: 1px; }
+.ds-index a { display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 10px; border-radius: var(--vz-r-xs); color: var(--vz-text-muted); font-size: var(--vz-t-xs); font-weight: 560; text-decoration: none; transition: all var(--vz-fast) var(--vz-ease); }
+.ds-index a:hover { background: var(--vz-panel-active); color: var(--vz-text); }
+.ds-index__num { font-family: var(--vz-font-mono); font-size: var(--vz-t-micro); color: var(--vz-text-faint); }
+.ds-main { min-width: 0; padding: var(--vz-s-8) var(--vz-s-10) var(--vz-s-16); }
+.ds-inner { width: min(1080px, 100%); margin: 0 auto; display: grid; gap: var(--vz-s-12); }
+
+.ds-hero { display: grid; gap: var(--vz-s-5); padding-bottom: var(--vz-s-8); border-bottom: 1px solid var(--vz-line); }
+.ds-hero__meta { display: flex; align-items: center; gap: var(--vz-s-2); flex-wrap: wrap; }
+
+.ds-section { display: grid; gap: var(--vz-s-5); scroll-margin-top: var(--vz-s-6); }
+.ds-section__head { display: grid; gap: 7px; padding-bottom: var(--vz-s-3); border-bottom: 1px solid var(--vz-line); }
+.ds-section__head .vz-eyebrow { font-family: var(--vz-font-mono); letter-spacing: 0.06em; }
+
+/* Bloco de exemplo: a peça em cima, a explicação embaixo. */
+.ds-demo { display: grid; gap: 0; border: 1px solid var(--vz-line); border-radius: var(--vz-r-lg); background: var(--vz-panel); overflow: hidden; }
+.ds-demo__stage { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vz-s-3); padding: var(--vz-s-6); background: var(--vz-bg); border-bottom: 1px solid var(--vz-line); }
+.ds-demo__stage--block { display: block; }
+.ds-demo__stage--grid { display: grid; }
+.ds-demo__note { padding: var(--vz-s-3) var(--vz-s-4); font-size: var(--vz-t-xs); color: var(--vz-text-muted); line-height: 1.55; }
+.ds-demo__note b { color: var(--vz-text-soft); font-weight: 640; }
+.ds-demo__note code { padding: 1px 5px; border-radius: 4px; background: var(--vz-bg-sunken); font-family: var(--vz-font-mono); font-size: var(--vz-t-tiny); color: var(--vz-brand-strong); }
+
+.ds-grid { display: grid; gap: var(--vz-s-4); }
+.ds-grid--2 { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.ds-grid--3 { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.ds-grid--4 { grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); }
+.ds-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--vz-s-3); }
+.ds-col { display: grid; gap: var(--vz-s-3); }
+.ds-label { font-size: var(--vz-t-micro); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--vz-text-faint); }
+
+/* Amostra de cor. */
+.ds-swatch { display: grid; gap: 0; border: 1px solid var(--vz-line); border-radius: var(--vz-r-md); overflow: hidden; background: var(--vz-panel); }
+.ds-swatch__chip { height: 62px; }
+.ds-swatch__info { padding: 9px 11px; display: grid; gap: 2px; }
+.ds-swatch__info b { font-size: var(--vz-t-xs); font-weight: 620; }
+.ds-swatch__info code { font-family: var(--vz-font-mono); font-size: var(--vz-t-micro); color: var(--vz-text-faint); }
+
+/* Escada de raio / sombra / espaço. */
+.ds-ramp { display: flex; flex-wrap: wrap; gap: var(--vz-s-4); }
+.ds-ramp__item { display: grid; gap: 7px; justify-items: center; }
+.ds-ramp__box { width: 68px; height: 52px; background: var(--vz-panel); border: 1px solid var(--vz-line-strong); }
+.ds-ramp__box--shadow { border-color: transparent; }
+.ds-ramp__item code { font-family: var(--vz-font-mono); font-size: var(--vz-t-micro); color: var(--vz-text-faint); }
+
+.ds-typerow { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--vz-s-4); align-items: baseline; padding: var(--vz-s-3) 0; border-bottom: 1px solid var(--vz-line); }
+.ds-typerow:last-child { border-bottom: 0; }
+.ds-typerow code { font-family: var(--vz-font-mono); font-size: var(--vz-t-micro); color: var(--vz-text-faint); }
+
+/* Antes/depois lado a lado. */
+.ds-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--vz-s-4); }
+.ds-compare__side { display: grid; gap: var(--vz-s-3); padding: var(--vz-s-4); border: 1px solid var(--vz-line); border-radius: var(--vz-r-md); background: var(--vz-panel); }
+.ds-compare__side header { display: flex; align-items: center; gap: var(--vz-s-2); }
+
+/* Barra fixa de controle da vitrine. */
+.ds-controls { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: var(--vz-s-2); margin: calc(var(--vz-s-8) * -1) calc(var(--vz-s-10) * -1) var(--vz-s-6); padding: var(--vz-s-3) var(--vz-s-10); border-bottom: 1px solid var(--vz-line); background: color-mix(in srgb, var(--vz-bg) 88%, transparent); backdrop-filter: blur(10px); }
+
+/* Moldura de app — mostra o componente no contexto real. */
+.ds-frame { border: 1px solid var(--vz-line); border-radius: var(--vz-r-lg); background: var(--vz-panel); overflow: hidden; box-shadow: var(--vz-shadow-md); }
+.ds-frame__body { display: grid; grid-template-columns: 214px minmax(0, 1fr); min-height: 380px; }
+.ds-frame__canvas { padding: var(--vz-s-5); background: var(--vz-bg); display: grid; gap: var(--vz-s-4); align-content: start; }
+
+@media (max-width: 1080px) {
+  .ds-shell { grid-template-columns: minmax(0, 1fr); }
+  .ds-index { display: none; }
+  .ds-main { padding: var(--vz-s-5); }
+  .ds-controls { margin: calc(var(--vz-s-5) * -1) calc(var(--vz-s-5) * -1) var(--vz-s-5); padding: var(--vz-s-3) var(--vz-s-5); }
+  .ds-frame__body { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Rodinha de espera. Um giro só no sistema inteiro. */
+@keyframes vz-spin { to { transform: rotate(360deg); } }
+.vz-spin { animation: vz-spin 900ms linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
