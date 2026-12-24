@@ -29,8 +29,8 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 
 USER nextjs
-ENV PORT=31111
 ENV HOSTNAME="0.0.0.0"
 EXPOSE 31111
 
-CMD ["node", "server.js"]
+# O Easypanel injeta PORT=80. A porta é fixada aqui para bater com a do domínio.
+CMD ["sh", "-c", "PORT=31111 exec node server.js"]
