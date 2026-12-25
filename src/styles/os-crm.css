@@ -3021,6 +3021,8 @@ label.crm-fact {
   align-items: center;
   gap: 11px;
   width: min(290px, 62vw);
+  /* Na janelinha o balão é mais estreito que isso. */
+  max-width: 100%;
   padding: 5px 2px 0;
 }
 .crm-voiceplay {
@@ -3098,6 +3100,9 @@ label.crm-fact {
   border-radius: 7px;
   background: color-mix(in srgb, var(--wa-text) 6%, transparent);
   text-align: left;
+}
+.crm-dock .crm-file {
+  min-width: 0;
 }
 .crm-file i {
   display: grid;
