@@ -17,6 +17,7 @@ import { KIND_LABEL } from "@/lib/crm/message";
 import { webmToOgg } from "@/lib/crm/ogg";
 import type { CrmDeal, CrmMessage, CrmReply, CrmScheduled } from "@/lib/crm/types";
 import { isoDateInSaoPaulo } from "@/lib/dates";
+import { holdVersion } from "@/lib/new-version";
 import { addDays } from "@/lib/plan-schedule";
 import { networkError, responseError } from "@/lib/request-error";
 import { jsonBody } from "@/lib/send-request";
@@ -74,7 +75,7 @@ export function ChatPane({ chatId, name, group, deal, unread = 0, replies, chang
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const { confirm, ConfirmDialog } = useConfirm();
   const url = `/api/crm/conversas/${chatId}`;
-  const setDraft = (text: string) => { setDraftState(text); if (!editing && !note) drafts.set(chatId, text); };
+  const setDraft = (text: string) => { setDraftState(text); if (!editing && !note) { drafts.set(chatId, text); holdVersion(`rascunho:${chatId}`, Boolean(text.trim())); } };
   const focus = () => requestAnimationFrame(() => field.current?.querySelector("textarea")?.focus());
   const seen = useRef(changed);
   useEffect(() => { seen.current = changed; });
@@ -107,6 +108,9 @@ export function ChatPane({ chatId, name, group, deal, unread = 0, replies, chang
   }, [request, url, waiting]);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- busca a conversa ao abrir
   useEffect(() => { void load(); }, [load]);
+  // Mensagem que não saiu e arquivo escolhido só existem nesta tela.
+  const pending = out.length + picked.length > 0;
+  useEffect(() => { holdVersion(`conversa:${chatId}`, pending); return () => holdVersion(`conversa:${chatId}`, false); }, [chatId, pending]);
   const tick = useCallback(() => { if (!past) void load(); }, [load, past]);
   usePolling(tick);
   // Foto e vídeo só ganham altura depois de carregar: a conversa continua no fim.
@@ -126,6 +130,7 @@ export function ChatPane({ chatId, name, group, deal, unread = 0, replies, chang
   function dispatch(item: Out) {
     stick.current = true;
     setOut((current) => [...current.filter((other) => other.key !== item.key), { ...item, failed: null }]);
+    holdVersion(item.key, true);
     queue.current = queue.current.then(async () => {
       let error: string | undefined;
       if (item.file) {
@@ -139,6 +144,7 @@ export function ChatPane({ chatId, name, group, deal, unread = 0, replies, chang
           if (!response.ok) error = await responseError(response, "enviar o arquivo");
         } catch { error = networkError("enviar o arquivo"); }
       } else error = (await post({ action: "enviar", text: item.text, ...(item.reply ? { replyTo: item.reply.id } : {}) }, "enviar a mensagem")).error;
+      holdVersion(item.key, false);
       if (error) return setOut((current) => current.map((other) => (other.key === item.key ? { ...other, failed: error! } : other)));
       await load();
       if (item.preview) URL.revokeObjectURL(item.preview);

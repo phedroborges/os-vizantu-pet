@@ -24,6 +24,7 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useTransition } from "react";
+import { shouldReload, watchVersion } from "@/lib/new-version";
 
 // Tela que guarda os dados em estado próprio (a de tarefas) não ganha nada com
 // router.refresh(): as props novas chegam e o estado continua o antigo. Pior,
@@ -85,11 +86,14 @@ export function useLiveRefresh(intervalMs: number = LIVE_REFRESH_MS): LiveRefres
 
   // `run` depende só do router, que é estável, então entra direto na
   // dependência do efeito sem remontar os listeners a cada render.
+  useEffect(() => watchVersion(), []);
   useEffect(() => {
     const auto = () => {
       if (document.visibilityState !== "visible") return;
       if (isEditing(document.activeElement)) return;
       run();
+      // Só as telas que buscam os próprios dados: nas outras o Next já troca.
+      if (screenRefresher) void shouldReload().then((old) => { if (old) window.location.reload(); });
     };
 
     const onVisible = () => {

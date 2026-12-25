@@ -60,7 +60,7 @@ export function CrmChats({ changeLink, openId, choose, move }: { changeLink: (bo
   const [problem, setProblem] = useState("");
   const [picked, setPicked] = useState<View>("todas");
   /** A seção escolhida, e a conversa que estava aberta: abrir outra por um atalho leva para a seção dela. */
-  const [section, setSection] = useState({ groups: false, at: openId });
+  const [section, setSection] = useState({ groups: false, at: "" });
   const [query, setQuery] = useState("");
   const [tagIds, setTagIds] = useState<string[]>([]);
   const [owners, setOwners] = useState<string[]>([]);
