@@ -173,7 +173,7 @@ export function LinkBar({ link, change }: { link: WhatsappLink; change: (body: R
   const text = !link.configured ? "O WhatsApp da Vizantu não está ligado neste servidor, então aqui não chega nem sai mensagem."
     : link.problem ? "O serviço de WhatsApp não respondeu agora. Tente de novo em alguns minutos."
     : !link.online ? "O número da Vizantu está desconectado. Leia o QR Code no painel da Stevo para voltar."
-    : !link.receiving ? (link.taken ? "Outro sistema recebe as mensagens deste número. Você já pode enviar por aqui, mas as respostas não chegam." : "Falta um passo: ligar o recebimento, para as mensagens novas caírem aqui.") : "";
+    : !link.receiving ? (link.taken ? "Outro sistema recebe as mensagens deste número. Você já pode enviar por aqui, mas as respostas não chegam." : `Falta um passo: ligar o recebimento, para as mensagens novas caírem aqui.${link.other ? ` ${link.other} continua recebendo também.` : ""}`) : "";
   if (!text && !problem) return null;
   return (
     <div className="rl-alert" role={problem ? "alert" : undefined}>

@@ -103,6 +103,33 @@ export function readMessage(raw: unknown, past = false): MessageInput | MessageC
   };
 }
 
+const FLAT_KIND: Record<string, MessageKind> = { text: "texto", image: "imagem", video: "video", audio: "audio", voice: "audio", ptt: "audio", document: "documento", sticker: "figurinha", contact: "contato", location: "local" };
+/** O aviso da conta ({ type, data }). O evento original vem em `raw`, que é o
+ * mais completo (anúncio, duração, número de quem chega por @lid). Sem ele,
+ * valem os campos resumidos. */
+export function readAccountMessage(type: unknown, raw: unknown): MessageInput | MessageChange | null {
+  const data = bag(raw);
+  if (pick(data, "is_group") === true) return null;
+  const target = str(pick(data, "target_message_id"), 120);
+  if (type === "message.deleted") return target ? { change: "apagar", wa_id: target, text: "" } : null;
+  if (type === "message.edited") return target && str(pick(data, "text")) ? { change: "editar", wa_id: target, text: str(pick(data, "text")) } : null;
+  if (type !== "message.received" && type !== "message.sent") return null;
+  const outer = bag(pick(data, "raw"));
+  const inner = bag(pick(outer, "data"));
+  const flags = Object.fromEntries(["isStatus", "isReaction", "pollVote"].map((flag) => [flag, pick(outer, flag)]).filter(([, value]) => value));
+  for (const original of [outer, inner]) if (Object.keys(bag(pick(original, "Info"))).length) return readMessage({ ...original, ...flags });
+  const chat = str(pick(data, "chat"), 100);
+  const jid = person(/^\d+$/.test(chat) ? `${chat}@s.whatsapp.net` : chat);
+  const wa_id = str(pick(data, "message_id"), 120);
+  const sent_at = when(pick(data, "timestamp"));
+  if (!/^\d+@(s\.whatsapp\.net|lid)$/.test(jid) || !wa_id || !sent_at || pick(data, "type") === "reaction") return null;
+  const mine = type === "message.sent";
+  const kind = FLAT_KIND[str(pick(data, "type"), 40)] ?? "outro";
+  const text = kind === "outro" ? "" : str(pick(data, "text"));
+  const phone = phoneOf(jid);
+  return { jid, ...(phone ? { phone, phone_key: phoneKey(phone) } : {}), name: mine ? undefined : str(pick(data, "push_name"), 120).trim() || undefined, wa_id, mine, kind, text, preview: previewOf(kind, text), sent_at };
+}
+
 /** A resposta do histórico não tem formato publicado: procura a primeira lista
  * que pareça de mensagens. */
 export function historyMessages(payload: unknown, depth = 0): unknown[] {

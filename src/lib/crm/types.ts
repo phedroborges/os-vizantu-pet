@@ -53,4 +53,6 @@ export type WhatsappLink = {
   receiving: boolean; since: string | null; lastAt: string | null;
   /** Outro sistema já recebe as mensagens deste número. */
   taken: boolean; problem?: string;
+  /** Quem recebe junto, pelo webhook do número. Só o nome do site. */
+  other?: string | null;
 };

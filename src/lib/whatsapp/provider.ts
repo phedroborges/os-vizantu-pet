@@ -128,6 +128,65 @@ export async function setMessageHook(url: string | null, secret?: string): Promi
   await call("/instance/connect", { method: "POST", body: url ? { webhookUrl: url, webhookSecret: secret, subscribe: ["MESSAGE", "SEND_MESSAGE"] } : { webhookUrl: "disabled" } });
 }
 
+// ---------- O webhook da conta ----------
+//
+// O webhook do número (acima) só tem um endereço, e outro sistema pode estar
+// usando. O da conta é separado e aceita vários: com STEVO_ACCOUNT_KEY o CRM
+// recebe por ele e ninguém deixa de receber.
+
+const ACCOUNT_URL = "https://openapi.stevo.chat/v1";
+const ACCOUNT_EVENTS = ["message.received", "message.sent", "message.edited", "message.deleted"];
+const accountKey = () => process.env.STEVO_ACCOUNT_KEY?.trim() || null;
+export const hasAccountHook = (): boolean => accountKey() !== null;
+
+async function account(path: string, method: "GET" | "POST" | "DELETE" = "GET", body?: unknown): Promise<unknown> {
+  const response = await fetch(`${ACCOUNT_URL}${path}`, {
+    method, headers: { Authorization: `Bearer ${accountKey()}`, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store",
+  });
+  const payload: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const code = String(field(field(payload, "error"), "code") ?? "");
+    throw new Error(response.status === 401 ? "A chave da conta da Stevo não foi aceita. Confira STEVO_ACCOUNT_KEY no servidor."
+      : /restricted/.test(code) ? "A chave da conta da Stevo está limitada a uma instância. Crie outra sem esse limite."
+      : response.status === 403 ? "Falta permissão na chave da conta da Stevo: webhooks:read, webhooks:write e instances:read."
+      : `A conta da Stevo recusou o pedido (${response.status} ${code}).`);
+  }
+  return field(payload, "data");
+}
+const rows = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+
+let instance: string | null = null;
+/** Qual número da conta é o deste servidor. A conta pode ter outros, e as
+ * mensagens deles não são do CRM. */
+export async function accountInstance(): Promise<string> {
+  if (instance) return instance;
+  const key = config()?.key;
+  const found = rows(await account("/instances")).find((item) => key && field(item, "token") === key);
+  const id = field(found, "id");
+  if (typeof id !== "string") throw new Error("O número deste servidor não está na conta da Stevo dessa chave.");
+  return (instance = id);
+}
+
+const accountHooks = async (url: string) => rows(await account("/webhooks")).filter((item) => field(item, "url") === url);
+/** Falso quando a Stevo desligou o aviso por falha seguida, ou alguém apagou no painel. */
+export const accountHookActive = async (url: string): Promise<boolean> => (await accountHooks(url)).some((item) => field(item, "active") === true);
+export async function removeAccountHooks(url: string, keep?: string): Promise<void> {
+  for (const item of await accountHooks(url)) if (field(item, "id") !== keep) await account(`/webhooks/${encodeURIComponent(String(field(item, "id")))}`, "DELETE");
+}
+/** O segredo só vem nesta resposta. */
+export async function createAccountHook(url: string): Promise<{ id: string; secret: string }> {
+  const made = await account("/webhooks", "POST", { url, events: ACCOUNT_EVENTS, description: "CRM do Vizantu OS" });
+  const [id, secret] = [field(made, "id"), field(made, "secret")];
+  if (typeof id !== "string" || typeof secret !== "string") throw new Error("A Stevo não devolveu o segredo do aviso.");
+  return { id, secret };
+}
+/** Só o nome do site que recebe pelo webhook do número: o endereço inteiro pode levar senha. */
+export async function otherReceiver(): Promise<string | null> {
+  const url = field(await account(`/instances/${encodeURIComponent(await accountInstance())}/webhook`), "url");
+  return typeof url === "string" && URL.canParse(url) ? new URL(url).hostname : null;
+}
+
 export const chatHistory = (chat: string, days: number): Promise<unknown> => call("/chat/history", { method: "POST", body: { chat, days, batchCount: 50, maxBatches: 4 } }, 60_000);
 
 export const markChatRead = (number: string, id: string[]): Promise<unknown> => call("/message/markread", { method: "POST", body: { number, id } });

@@ -4,10 +4,10 @@ import { todayIso } from "../dates";
 import { validDate } from "../finance/calculations";
 import { getSupabase } from "../supabase-client";
 import { createProject, unwrap } from "../storage";
-import { chatHistory, markChatRead, messageMedia, sendDirectText, setMessageHook, whatsappLinked, whatsappState } from "../whatsapp/provider";
+import { accountHookActive, accountInstance, chatHistory, createAccountHook, hasAccountHook, markChatRead, messageMedia, otherReceiver, removeAccountHooks, sendDirectText, setMessageHook, whatsappLinked, whatsappState } from "../whatsapp/provider";
 import { ACTIVITIES, contactTitle } from "./figures";
 import type { FormInput } from "./form";
-import { historyMessages, KIND_LABEL, previewOf, readMessage, type MessageChange, type MessageInput } from "./message";
+import { historyMessages, KIND_LABEL, previewOf, readAccountMessage, readMessage, type MessageChange, type MessageInput } from "./message";
 import { channelInfo, isChannel } from "./origin";
 import { normalizePhone, phoneKey } from "./phone";
 import type { CrmActivity, CrmChat, CrmConsent, CrmContact, CrmData, CrmDeal, CrmDetail, CrmEvent, CrmForm, CrmMessage, CrmStage, CrmTag, WhatsappLink } from "./types";
@@ -396,47 +396,76 @@ export async function loadMedia(messageId: string): Promise<{ mime: string; byte
 type Hook = { hook_secret: string | null; hook_since: string | null; hook_last_at: string | null };
 const readHook = async () => (unwrap(await db().from("crm_settings").select("hook_secret, hook_since, hook_last_at").eq("id", 1).maybeSingle()) as Hook | null) ?? { hook_secret: null, hook_since: null, hook_last_at: null };
 
-export async function whatsappLink(): Promise<WhatsappLink> {
+/** Segredo criado pela Stevo começa assim: a ligação é pelo webhook da conta. */
+const byAccount = (secret: string | null) => Boolean(secret?.startsWith("whsec_"));
+const plainSecret = (hook: Hook) => (hook.hook_secret ? decryptSecret(hook.hook_secret) : null);
+
+export async function whatsappLink(address: string | null = null): Promise<WhatsappLink> {
   const hook = await readHook();
   const base = { receiving: Boolean(hook.hook_secret), since: hook.hook_since, lastAt: hook.hook_last_at };
   if (!whatsappLinked()) return { ...base, configured: false, online: false, number: null, name: null, taken: false };
   try {
-    const state = await whatsappState();
-    return { ...base, configured: true, online: state.online, number: state.number, name: state.name, taken: !hook.hook_secret && state.delivered > 0 };
+    const shared = hasAccountHook();
+    const [state, other, active] = await Promise.all([
+      whatsappState(),
+      shared ? otherReceiver().catch((error) => { console.warn("[crm] quem mais recebe:", error); return null; }) : null,
+      // Sem resposta da conta vale o que está guardado: não é prova de que parou.
+      shared && address && byAccount(plainSecret(hook)) ? accountHookActive(address).catch(() => true) : true,
+    ]);
+    return { ...base, receiving: base.receiving && active, configured: true, online: state.online, number: state.number, name: state.name, taken: !shared && !hook.hook_secret && state.delivered > 0, other };
   } catch (error) {
     return { ...base, configured: true, online: false, number: null, name: null, taken: false, problem: error instanceof Error ? error.message : "O serviço de WhatsApp não respondeu." };
   }
 }
 
-/** O segredo nasce aqui, vai para o serviço e fica cifrado no banco. Ninguém digita nem vê. */
+/** O segredo vai direto do serviço para o banco, cifrado. Ninguém digita nem vê. */
 export async function linkWhatsapp(address: string, replace: boolean): Promise<void> {
   const current = await whatsappLink();
   if (!current.configured) fail("O WhatsApp não está ligado neste servidor.");
   if (current.problem || !current.online) fail("O número da Vizantu está desconectado do serviço de WhatsApp.");
+  const save = async (secret: string) => unwrap(await db().from("crm_settings").update({ hook_secret: encryptSecret(secret), hook_since: now(), hook_last_at: null }).eq("id", 1));
+  if (hasAccountHook()) {
+    try {
+      await accountInstance();
+      const made = await createAccountHook(address);
+      await save(made.secret);
+      // Uma ligação anterior nossa sai só depois que a nova está guardada.
+      await removeAccountHooks(address, made.id);
+    } catch (error) { fail(error instanceof Error ? error.message : "A conta da Stevo não respondeu."); }
+    return;
+  }
   if (current.taken && !replace) fail("Outro sistema já recebe as mensagens deste número. Ligar aqui desliga o outro.");
   const secret = randomBytes(32).toString("hex");
   const before = await readHook();
   // Guarda antes de ligar: a primeira mensagem pode chegar no mesmo segundo.
-  unwrap(await db().from("crm_settings").update({ hook_secret: encryptSecret(secret), hook_since: now(), hook_last_at: null }).eq("id", 1));
+  await save(secret);
   try { await setMessageHook(address, secret); }
   catch (error) {
     unwrap(await db().from("crm_settings").update(before).eq("id", 1));
     throw error;
   }
 }
-export async function unlinkWhatsapp(): Promise<void> {
-  await setMessageHook(null);
+export async function unlinkWhatsapp(address: string): Promise<void> {
+  const secret = plainSecret(await readHook());
+  // Só desliga o que este sistema ligou: o webhook do número pode ser de outro.
+  if (byAccount(secret)) await removeAccountHooks(address);
+  else if (secret) await setMessageHook(null);
   unwrap(await db().from("crm_settings").update({ hook_secret: null, hook_since: null }).eq("id", 1));
 }
 
 export async function hookSecret(): Promise<string | null> {
-  const { hook_secret } = await readHook();
-  return hook_secret ? decryptSecret(hook_secret) : null;
+  return plainSecret(await readHook());
 }
 export async function receiveHook(event: { event?: unknown; data?: unknown } & Row): Promise<void> {
-  if (event.event !== "Message" && event.event !== "SendMessage") return;
-  const flags = Object.fromEntries(["isStatus", "isReaction", "pollVote"].filter((key) => event[key]).map((key) => [key, event[key]]));
-  const message = readMessage({ ...(event.data as Row), ...flags });
+  let message: MessageInput | MessageChange | null;
+  if (typeof event.type === "string" && event.instance) {
+    if ((event.instance as Row).id !== (await accountInstance())) return;
+    message = readAccountMessage(event.type, event.data);
+  } else {
+    if (event.event !== "Message" && event.event !== "SendMessage") return;
+    const flags = Object.fromEntries(["isStatus", "isReaction", "pollVote"].filter((key) => event[key]).map((key) => [key, event[key]]));
+    message = readMessage({ ...(event.data as Row), ...flags });
+  }
   if (!message) return;
   if ("change" in message) await changeMessage(message);
   else await storeMessage(message);
