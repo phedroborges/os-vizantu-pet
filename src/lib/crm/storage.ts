@@ -4,11 +4,11 @@ import { todayIso } from "../dates";
 import { validDate } from "../finance/calculations";
 import { getSupabase } from "../supabase-client";
 import { createProject, unwrap } from "../storage";
-import { accountHookActive, accountInstance, chatHistory, createAccountHook, deleteSent, editSent, hasAccountHook, markChatRead, messageMedia, otherReceiver, profilePhoto, reactTo, removeAccountHooks, sendDirectMedia, sendDirectText, setMessageHook, whatsappLinked, whatsappState, type DirectQuote } from "../whatsapp/provider";
+import { accountHookActive, accountInstance, chatHistory, createAccountHook, deleteSent, editSent, hasAccountHook, listWhatsappGroups, markChatRead, messageMedia, otherReceiver, profilePhoto, reactTo, removeAccountHooks, sendDirectMedia, sendDirectText, setMessageHook, whatsappLinked, whatsappState, type DirectQuote } from "../whatsapp/provider";
 import { ACTIVITIES, contactTitle, funnelLabel, isReactivation } from "./figures";
 import type { FormInput } from "./form";
 import { isColor, isStageIcon, isTagIcon } from "./looks";
-import { historyMessages, KIND_LABEL, previewOf, readAccountMessage, readMessage, readReceipt, type MessageChange, type MessageInput } from "./message";
+import { historyMessages, isGroupJid, KIND_LABEL, previewOf, readAccountMessage, readMessage, readReceipt, type MessageChange, type MessageInput } from "./message";
 import { adOrigin, channelInfo, isChannel } from "./origin";
 import { normalizePhone, phoneKey, showPhone } from "./phone";
 import type { CrmActivity, CrmAd, CrmChat, CrmConsent, CrmContact, CrmData, CrmDeal, CrmDetail, CrmEvent, CrmForm, CrmFunnel, CrmMessage, CrmReply, CrmScheduled, CrmStage, CrmTag, MessageKind, Quoted, WhatsappLink } from "./types";
@@ -60,7 +60,8 @@ export async function loadCrm(): Promise<CrmData> {
     db().from("crm_tags").select("*").order("name"),
     db().from("crm_settings").select("lost_reasons, goal_cents, default_owner_id").eq("id", 1).maybeSingle(),
     every((from, to) => db().from("crm_deals").select(DEAL).order("created_at", { ascending: false }).order("id").range(from, to)),
-    db().from("crm_chats").select("id", { count: "exact", head: true }).gt("unread", 0).eq("archived", false),
+    // Grupo tem a contagem dele, dentro de Conversas: não se mistura com lead esperando.
+    db().from("crm_chats").select("id", { count: "exact", head: true }).gt("unread", 0).eq("archived", false).eq("is_group", false),
     every((from, to) => db().from("crm_chats").select(DEAL_CHAT).not("contact_id", "is", null).order("last_at", { ascending: true, nullsFirst: true }).order("id").range(from, to)),
     db().from("crm_scheduled").select(SCHEDULED).in("state", ["agendada", "falhou"]).order("send_at").limit(500),
   ]);
@@ -486,19 +487,41 @@ export async function mutateCrm(body: Row, memberId: string): Promise<Row> {
 
 // ---------- Conversas ----------
 
-const CHAT = "id, phone, name, contact_id, last_at, last_text, last_mine, unread, archived, pinned, ad, photo_at";
+const CHAT = "id, phone, name, contact_id, last_at, last_text, last_mine, unread, archived, pinned, ad, photo_at, is_group, jid";
 export async function listChats(): Promise<{ chats: CrmChat[]; replies: CrmReply[] }> {
-  const [chats, replies, waiting] = await Promise.all([
-    db().from("crm_chats").select(CHAT).order("last_at", { ascending: false, nullsFirst: false }).limit(500),
+  const [chats, replies, waiting, clients] = await Promise.all([
+    db().from("crm_chats").select(CHAT).order("last_at", { ascending: false, nullsFirst: false }).limit(1000),
     db().from("crm_replies").select("id, title, text").order("title"),
     db().from("crm_scheduled").select("chat_id").eq("state", "agendada").limit(1000),
+    db().from("project_communication").select("whatsapp_group_id, project:projects(id, name)").not("whatsapp_group_id", "is", null),
   ]);
   const scheduled = new Map<string, number>();
   for (const { chat_id } of unwrap(waiting) as { chat_id: string }[]) scheduled.set(chat_id, (scheduled.get(chat_id) ?? 0) + 1);
-  return { chats: list<CrmChat>(chats).map((chat) => ({ ...chat, scheduled: scheduled.get(chat.id) ?? 0 })), replies: list<CrmReply>(replies) };
+  // O grupo de cada cliente é o mesmo que recebe os avisos de aprovação.
+  const clientOf = new Map((unwrap(clients) as unknown as { whatsapp_group_id: string; project: { id: string; name: string } | null }[]).map((row) => [row.whatsapp_group_id, row.project]));
+  const read = list<CrmChat & { jid?: string }>(chats);
+  // Grupo que apareceu por uma mensagem ainda não tem nome: ele chega na próxima leitura.
+  if (read.some((chat) => chat.isGroup && !chat.name)) void syncGroups().catch((error) => console.warn("[crm] nomes dos grupos:", error));
+  return { chats: read.map(({ jid, ...chat }) => ({ ...chat, scheduled: scheduled.get(chat.id) ?? 0, ...(chat.isGroup ? { client: clientOf.get(jid!) ?? null } : {}) })), replies: list<CrmReply>(replies) };
 }
 
-const MESSAGE = "id, wa_id, mine, kind, text, media, member_id, sent_at, quoted, reactions, receipt, edited";
+let groupsAt = 0;
+/** Traz a lista de grupos do número, com o nome atual de cada um. Quem saiu do
+ * grupo continua vendo a conversa que já estava guardada. */
+export async function syncGroups(): Promise<{ groups: number }> {
+  if (!whatsappLinked() || Date.now() - groupsAt < 60_000) return { groups: 0 };
+  groupsAt = Date.now();
+  try {
+    const groups = (await listWhatsappGroups()).filter((group) => isGroupJid(group.id));
+    if (groups.length) unwrap(await db().from("crm_chats").upsert(groups.map((group) => ({ jid: group.id, is_group: true, name: group.name === group.id ? null : group.name.slice(0, 200) })), { onConflict: "jid" }));
+    return { groups: groups.length };
+  } catch (error) {
+    groupsAt = 0;
+    throw error;
+  }
+}
+
+const MESSAGE = "id, wa_id, mine, kind, text, media, member_id, sent_at, quoted, reactions, receipt, edited, author_jid, author_name, author_phone";
 /** O conteúdo de quoted e reactions vai como está: a troca de nomes é só na linha. */
 export async function loadMessages(chatId: string, { before, search, files }: { before?: string; search?: string; files?: boolean } = {}): Promise<{ messages: CrmMessage[]; more: boolean; scheduled: CrmScheduled[] }> {
   let query = db().from("crm_messages").select(MESSAGE).eq("chat_id", id(chatId, "a conversa")).order("sent_at", { ascending: false }).order("id").limit(81);
@@ -512,8 +535,8 @@ export async function loadMessages(chatId: string, { before, search, files }: { 
   return { messages: read.slice(0, 80).reverse(), more: read.length > 80, scheduled: scheduled ? list<CrmScheduled>(scheduled) : [] };
 }
 
-type ChatRow = { id: string; jid: string; phone: string | null; contact_id: string | null; unread: number };
-const readChat = async (chatId: unknown) => (unwrap(await db().from("crm_chats").select("id, jid, phone, contact_id, unread").eq("id", id(chatId, "a conversa")).maybeSingle()) as ChatRow | null) ?? fail("Esta conversa não existe mais.");
+type ChatRow = { id: string; jid: string; phone: string | null; contact_id: string | null; is_group: boolean; unread: number };
+const readChat = async (chatId: unknown) => (unwrap(await db().from("crm_chats").select("id, jid, phone, contact_id, is_group, unread").eq("id", id(chatId, "a conversa")).maybeSingle()) as ChatRow | null) ?? fail("Esta conversa não existe mais.");
 
 /** A conversa do contato, criada vazia se ele nunca escreveu. */
 export async function chatFor(contactId: unknown): Promise<string> {
@@ -573,7 +596,7 @@ async function changeMessage(change: MessageChange) {
     unwrap(await query);
     return;
   }
-  if (change.change === "reagir") return setReaction(change.wa_id, change.mine ? "me" : "them", change.emoji);
+  if (change.change === "reagir") return setReaction(change.wa_id, change.mine ? "me" : change.author ?? "them", change.emoji);
   const patch = change.change === "apagar" ? { kind: "apagada", text: "", media: null, file_path: null } : { text: change.text, edited: true };
   const old = unwrap(await db().from("crm_messages").select("file_path").eq("wa_id", change.wa_id).maybeSingle()) as { file_path: string | null } | null;
   const rows = unwrap(await db().from("crm_messages").update(patch).eq("wa_id", change.wa_id).select("chat_id, sent_at")) as { chat_id: string; sent_at: string }[];
@@ -581,7 +604,7 @@ async function changeMessage(change: MessageChange) {
   // A lista mostra a última mensagem: ela muda junto.
   if (rows.length) unwrap(await db().from("crm_chats").update({ last_text: change.change === "apagar" ? KIND_LABEL.apagada : previewOf("texto", change.text) }).eq("id", rows[0].chat_id).eq("last_at", rows[0].sent_at));
 }
-async function setReaction(waId: string, who: "me" | "them", emoji: string) {
+async function setReaction(waId: string, who: string, emoji: string) {
   const row = unwrap(await db().from("crm_messages").select("reactions").eq("wa_id", waId).maybeSingle()) as { reactions: Record<string, string> } | null;
   if (!row) return;
   const rest = Object.fromEntries(Object.entries(row.reactions).filter(([key]) => key !== who));
@@ -589,11 +612,11 @@ async function setReaction(waId: string, who: "me" | "them", emoji: string) {
 }
 
 const ownId = () => "3EB0" + randomBytes(9).toString("hex").toUpperCase();
-type Target = Pick<ChatRow, "id" | "jid" | "phone" | "contact_id">;
+type Target = Pick<ChatRow, "id" | "jid" | "phone" | "contact_id" | "is_group">;
 const numberOf = (chat: Target) => chat.phone ?? chat.jid;
-const identity = (chat: Target) => ({ jid: chat.jid, ...(chat.phone ? { phone: chat.phone, phone_key: phoneKey(chat.phone) } : {}) });
+const identity = (chat: Target) => ({ jid: chat.jid, ...(chat.is_group ? { group: true } : {}), ...(chat.phone ? { phone: chat.phone, phone_key: phoneKey(chat.phone) } : {}) });
 const needLink = () => { if (!whatsappLinked()) fail("O WhatsApp não está ligado neste servidor."); };
-const readOwn = async (chat: Target, messageId: unknown) => (unwrap(await db().from("crm_messages").select("id, wa_id, mine, kind, text, sent_at").eq("id", id(messageId, "a mensagem")).eq("chat_id", chat.id).maybeSingle()) as { id: string; wa_id: string; mine: boolean; kind: MessageKind; text: string; sent_at: string } | null) ?? fail("Esta mensagem não existe mais.");
+const readOwn = async (chat: Target, messageId: unknown) => (unwrap(await db().from("crm_messages").select("id, wa_id, mine, kind, text, sent_at, author_jid").eq("id", id(messageId, "a mensagem")).eq("chat_id", chat.id).maybeSingle()) as { id: string; wa_id: string; mine: boolean; kind: MessageKind; text: string; sent_at: string; author_jid: string | null } | null) ?? fail("Esta mensagem não existe mais.");
 
 let ownNumber: string | null = null;
 /** A mensagem que está sendo respondida, para o WhatsApp e para a nossa tela. */
@@ -602,7 +625,7 @@ async function quoteOf(chat: Target, messageId: unknown): Promise<{ direct: Dire
   const row = await readOwn(chat, messageId);
   if (row.kind === "nota" || row.kind === "apagada") fail("Esta mensagem não pode ser respondida.");
   if (row.mine) ownNumber ??= (await whatsappState()).number;
-  return { direct: { messageId: row.wa_id, participant: row.mine ? `${ownNumber}@s.whatsapp.net` : chat.jid, fromMe: row.mine }, quoted: { wa_id: row.wa_id, kind: row.kind, text: row.text.slice(0, 300) } };
+  return { direct: { messageId: row.wa_id, participant: row.mine ? `${ownNumber}@s.whatsapp.net` : row.author_jid ?? chat.jid, fromMe: row.mine }, quoted: { wa_id: row.wa_id, kind: row.kind, text: row.text.slice(0, 300), ...(row.author_jid ? { author: row.author_jid } : {}) } };
 }
 async function sendText(chat: Target, message: string, memberId: string | null, replyTo?: unknown): Promise<void> {
   const quote = await quoteOf(chat, replyTo);
@@ -615,6 +638,8 @@ const seen = async (chat: Target) => { if (chat.contact_id) unwrap(await db().fr
 
 const BUCKET = "crm-midia";
 const MAX_FILE = 25 * 1024 * 1024;
+// Grupo manda muito vídeo: o pesado só é guardado se alguém abrir, em até 72 horas.
+const KEEP_GROUP = 5 * 1024 * 1024;
 const SENDS: [RegExp, "image" | "video" | "audio", MessageKind, number][] = [[/^image\/(jpeg|png)$/, "image", "imagem", 16], [/^video\/(mp4|3gpp)$/, "video", "video", 16], [/^audio\/[\w.+-]+$/, "audio", "audio", 16]];
 const EXTENSIONS: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a", "application/pdf": "pdf" };
 const pathFor = (chatId: string, mime: string, name = "") => `${chatId}/${randomUUID()}.${EXTENSIONS[mime] ?? (/\.([a-z0-9]{1,8})$/i.exec(name)?.[1].toLowerCase() || "bin")}`;
@@ -681,7 +706,7 @@ export async function mutateChat(chatId: string, body: Row, memberId: string): P
       const row = await readOwn(chat, body.messageId);
       const emoji = text(body.emoji, 16) ?? "";
       needLink();
-      await reactTo(numberOf(chat), row.wa_id, row.mine, emoji);
+      await reactTo(numberOf(chat), row.wa_id, row.mine, emoji, chat.is_group && !row.mine ? row.author_jid ?? undefined : undefined);
       await setReaction(row.wa_id, "me", emoji);
       return {};
     }
@@ -718,10 +743,13 @@ export async function mutateChat(chatId: string, body: Row, memberId: string): P
     }
     case "lida": {
       if (!chat.unread) return {};
-      const last = unwrap(await db().from("crm_messages").select("wa_id").eq("chat_id", chat.id).eq("mine", false).order("sent_at", { ascending: false }).limit(Math.min(chat.unread, 30))) as { wa_id: string }[];
+      const last = unwrap(await db().from("crm_messages").select("wa_id, author_jid").eq("chat_id", chat.id).eq("mine", false).order("sent_at", { ascending: false }).limit(Math.min(chat.unread, 30))) as { wa_id: string; author_jid: string | null }[];
       unwrap(await db().from("crm_chats").update({ unread: 0 }).eq("id", chat.id));
       // No celular ela também fica lida. Se o serviço recusar, aqui já está.
-      if (last.length && whatsappLinked()) await markChatRead(numberOf(chat), last.map((row) => row.wa_id)).catch((error) => console.warn("[crm] marcar como lida:", error));
+      // No grupo o aviso vai por autor.
+      const byAuthor = new Map<string | undefined, string[]>();
+      for (const row of last) { const author = chat.is_group ? row.author_jid ?? undefined : undefined; byAuthor.set(author, [...(byAuthor.get(author) ?? []), row.wa_id]); }
+      if (whatsappLinked()) await Promise.all([...byAuthor].map(([author, ids]) => markChatRead(numberOf(chat), ids, author))).catch((error) => console.warn("[crm] marcar como lida:", error));
       return {};
     }
     case "naoLida": {
@@ -758,7 +786,7 @@ export async function sendDue(): Promise<void> {
   unwrap(await db().from("crm_scheduled").update({ state: "falhou", problem: "O envio foi interrompido. Confira no celular se ela saiu.", updated_at: now() }).eq("state", "enviando").lt("updated_at", new Date(Date.now() - 300_000).toISOString()));
   const due = unwrap(await db().from("crm_scheduled").select("id").eq("state", "agendada").lte("send_at", now()).order("send_at").limit(10)) as { id: string }[];
   for (const { id: rowId } of due) {
-    const taken = unwrap(await db().from("crm_scheduled").update({ state: "enviando", updated_at: now() }).eq("id", rowId).eq("state", "agendada").select("text, send_at, member_id, chat:crm_chats(id, jid, phone, contact_id)")) as unknown as { text: string; send_at: string; member_id: string | null; chat: Target }[];
+    const taken = unwrap(await db().from("crm_scheduled").update({ state: "enviando", updated_at: now() }).eq("id", rowId).eq("state", "agendada").select("text, send_at, member_id, chat:crm_chats(id, jid, phone, contact_id, is_group)")) as unknown as { text: string; send_at: string; member_id: string | null; chat: Target }[];
     if (!taken.length) continue;
     const [row] = taken;
     if (Date.now() - Date.parse(row.send_at) > LATE_MS) { await end(rowId, "falhou", "O sistema estava fora do ar na hora marcada."); continue; }
@@ -920,7 +948,7 @@ export async function receiveHook(event: { event?: unknown; data?: unknown } & R
   if ("change" in message) await changeMessage(message);
   else {
     const { chat_id, id: added } = await storeMessage(message);
-    if (added && ["imagem", "video", "audio", "documento", "figurinha"].includes(message.kind) && (message.media?.size ?? 0) <= MAX_FILE) keepLater(added);
+    if (added && ["imagem", "video", "audio", "documento", "figurinha"].includes(message.kind) && (message.media?.size ?? 0) <= (message.group ? KEEP_GROUP : MAX_FILE)) keepLater(added);
     if (message.ad && !message.mine) await queueAdLead(chat_id, message.ad, message.wa_id);
   }
   unwrap(await db().from("crm_settings").update({ hook_last_at: now() }).eq("id", 1));

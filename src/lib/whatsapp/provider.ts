@@ -115,7 +115,7 @@ export async function sendDirectMedia(number: string, media: { type: "image" | "
   return sentId(await call("/send/media", { method: "POST", body: { number, ...media, id, quoted } }, 60_000), id);
 }
 /** Emoji vazio tira a reação. */
-export const reactTo = (number: string, id: string, fromMe: boolean, reaction: string): Promise<unknown> => call("/message/react", { method: "POST", body: { number, id, fromMe, reaction: reaction || "remove" } });
+export const reactTo = (number: string, id: string, fromMe: boolean, reaction: string, participant?: string): Promise<unknown> => call("/message/react", { method: "POST", body: { number, id, fromMe, participant, reaction: reaction || "remove" } });
 export const deleteSent = (chat: string, messageId: string): Promise<unknown> => call("/message/delete", { method: "POST", body: { chat, messageId } });
 export const editSent = (chat: string, messageId: string, message: string): Promise<unknown> => call("/message/edit", { method: "POST", body: { chat, messageId, message } });
 
@@ -224,7 +224,8 @@ export async function otherReceiver(): Promise<string | null> {
 
 export const chatHistory = (chat: string, days: number): Promise<unknown> => call("/chat/history", { method: "POST", body: { chat, days, batchCount: 50, maxBatches: 4 } }, 60_000);
 
-export const markChatRead = (number: string, id: string[]): Promise<unknown> => call("/message/markread", { method: "POST", body: { number, id } });
+/** Em grupo, `participant` é quem escreveu: sem ele o serviço não avisa ninguém. */
+export const markChatRead = (number: string, id: string[], participant?: string): Promise<unknown> => call("/message/markread", { method: "POST", body: { number, id, participant } });
 
 /** O arquivo de uma mensagem recebida. O serviço guarda por até 72 horas. */
 export async function messageMedia(chat: string, id: string): Promise<{ mime: string; bytes: Buffer } | null> {

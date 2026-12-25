@@ -2334,6 +2334,28 @@ label.crm-fact {
   margin: 0;
   font-size: 20px;
 }
+.os-segment.crm-sections {
+  flex: none;
+  margin: 0 12px 10px;
+}
+.crm-sections button {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-size: 13px;
+}
+.crm-sections b {
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 20px;
+  background: #1a9d4b;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-align: center;
+}
 .crm-list > .pl-search {
   width: auto;
   flex: none;
@@ -2812,6 +2834,13 @@ label.crm-fact {
 }
 .crm-bubble[data-kind="nota"]:after {
   display: none;
+}
+.crm-author {
+  display: block;
+  margin-bottom: 2px;
+  color: color-mix(in srgb, var(--look) 78%, var(--wa-text));
+  font-size: 12.5px;
+  font-weight: 600;
 }
 .crm-notehead {
   display: flex;

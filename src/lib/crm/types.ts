@@ -57,13 +57,16 @@ export type CrmDetail = { deal: CrmDeal; others: { id: string; funnel: CrmFunnel
 export type MessageKind = "texto" | "imagem" | "video" | "audio" | "documento" | "figurinha" | "contato" | "local" | "outro" | "apagada" | "nota";
 export type MessageMedia = { mime?: string; name?: string; seconds?: number; voice?: boolean; size?: number };
 /** A mensagem que esta responde. O id é o do WhatsApp. */
-export type Quoted = { wa_id: string; kind: MessageKind; text: string };
+export type Quoted = { wa_id: string; kind: MessageKind; text: string; /** No grupo, o código de quem escreveu a mensagem citada. */ author?: string };
 export type CrmMessage = {
   id: string; waId: string; mine: boolean; kind: MessageKind; text: string; media: MessageMedia | null; memberId: string | null; sentAt: string;
-  quoted: Quoted | null; reactions: { me?: string; them?: string }; receipt: "entregue" | "lida" | null; edited: boolean;
+  quoted: Quoted | null; /** `me` é a nossa. Na conversa individual a outra é `them`; no grupo, uma por pessoa. */
+  reactions: Record<string, string | undefined>; receipt: "entregue" | "lida" | null; edited: boolean;
+  /** Quem escreveu, só em grupo. */
+  authorJid?: string | null; authorName?: string | null; authorPhone?: string | null;
 };
 export type CrmAd = { title?: string; body?: string; url?: string; sourceId?: string; clid?: string; app?: string };
-export type CrmChat = { id: string; phone: string | null; name: string | null; contactId: string | null; lastAt: string | null; lastText: string | null; lastMine: boolean; unread: number; archived: boolean; pinned: boolean; ad: CrmAd | null; photoAt: string | null; /** Há mensagem agendada. */ scheduled?: number };
+export type CrmChat = { id: string; phone: string | null; name: string | null; contactId: string | null; lastAt: string | null; lastText: string | null; lastMine: boolean; unread: number; archived: boolean; pinned: boolean; ad: CrmAd | null; photoAt: string | null; /** Há mensagem agendada. */ scheduled?: number; isGroup?: boolean; /** O cliente que usa este grupo. */ client?: { id: string; name: string } | null };
 export type CrmScheduled = { id: string; chatId: string; text: string; sendAt: string; state: "agendada" | "enviando" | "enviada" | "falhou" | "cancelada"; unlessReply: boolean; problem: string | null; memberId: string | null };
 export type CrmReply = { id: string; title: string; text: string };
 

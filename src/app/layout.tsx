@@ -19,6 +19,7 @@ import "../styles/os-auth.css";
 import "../styles/os-ai.css";
 import "../styles/os-crm.css";
 import "../styles/os-activity.css";
+import "../styles/os-files.css";
 import "../styles/os-play.css";
 import "../styles/os-bulk.css";
 import "../styles/os-mobile.css";

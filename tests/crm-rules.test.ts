@@ -99,14 +99,32 @@ describe("mensagem do WhatsApp", () => {
     expect(readMessage({ Info: info, Message: { albumMessage: { expectedImageCount: 3 } } })).toBeNull();
     expect(readMessage({ Info: info, Message: { orderMessage: { orderID: "1" } } })).toMatchObject({ kind: "outro" });
   });
-  it("ignora grupo, status, reação e aviso interno", () => {
+  it("ignora status, reação e aviso interno", () => {
     const ok = { conversation: "oi" };
-    expect(readMessage({ Info: { ...info, Chat: "123@g.us", IsGroup: true }, Message: ok })).toBeNull();
     expect(readMessage({ Info: { ...info, Chat: "status@broadcast" }, Message: ok })).toBeNull();
     expect(readMessage({ Info: info, Message: ok, isStatus: true })).toBeNull();
     expect(readMessage({ Info: info, Message: { reactionMessage: { text: "👍" } } })).toBeNull();
     expect(readMessage({ Info: info, Message: { senderKeyDistributionMessage: {} } })).toBeNull();
     for (const odd of [null, "x", [], {}, { Info: 3 }]) expect(readMessage(odd)).toBeNull();
+  });
+  it("lê o grupo sabendo quem escreveu, e sem confundir com um lead", () => {
+    const group = { ...info, Chat: "120363000000000001@g.us", IsGroup: true, Sender: "100000000000001:7@lid", SenderAlt: "5564999990001:7@s.whatsapp.net", PushName: "Ana Teste" };
+    const author = { jid: "100000000000001@lid", name: "Ana Teste", phone: "5564999990001" };
+    const ad = { extendedTextMessage: { text: "olha", contextInfo: { stanzaId: "Q1", participant: "100000000000002:3@lid", quotedMessage: { conversation: "qual?" }, externalAdReply: { ctwaClid: "x", sourceType: "ad" } } } };
+    const read = readMessage({ Info: group, Message: ad });
+    expect(read).toMatchObject({ jid: "120363000000000001@g.us", group: true, author, text: "olha", preview: "Ana: olha", quoted: { wa_id: "Q1", author: "100000000000002@lid" } });
+    expect(read).toMatchObject({ ad: undefined });
+    for (const key of ["name", "phone", "phone_key"]) expect(read).not.toHaveProperty(key);
+    const ours = readMessage({ Info: { ...group, IsFromMe: true }, Message: { conversation: "oi" } });
+    expect(ours).toMatchObject({ mine: true, preview: "oi" });
+    expect(ours).not.toHaveProperty("author");
+    // O histórico e o aviso resumido da conta chegam em outros formatos.
+    expect(readMessage({ key: { remoteJid: group.Chat, id: "H1", fromMe: false, participant: author.jid, participantAlt: "5564999990001@s.whatsapp.net" }, pushName: "Ana Teste", messageTimestamp: 1766664000, message: { conversation: "oi" } }, true)).toMatchObject({ group: true, author, past: true });
+    expect(readAccountMessage("message.received", { message_id: "M9", chat: group.Chat, from: "5564999990001@s.whatsapp.net", is_group: true, push_name: "Ana Teste", timestamp: "2026-12-25T12:00:00Z", type: "text", text: "oi" })).toMatchObject({ group: true, author: { jid: "5564999990001@s.whatsapp.net", phone: "5564999990001" }, preview: "Ana: oi" });
+    expect(readAccountMessage("message.reaction", { target_message_id: "M1", reaction: "👍", from_me: false, is_group: true, from: author.jid })).toEqual({ change: "reagir", wa_id: "M1", emoji: "👍", mine: false, author: author.jid });
+    // Uma pessoa ler não quer dizer que o grupo inteiro leu.
+    expect(readAccountMessage("message.read", { message_ids: ["M1"], is_group: true })).toMatchObject({ receipt: "entregue" });
+    expect(readReceipt("Read", { MessageIDs: ["M1"], IsGroup: true })).toMatchObject({ receipt: "entregue" });
   });
   it("entende mensagem editada e apagada", () => {
     expect(readMessage({ Info: info, Message: { protocolMessage: { type: 14, key: { ID: "X0" }, editedMessage: { conversation: "certo" } } } })).toEqual({ change: "editar", wa_id: "X0", text: "certo" });

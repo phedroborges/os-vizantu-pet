@@ -18,10 +18,12 @@ const str = (value: unknown, max = 8000) => (typeof value === "string" ? value.r
 export type MessageInput = {
   jid: string; phone?: string; phone_key?: string; name?: string; wa_id: string; mine: boolean; kind: MessageKind; text: string; preview: string;
   media?: MessageMedia; ad?: CrmAd; quoted?: Quoted; file_path?: string; sent_at: string; past?: boolean; member_id?: string;
+  /** Conversa de grupo, e quem escreveu nela. */
+  group?: boolean; author?: { jid: string; name?: string; phone?: string };
 };
 export type MessageChange =
   | { change: "apagar" | "editar"; wa_id: string; text: string }
-  | { change: "reagir"; wa_id: string; emoji: string; mine: boolean }
+  | { change: "reagir"; wa_id: string; emoji: string; mine: boolean; author?: string }
   | { change: "recibo"; wa_ids: string[]; receipt: "entregue" | "lida" };
 
 export const KIND_LABEL: Record<MessageKind, string> = { texto: "Mensagem", imagem: "Foto", video: "Vídeo", audio: "Áudio", documento: "Documento", figurinha: "Figurinha", contato: "Contato", local: "Localização", outro: "Mensagem que só abre no celular", apagada: "Mensagem apagada", nota: "Nota interna" };
@@ -58,7 +60,8 @@ function quotedOf(info: Bag): Quoted | undefined {
   const message = bag(pick(info, "quotedMessage"));
   if (!wa_id || !Object.keys(message).length) return undefined;
   const inner = content(unwrapMessage(message), false);
-  return inner ? { wa_id, kind: inner.kind, text: inner.text.slice(0, 300) } : undefined;
+  const author = person(str(pick(info, "participant"), 100));
+  return inner ? { wa_id, kind: inner.kind, text: inner.text.slice(0, 300), ...(author ? { author } : {}) } : undefined;
 }
 
 function content(message: Bag, deep = true): Pick<MessageInput, "kind" | "text" | "media" | "ad" | "quoted"> | null {
@@ -98,6 +101,9 @@ function clean<T extends Bag>(value: T): { [K in keyof T]?: Exclude<T[K], undefi
 
 /** 5564999990000:12@s.whatsapp.net é o aparelho 12 da mesma pessoa. */
 const person = (jid: string) => jid.replace(/:\d+(?=@)/, "").replace(/@c\.us$/, "@s.whatsapp.net");
+const PERSON = /^\d+@(s\.whatsapp\.net|lid)$/;
+const GROUP = /^[\d-]+@g\.us$/;
+export const isGroupJid = (jid: string) => GROUP.test(jid);
 const phoneOf = (jid: string) => (/^\d+@s\.whatsapp\.net$/.test(jid) ? normalizePhone("+" + jid.split("@")[0]) : null);
 function when(value: unknown): string | null {
   const number = Number(typeof value === "object" ? pick(bag(value), "low") : value);
@@ -106,13 +112,14 @@ function when(value: unknown): string | null {
 }
 
 /** Lê uma mensagem, no formato do aviso ({ Info, Message }) ou no do histórico
- * ({ key, message, messageTimestamp }). Nulo = não é conversa individual. */
+ * ({ key, message, messageTimestamp }). Nulo = não é conversa de pessoa nem de grupo. */
 export function readMessage(raw: unknown, past = false): MessageInput | MessageChange | null {
   const data = bag(raw);
   const info = Object.keys(bag(pick(data, "Info"))).length ? bag(pick(data, "Info")) : bag(pick(data, "key"));
   const flat = Object.keys(info).length ? info : data;
   const chat = person(str(pick(flat, "Chat", "remoteJid", "chatJid"), 100));
-  if (!/^\d+@(s\.whatsapp\.net|lid)$/.test(chat) || pick(flat, "IsGroup") === true) return null;
+  const group = GROUP.test(chat);
+  if (!group && (!PERSON.test(chat) || pick(flat, "IsGroup") === true)) return null;
   for (const flag of ["isStatus", "isReaction", "pollVote"]) if (pick(data, flag) && pick(data, flag) !== "false") return null;
   const mine = pick(flat, "IsFromMe", "fromMe") === true;
   const wa_id = str(pick(flat, "ID"), 120);
@@ -129,6 +136,15 @@ export function readMessage(raw: unknown, past = false): MessageInput | MessageC
   const body = content(unwrapMessage(message));
   const sent_at = when(pick(flat, "Timestamp") ?? pick(data, "messageTimestamp", "Timestamp"));
   if (!wa_id || !body || !sent_at) return null;
+  if (group) {
+    // O grupo não é uma pessoa: o nome que vem no aviso é de quem escreveu, e
+    // anúncio repassado ali dentro não é um lead chegando.
+    const from = person(str(pick(flat, "Sender", "participant") ?? pick(data, "participant"), 100));
+    return {
+      jid: chat, group: true, wa_id, mine, ...body, ad: undefined, sent_at, ...(past ? { past: true } : {}),
+      ...(mine ? { preview: previewOf(body.kind, body.text) } : written(from, person(str(pick(flat, "SenderAlt", "participantAlt", "participantPn"), 100)), str(pick(flat, "PushName") ?? pick(data, "pushName"), 120), body)),
+    };
+  }
   // Contato que chega pelo código interno (@lid): o número vem ao lado.
   const other = person(str(pick(flat, mine ? "RecipientAlt" : "SenderAlt", "remoteJidAlt", "senderPn"), 100));
   const phone = phoneOf(chat) ?? phoneOf(other);
@@ -138,19 +154,27 @@ export function readMessage(raw: unknown, past = false): MessageInput | MessageC
   };
 }
 
+/** Quem escreveu no grupo, e a prévia da lista já com o nome da pessoa na frente. */
+function written(jid: string, other: string, push: string, { kind, text }: Pick<MessageInput, "kind" | "text">): Pick<MessageInput, "author" | "preview"> {
+  const name = push.trim();
+  const phone = phoneOf(jid) ?? phoneOf(other);
+  const preview = previewOf(kind, text);
+  return { ...(PERSON.test(jid) ? { author: { jid, ...(name ? { name } : {}), ...(phone ? { phone } : {}) } } : {}), preview: (name ? `${name.split(/\s+/)[0]}: ${preview}` : preview).slice(0, 160) };
+}
+
 const FLAT_KIND: Record<string, MessageKind> = { text: "texto", image: "imagem", video: "video", audio: "audio", voice: "audio", ptt: "audio", document: "documento", sticker: "figurinha", contact: "contato", location: "local" };
 /** O aviso da conta ({ type, data }). O evento original vem em `raw`, que é o
  * mais completo (anúncio, duração, número de quem chega por @lid). Sem ele,
  * valem os campos resumidos. */
 export function readAccountMessage(type: unknown, raw: unknown): MessageInput | MessageChange | null {
   const data = bag(raw);
-  if (pick(data, "is_group") === true) return null;
+  const inGroup = pick(data, "is_group") === true || GROUP.test(str(pick(data, "chat"), 100));
   const target = str(pick(data, "target_message_id"), 120);
   if (type === "message.deleted") return target ? { change: "apagar", wa_id: target, text: "" } : null;
   if (type === "message.edited") return target && str(pick(data, "text")) ? { change: "editar", wa_id: target, text: str(pick(data, "text")) } : null;
-  if (type === "message.delivered" || type === "message.read") return receipts(pick(data, "message_ids"), type === "message.read");
-  // Reação em grupo já saiu acima. Texto vazio é reação tirada.
-  if (type === "message.reaction") return target ? { change: "reagir", wa_id: target, emoji: str(pick(data, "reaction"), 16), mine: pick(data, "from_me") === true } : null;
+  if (type === "message.delivered" || type === "message.read") return receipts(pick(data, "message_ids"), type === "message.read" && !inGroup);
+  // No grupo cada pessoa tem a sua reação. Texto vazio é reação tirada.
+  if (type === "message.reaction") return target ? { change: "reagir", wa_id: target, emoji: str(pick(data, "reaction"), 16), mine: pick(data, "from_me") === true, ...(inGroup ? { author: person(str(pick(data, "from"), 100)) || "them" } : {}) } : null;
   if (type !== "message.received" && type !== "message.sent") return null;
   const outer = bag(pick(data, "raw"));
   const inner = bag(pick(outer, "data"));
@@ -160,10 +184,12 @@ export function readAccountMessage(type: unknown, raw: unknown): MessageInput | 
   const jid = person(/^\d+$/.test(chat) ? `${chat}@s.whatsapp.net` : chat);
   const wa_id = str(pick(data, "message_id"), 120);
   const sent_at = when(pick(data, "timestamp"));
-  if (!/^\d+@(s\.whatsapp\.net|lid)$/.test(jid) || !wa_id || !sent_at || pick(data, "type") === "reaction") return null;
+  const group = GROUP.test(jid);
+  if ((!group && (inGroup || !PERSON.test(jid))) || !wa_id || !sent_at || pick(data, "type") === "reaction") return null;
   const mine = type === "message.sent";
   const kind = FLAT_KIND[str(pick(data, "type"), 40)] ?? "outro";
   const text = kind === "outro" ? "" : str(pick(data, "text"));
+  if (group) return { jid, group: true, wa_id, mine, kind, text, sent_at, ...(mine ? { preview: previewOf(kind, text) } : written(person(str(pick(data, "from"), 100)), "", str(pick(data, "push_name"), 120), { kind, text })) };
   const phone = phoneOf(jid);
   return { jid, ...(phone ? { phone, phone_key: phoneKey(phone) } : {}), name: mine ? undefined : str(pick(data, "push_name"), 120).trim() || undefined, wa_id, mine, kind, text, preview: previewOf(kind, text), sent_at };
 }
@@ -172,11 +198,12 @@ const receipts = (ids: unknown, read: boolean): MessageChange | null => {
   const wa_ids = (Array.isArray(ids) ? ids : []).flatMap((item) => str(item, 120) || []).slice(0, 200);
   return wa_ids.length ? { change: "recibo", wa_ids, receipt: read ? "lida" : "entregue" } : null;
 };
-/** O recibo que chega pelo webhook do número. Leitura feita no nosso próprio
+/** O recibo que chega pelo webhook do número. No grupo, uma pessoa ler não quer
+ * dizer que todas leram: fica como entregue. Leitura feita no nosso próprio
  * aparelho não diz nada sobre quem recebeu. */
 export function readReceipt(state: unknown, raw: unknown): MessageChange | null {
   const data = bag(raw);
-  return pick(data, "IsGroup") !== true && (state === "Delivered" || state === "Read") ? receipts(pick(data, "MessageIDs"), state === "Read") : null;
+  return state === "Delivered" || state === "Read" ? receipts(pick(data, "MessageIDs"), state === "Read" && pick(data, "IsGroup") !== true) : null;
 }
 
 /** A resposta do histórico não tem formato publicado: procura a primeira lista

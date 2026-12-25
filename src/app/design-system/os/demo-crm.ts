@@ -15,7 +15,7 @@ import { DEMO_AUDIO, DEMO_IMAGE, DEMO_VIDEO, demoFace } from "./demo-media";
 import { readDemo, writeDemo } from "./demo-store";
 
 type State = { data: CrmData; forms: Record<string, CrmForm[]>; events: Record<string, CrmEvent[]>; chats: CrmChat[]; messages: Record<string, CrmMessage[]>; replies: CrmReply[]; receiving: boolean };
-const KEY = "demo-crm-5-" + todayIso();
+const KEY = "demo-crm-6-" + todayIso();
 let serial = 0;
 const uid = () => `demo-${Date.now().toString(36)}-${++serial}`;
 const past = (days: number, hours = 0) => new Date(Date.now() - days * 86_400_000 - hours * 3_600_000).toISOString();
@@ -99,6 +99,19 @@ function seed(): State {
   });
   addChat(state, "conversa-nova", "5564900000077", "Gil Exemplo", null, [[false, "Olá, vi o anúncio de vocês e quero saber como funciona", 0.02]], 1, { title: "Agenda cheia", sourceId: "000" });
   addChat(state, "conversa-antiga", "5564900000078", "Fornecedor Modelo", null, [[true, "Obrigado, recebido!", 8]], 0);
+  const [clara, joao, bruna] = [{ jid: "100000000000001@lid", name: "Clara Exemplo", phone: "5564900000081" }, { jid: "100000000000002@lid", name: "João Fictício", phone: "5564900000082" }, { jid: "5564900000083@s.whatsapp.net", name: "Bruna Exemplo", phone: "5564900000083" }];
+  const by = ({ jid, name, phone }: typeof clara) => ({ authorJid: jid, authorName: name, authorPhone: phone });
+  addChat(state, "grupo-clara", null, "Pet da Clara + Vizantu", null, [
+    [true, "Bom dia, pessoal! Os posts de *janeiro* estão prontos para aprovar", 1.2], [false, "Bom dia! Vou olhar agora", 1.15, "texto", { ...by(clara), reactions: { me: "👍" } }], [false, "O do banho ficou lindo", 1.14, "texto", by(clara)],
+    [false, "", 1.1, "imagem", by(joao)], [false, "Pode usar essa foto da fachada nova no lugar da antiga?", 1.09, "texto", by(joao)], [true, "Pode sim, já vou trocar", 1.05, "texto", { answers: 4, reactions: { [clara.jid]: "❤️", [joao.jid]: "❤️", [bruna.jid]: "🙏" } }],
+    [false, "", 0.2, "audio", by(clara)], [false, "@100000000000001 perfeito, aprovado por mim", 0.1, "texto", { ...by(joao), answers: 6 }], [false, "Aprovado também! Podem publicar", 0.02, "texto", by(clara)],
+  ], 2);
+  addChat(state, "grupo-spa", null, "Spa dos Peludos | Aprovações", null, [[true, "Tem material novo esperando a aprovação de vocês", 2.1], [false, "Aprovado!", 2, "texto", { ...by(bruna), authorName: null }]], 0);
+  addChat(state, "grupo-parceiros", null, "Parceiros do pet em Goiás", null, [[false, "Alguém indica fornecedor de embalagem?", 0.5, "texto", by(bruna)]], 5);
+  state.messages["grupo-novo"] = [];
+  state.chats.push({ id: "grupo-novo", phone: null, name: "Pet Center Ravi + Vizantu", contactId: null, lastAt: null, lastText: null, lastMine: false, unread: 0, archived: false, pinned: false, ad: null, photoAt: null });
+  const clients: Record<string, string> = { "grupo-clara": "Pet da Clara", "grupo-spa": "Spa dos Peludos", "grupo-novo": "Pet Center Ravi" };
+  for (const chat of state.chats) if (chat.id.startsWith("grupo-")) Object.assign(chat, { isGroup: true, client: clients[chat.id] ? { id: "exemplo", name: clients[chat.id] } : null });
   state.data.scheduled = [{ id: "agendada-1", chatId: "conversa-3", text: "Oi, Téo! Conseguiu ver os horários da semana? Tenho uma ideia para as terças.", sendAt: `${addDays(todayIso(), 1)}T12:00:00.000Z`, state: "agendada", unlessReply: true, problem: null, memberId: "m1" }];
   return state;
 }
@@ -111,12 +124,12 @@ function addChat(state: State, id: string, phone: string | null, name: string, c
   });
   state.messages[id] = list;
   const last = list.at(-1)!;
-  state.chats.push({ id, phone, name, contactId, lastAt: last.sentAt, lastText: previewOf(last.kind, last.text), lastMine: last.mine, unread, archived: false, pinned: false, ad, photoAt: null });
+  state.chats.push({ id, phone, name, contactId, lastAt: last.sentAt, lastText: (last.authorName ? `${last.authorName.split(" ")[0]}: ` : "") + previewOf(last.kind, last.text), lastMine: last.mine, unread, archived: false, pinned: false, ad, photoAt: null });
 }
 /** Um celular que conversa sempre com o mesmo desenho. */
 const faceOf = (id: string) => demoFace([...id].reduce((sum, letter) => sum + letter.charCodeAt(0), 0));
 export const demoFiles: CrmFiles = {
-  photo: (id) => (id === "conversa-antiga" ? "data:," : faceOf(id)),
+  photo: (id) => (id === "conversa-antiga" || id.startsWith("grupo-") ? "data:," : faceOf(id)),
   media: (id) => { const message = Object.values(read().messages).flat().find((item) => item.id === id); return sent.get(id) ?? (message?.kind === "video" ? DEMO_VIDEO : message?.kind === "audio" ? DEMO_AUDIO : DEMO_IMAGE); },
 };
 /** O que a pessoa anexa na prévia fica só nesta aba do navegador. */
@@ -147,7 +160,7 @@ function create(state: State, body: Record<string, unknown>): Lead {
 const read = (): State => readDemo<State | null>(KEY, null) ?? seed();
 export const demoCrm = (): CrmData => { const state = read(); writeDemo(KEY, state); return withUnread(state); };
 const withUnread = (state: State): CrmData => ({
-  ...state.data, deals: state.data.deals.map((deal) => { const chat = state.chats.find((item) => item.contactId === deal.contactId); return { ...deal, chat: chat ? { id: chat.id, unread: chat.unread, lastAt: chat.lastAt, lastText: chat.lastText, lastMine: chat.lastMine, photoAt: chat.photoAt } : null }; }), unread: state.chats.filter((chat) => chat.unread && !chat.archived).length });
+  ...state.data, deals: state.data.deals.map((deal) => { const chat = state.chats.find((item) => item.contactId === deal.contactId); return { ...deal, chat: chat ? { id: chat.id, unread: chat.unread, lastAt: chat.lastAt, lastText: chat.lastText, lastMine: chat.lastMine, photoAt: chat.photoAt } : null }; }), unread: state.chats.filter((chat) => chat.unread && !chat.archived && !chat.isGroup).length });
 
 export const crmRequest: SendRequest = async (url, init) => {
   await new Promise((resolve) => window.setTimeout(resolve, 140));
@@ -163,6 +176,7 @@ export const crmRequest: SendRequest = async (url, init) => {
   if (pathname === "/api/crm/whatsapp") { if (post) state.receiving = body.action !== "desligar"; return ok(link()); }
   if (pathname === "/api/crm/conversas") {
     if (!post) return ok({ chats: state.chats.map((chat) => ({ ...chat, scheduled: state.data.scheduled.filter((item) => item.chatId === chat.id).length })), replies: state.replies });
+    if (body.groups) return ok({ groups: 0 });
     const contact = state.data.deals.find((deal) => deal.contactId === body.contactId)?.contact;
     let chat = state.chats.find((item) => item.contactId === body.contactId);
     if (!chat) { chat = { id: uid(), phone: contact?.phone ?? null, name: contact?.name ?? null, contactId: body.contactId, lastAt: null, lastText: null, lastMine: false, unread: 0, archived: false, pinned: false, ad: null, photoAt: null }; state.chats.push(chat); state.messages[chat.id] = []; }

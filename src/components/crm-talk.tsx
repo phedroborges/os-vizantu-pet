@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useConfirm } from "@/components/confirm-dialog";
 import { useCrm } from "@/components/crm-context";
 import { DayPick, HourPick, nextDays, Shell } from "@/components/crm-dialogs";
-import { Bubble, Outgoing, Quote, seconds } from "@/components/crm-message";
+import { authorName, Bubble, Outgoing, Quote, seconds } from "@/components/crm-message";
 import { dayWord, Field, moment, momentFull } from "@/components/crm-parts";
 import { InlineNotes } from "@/components/project-controls";
 import { foldText, MenuTitle } from "@/components/task-options";
@@ -36,8 +36,8 @@ type Out = { key: string; text: string; reply: CrmMessage | null; file?: File; s
 const drafts = new Map<string, string>();
 const MAX = 25 * 1024 * 1024;
 
-export function ChatPane({ chatId, name, deal, unread = 0, replies, changed, head, tail, small = false }: {
-  chatId: string; name: string; deal?: CrmDeal; unread?: number; replies: CrmReply[]; changed?: () => void;
+export function ChatPane({ chatId, name, group, deal, unread = 0, replies, changed, head, tail, small = false }: {
+  chatId: string; name: string; /** Conversa de grupo: cada balão diz quem escreveu. */ group?: boolean; deal?: CrmDeal; unread?: number; replies: CrmReply[]; changed?: () => void;
   /** O topo da conversa. Sem ele, a conversa está dentro da ficha do lead. */
   head?: ReactNode; tail?: ReactNode;
   /** Na janelinha do canto: sem busca nem arquivos, e pronta para escrever. */
@@ -100,11 +100,11 @@ export function ChatPane({ chatId, name, deal, unread = 0, replies, changed, hea
       if (lastSeen.current === null && waiting) setDivider(theirs.at(-Math.min(waiting, theirs.length))?.id ?? "");
       if (last !== lastSeen.current && document.visibilityState === "visible") {
         lastSeen.current = last;
-        // O cartão do funil está logo ali atrás: o número de não lidas some junto.
-        void request(url, jsonBody("POST", { action: "lida" })).then(() => small && seen.current?.()).catch(() => undefined);
+        // Os outros lugares que contam as não lidas (cartão do funil, aba) baixam junto.
+        void request(url, jsonBody("POST", { action: "lida" })).then(() => seen.current?.()).catch(() => undefined);
       }
     } catch { setProblem(networkError("abrir a conversa")); }
-  }, [request, url, waiting, small]);
+  }, [request, url, waiting]);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- busca a conversa ao abrir
   useEffect(() => { void load(); }, [load]);
   const tick = useCallback(() => { if (!past) void load(); }, [load, past]);
@@ -215,9 +215,14 @@ export function ChatPane({ chatId, name, deal, unread = 0, replies, changed, hea
     setBusy("");
   }
 
+  // No grupo a outra parte é quem escreveu cada mensagem; fora dele, sempre a mesma pessoa.
+  const writer = (message: CrmMessage) => (message.mine ? "Você" : group ? authorName(message) : name);
+  /** Os nomes que já apareceram: servem para a citação e para as menções, que chegam como @número. */
+  const people = useMemo(() => new Map(group ? (messages ?? []).flatMap((item) => (item.authorName ? [item.authorJid?.split("@")[0], item.authorPhone].flatMap((key) => (key ? [[key, item.authorName!] as const] : [])) : [])) : []), [group, messages]);
+  const named = (message: CrmMessage): CrmMessage => (people.size && message.text.includes("@") ? { ...message, text: message.text.replace(/@(\d{6,})/g, (all, id: string) => (people.has(id) ? `@${people.get(id)}` : all)) } : message);
   const byWa = useMemo(() => new Map((messages ?? []).map((item) => [item.waId, item])), [messages]);
   const nameOf = (id: string | null) => members.find((member) => member.id === id)?.name.split(" ")[0];
-  const fill = (text: string) => text.replaceAll("{nome}", (deal?.contact.name ?? name).split(" ")[0]).replaceAll("{negocio}", deal ? contactTitle(deal.contact) : name);
+  const fill = (text: string) => text.replaceAll("{nome}", group ? "pessoal" : (deal?.contact.name ?? name).split(" ")[0]).replaceAll("{negocio}", deal ? contactTitle(deal.contact) : name);
   const slash = !editing && /^\/\S*$/.test(draft) ? foldText(draft.slice(1)) : null;
   const quick = slash === null ? [] : replies.filter((item) => foldText(item.title).includes(slash)).slice(0, 6);
   const use = (item: CrmReply) => { setDraft(fill(item.text)); setNote(false); focus(); };
@@ -237,7 +242,7 @@ export function ChatPane({ chatId, name, deal, unread = 0, replies, changed, hea
           {tail}
         </span>
       </header>
-      {side ? <Finder key={side} kind={side} url={url} close={() => setSide("")} jump={(message) => { setSide(""); void jump(message); }} view={setViewing} name={name} /> : null}
+      {side ? <Finder key={side} kind={side} url={url} close={() => setSide("")} jump={(message) => { setSide(""); void jump(message); }} view={setViewing} writer={writer} /> : null}
 
       <div className="crm-stage">
       <div className="crm-messages" ref={box} tabIndex={0} aria-label="Mensagens" onLoadCapture={settle} onLoadedMetadataCapture={settle} onScroll={(event) => { const el = event.currentTarget; const gap = el.scrollHeight - el.scrollTop - el.clientHeight; stick.current = gap < 60; setAway(gap > 260); }}>
@@ -249,16 +254,17 @@ export function ChatPane({ chatId, name, deal, unread = 0, replies, changed, hea
           const last = messages[index - 1];
           const newDay = !last || isoDateInSaoPaulo(Date.parse(last.sentAt)) !== day;
           const quoted = message.quoted ? byWa.get(message.quoted.wa_id) : undefined;
+          const canEdit = canSend && message.mine && message.kind === "texto" && now - Date.parse(message.sentAt) < 14 * 60_000;
           return (
             <div key={message.id} className="crm-row" data-id={message.id} data-flash={flash === message.id}>
               {newDay ? <p className="crm-daymark"><span>{dayWord(day, today)}</span></p> : null}
               {divider === message.id ? <p className="crm-daymark" data-unread><span>{waiting === 1 ? "1 mensagem não lida" : `${waiting} mensagens não lidas`}</span></p> : null}
-              <Bubble message={message} name={name} quotedMine={quoted?.mine} who={message.mine || message.kind === "nota" ? nameOf(message.memberId) : undefined}
-                first={newDay || last.mine !== message.mine || (last.kind === "nota") !== (message.kind === "nota")} canEdit={canSend && message.mine && message.kind === "texto" && now - Date.parse(message.sentAt) < 14 * 60_000}
+              <Bubble message={canEdit ? message : named(message)} group={group} name={quoted ? writer(quoted) : group ? people.get(message.quoted?.author?.split("@")[0] ?? "") ?? "Participante" : name} quotedMine={quoted?.mine} who={message.mine || message.kind === "nota" ? nameOf(message.memberId) : undefined}
+                first={newDay || last.mine !== message.mine || (group && last.authorJid !== message.authorJid) || (last.kind === "nota") !== (message.kind === "nota")} canEdit={canEdit}
                 on={{
                   view: setViewing, reply: (item) => { setReply(item); setNote(false); setEditing(null); focus(); }, react: (item, emoji) => { setMessages((current) => current?.map((other) => (other.id === item.id ? { ...other, reactions: { ...other.reactions, me: emoji || undefined } } : other)) ?? null); void change({ action: "reagir", messageId: item.id, emoji }, "reagir"); },
                   edit: (item) => { setEditing(item); setReply(null); setNote(false); setDraftState(item.text); focus(); }, jump: (waId) => { const target = byWa.get(waId); if (target) void jump(target); else say("Essa mensagem é mais antiga. Abra as anteriores"); },
-                  remove: async (item) => { const isNote = item.kind === "nota"; if (await confirm({ title: isNote ? "Apagar nota?" : "Apagar para todos?", message: isNote ? "Ela some para toda a equipe." : `${name} deixa de ver esta mensagem.`, confirmLabel: "Apagar", danger: true })) await change({ action: isNote ? "apagarNota" : "apagar", messageId: item.id }, "apagar"); },
+                  remove: async (item) => { const isNote = item.kind === "nota"; if (await confirm({ title: isNote ? "Apagar nota?" : "Apagar para todos?", message: isNote ? "Ela some para toda a equipe." : group ? "O grupo inteiro deixa de ver esta mensagem." : `${name} deixa de ver esta mensagem.`, confirmLabel: "Apagar", danger: true })) await change({ action: isNote ? "apagarNota" : "apagar", messageId: item.id }, "apagar"); },
                   ...(deal ? { note: async (text: string) => { const { error } = await act({ action: "nota", dealId: deal.id, text }); say(error ?? "Guardado nas anotações do lead"); }, task: (text: string) => schedule(deal, undefined, text.replace(/\s+/g, " ").slice(0, 160)) } : {}),
                 }} />
             </div>
@@ -267,7 +273,7 @@ export function ChatPane({ chatId, name, deal, unread = 0, replies, changed, hea
         {out.map((item) => (
           <div className="crm-row" key={item.key}>
             <Outgoing failed={item.failed} retry={() => dispatch(item)} drop={() => setOut((current) => current.filter((other) => other.key !== item.key))}>
-              {item.reply ? <Quote mine={item.reply.mine} who={item.reply.mine ? "Você" : name} kind={item.reply.kind} text={item.reply.text} /> : null}
+              {item.reply ? <Quote mine={item.reply.mine} who={writer(item.reply)} kind={item.reply.kind} text={item.reply.text} /> : null}
               {/* eslint-disable-next-line @next/next/no-img-element -- prévia local do que está saindo */}
               {item.preview ? <img src={item.preview} alt="" /> : item.file ? <span className="crm-media">{item.seconds ? <><Mic size={16} /> Áudio de {seconds(item.seconds)}</> : <><FileText size={16} /> {item.file.name}</>}</span> : null}
               {item.text ? <p>{item.text}</p> : null}
@@ -283,22 +289,22 @@ export function ChatPane({ chatId, name, deal, unread = 0, replies, changed, hea
       {scheduled.length ? (
         <ul className="crm-planned" aria-label="Mensagens agendadas">
           {scheduled.map((item) => (
-            <li key={item.id} data-failed={item.state === "falhou"}><CalendarClock size={16} /><span><b>{item.state === "falhou" ? `Não saiu. ${item.problem ?? ""}` : item.state === "enviando" ? "Saindo agora" : `Sai ${momentFull(item.sendAt, today)}`}{item.state === "agendada" && item.unlessReply ? <em> · se não responder antes</em> : null}</b><small>{item.text}</small></span>
+            <li key={item.id} data-failed={item.state === "falhou"}><CalendarClock size={16} /><span><b>{item.state === "falhou" ? `Não saiu. ${item.problem ?? ""}` : item.state === "enviando" ? "Saindo agora" : `Sai ${momentFull(item.sendAt, today)}`}{item.state === "agendada" && item.unlessReply ? <em>{group ? " · se ninguém escrever antes" : " · se não responder antes"}</em> : null}</b><small>{item.text}</small></span>
               {item.state === "enviando" ? null : <><button type="button" className="crm-icon" aria-label="Mudar mensagem agendada" title="Mudar" onClick={() => setPlanning(item)}><Pencil size={15} /></button><button type="button" className="crm-icon" aria-label="Cancelar mensagem agendada" title="Cancelar" onClick={() => void change({ action: "cancelarAgendada", scheduledId: item.id }, "cancelar")}><Trash2 size={15} /></button></>}</li>
           ))}
         </ul>
       ) : null}
       {quick.length || (slash !== null && !replies.length) ? <div className="crm-slash" role="group" aria-label="Respostas prontas">{quick.map((item) => <button type="button" key={item.id} onClick={() => use(item)}><b>{item.title}</b><small>{fill(item.text)}</small></button>)}{quick.length ? null : <button type="button" onClick={() => { setDraft(""); setManaging(true); }}><b>Criar a primeira resposta pronta</b><small>Depois é só digitar / e escolher</small></button>}</div> : null}
-      {reply || editing ? <div className="crm-replying">{editing ? <span className="crm-quote" data-mine><b>Editando</b><span>{editing.text}</span></span> : <Quote mine={reply!.mine} who={reply!.mine ? "Você" : name} kind={reply!.kind} text={reply!.text} />}<button type="button" className="crm-icon" aria-label="Cancelar" onClick={() => { if (editing) setDraftState(drafts.get(chatId) ?? ""); setEditing(null); setReply(null); }}><X size={17} /></button></div> : null}
+      {reply || editing ? <div className="crm-replying">{editing ? <span className="crm-quote" data-mine><b>Editando</b><span>{editing.text}</span></span> : <Quote mine={reply!.mine} who={writer(reply!)} kind={reply!.kind} text={reply!.text} />}<button type="button" className="crm-icon" aria-label="Cancelar" onClick={() => { if (editing) setDraftState(drafts.get(chatId) ?? ""); setEditing(null); setReply(null); }}><X size={17} /></button></div> : null}
 
       <Composer field={field} draft={draft} setDraft={setDraft} note={note} setNote={(on) => { setNote(on); setReply(null); setEditing(null); setDraftState(on ? "" : drafts.get(chatId) ?? ""); focus(); }} canSend={canSend} editing={Boolean(editing)} busy={busy === "nota"} submit={() => void submit()} pick={pick}
         voice={(file, length) => { dispatch({ key: crypto.randomUUID(), text: "", reply, file, seconds: length, failed: null }); setReply(null); }} plan={() => setPlanning("nova")} replies={replies} use={use} manage={() => setManaging(true)} fail={setProblem} />
 
       {picked.length ? <FilesDialog files={picked} name={name} close={() => setPicked([])} send={(caption) => { picked.forEach((file, index) => dispatch({ key: crypto.randomUUID(), text: index ? "" : caption, reply: index ? null : reply, file, preview: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined, failed: null })); setPicked([]); setReply(null); }} /> : null}
-      {planning ? <PlanDialog name={name} item={planning === "nova" ? undefined : planning} text={note ? "" : draft} close={() => setPlanning(null)} save={async (body) => { const { error } = await post({ action: "agendar", ...body }, "agendar"); if (error) return error; if (planning === "nova" && !note) setDraft(""); setPlanning(null); await load(); changed?.(); }} /> : null}
+      {planning ? <PlanDialog name={name} group={group} item={planning === "nova" ? undefined : planning} text={note ? "" : draft} close={() => setPlanning(null)} save={async (body) => { const { error } = await post({ action: "agendar", ...body }, "agendar"); if (error) return error; if (planning === "nova" && !note) setDraft(""); setPlanning(null); await load(); changed?.(); }} /> : null}
       {managing ? <RepliesDialog replies={replies} text={note || editing ? "" : draft} close={() => setManaging(false)} changed={() => changed?.()} /> : null}
       <Dialog open={Boolean(viewing)} onOpenChange={(open) => !open && setViewing(null)}>
-        <DialogContent className="os-create crm-viewer">{viewing ? <><DialogTitle>{viewing.mine ? "Você" : name} · {moment(viewing.sentAt, today)}</DialogTitle>
+        <DialogContent className="os-create crm-viewer">{viewing ? <><DialogTitle>{writer(viewing)} · {moment(viewing.sentAt, today)}</DialogTitle>
           {/* eslint-disable-next-line @next/next/no-img-element -- vem do WhatsApp, sem tamanho conhecido */}
           <img src={files.media(viewing.id)} alt={viewing.text || "Foto"} /><footer><span>{viewing.text}</span><a className="pc-manage" href={files.media(viewing.id, true)} target="_blank" rel="noopener">Baixar</a></footer></> : null}</DialogContent>
       </Dialog>
@@ -427,19 +433,19 @@ function FilesDialog({ files, name, close, send }: { files: File[]; name: string
     </Shell>
   );
 }
-function PlanDialog({ name, item, text: start, close, save }: { name: string; item?: CrmScheduled; text: string; close: () => void; save: (body: Record<string, unknown>) => Promise<string | undefined> }) {
+function PlanDialog({ name, group, item, text: start, close, save }: { name: string; group?: boolean; item?: CrmScheduled; text: string; close: () => void; save: (body: Record<string, unknown>) => Promise<string | undefined> }) {
   const { today } = useCrm();
   const old = item && item.state !== "falhou" ? item.sendAt : null;
   const [text, setText] = useState(item?.text ?? start);
   const [day, setDay] = useState(old ? isoDateInSaoPaulo(Date.parse(old)) : addDays(today, 1));
   const [time, setTime] = useState(old ? new Date(old).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }) : "09:00");
-  const [unlessReply, setUnlessReply] = useState(item?.unlessReply ?? true);
+  const [unlessReply, setUnlessReply] = useState(item?.unlessReply ?? !group);
   return (
     <Shell title={item ? "Mudar mensagem agendada" : "Agendar mensagem"} intro={`Para ${name}`} action={time ? `Agendar para ${dayWord(day, today)}, ${time}` : "Agendar"} close={close} submit={async () => (!text.trim() ? "Escreva a mensagem." : !time ? "Escolha o horário." : save({ scheduledId: item?.id, text, sendAt: new Date(`${day}T${time}:00-03:00`).toISOString(), unlessReply }))}>
       <Field label="Mensagem">{(id) => <textarea id={id} className="mg-writing" rows={4} autoFocus maxLength={4000} value={text} onChange={(event) => setText(event.target.value)} />}</Field>
       <Field label="Dia">{() => <DayPick title="Dia" value={day} choose={setDay} days={nextDays(today)} />}</Field>
       <Field label="Horário">{() => <HourPick value={time} choose={setTime} />}</Field>
-      <label className="crm-switch"><input type="checkbox" checked={unlessReply} onChange={(event) => setUnlessReply(event.target.checked)} /><i /><span><b>Não enviar se a pessoa responder antes</b><small>Evita a mensagem automática no meio da conversa.</small></span></label>
+      <label className="crm-switch"><input type="checkbox" checked={unlessReply} onChange={(event) => setUnlessReply(event.target.checked)} /><i /><span><b>{group ? "Não enviar se alguém do grupo escrever antes" : "Não enviar se a pessoa responder antes"}</b><small>Evita a mensagem automática no meio da conversa.</small></span></label>
     </Shell>
   );
 }
@@ -475,7 +481,7 @@ function RepliesDialog({ replies, text, close, changed }: { replies: CrmReply[];
 }
 
 /** Busca no texto da conversa, ou todas as fotos e arquivos dela. */
-function Finder({ kind, url, close, jump, view, name }: { kind: "busca" | "arquivos"; url: string; close: () => void; jump: (message: CrmMessage) => void; view: (message: CrmMessage) => void; name: string }) {
+function Finder({ kind, url, close, jump, view, writer }: { kind: "busca" | "arquivos"; url: string; close: () => void; jump: (message: CrmMessage) => void; view: (message: CrmMessage) => void; writer: (message: CrmMessage) => string }) {
   const { request, files, today } = useCrm();
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ key: string; messages: CrmMessage[] } | null>(null);
@@ -493,7 +499,7 @@ function Finder({ kind, url, close, jump, view, name }: { kind: "busca" | "arqui
     <div className="crm-finder">
       <header>{kind === "busca" ? <label className="pl-search"><Search size={16} /><input type="search" autoFocus aria-label="Buscar na conversa" placeholder="Buscar nesta conversa" value={query} onChange={(event) => setQuery(event.target.value)} /></label> : <strong>Fotos e arquivos</strong>}<button type="button" className="crm-icon" aria-label="Fechar" onClick={close}><X size={17} /></button></header>
       {!key ? null : !list ? <p>Procurando…</p> : !list.length ? <p>{kind === "busca" ? "Nada encontrado." : "Nenhuma foto ou arquivo nesta conversa."}</p> : kind === "busca" ? (
-        <ul>{list.map((item) => <li key={item.id}><button type="button" onClick={() => jump(item)}><b>{item.kind === "nota" ? "Nota interna" : item.mine ? "Você" : name}<time>{moment(item.sentAt, today)}</time></b><span>{item.text || KIND_LABEL[item.kind]}</span></button></li>)}</ul>
+        <ul>{list.map((item) => <li key={item.id}><button type="button" onClick={() => jump(item)}><b>{item.kind === "nota" ? "Nota interna" : writer(item)}<time>{moment(item.sentAt, today)}</time></b><span>{item.text || KIND_LABEL[item.kind]}</span></button></li>)}</ul>
       ) : (
         <div className="crm-gallery">
           {/* eslint-disable-next-line @next/next/no-img-element -- vem do WhatsApp, sem tamanho conhecido */}

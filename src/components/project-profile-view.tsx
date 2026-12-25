@@ -70,6 +70,7 @@ const ProjectResultsPanel = dynamic(
   () => import("@/components/project-results-panel").then((m) => m.ProjectResultsPanel),
   { loading: loadingPanel },
 );
+const ProjectFiles = dynamic(() => import("@/components/project-files").then((m) => m.ProjectFiles), { loading: loadingPanel });
 const ProjectSurveyResults = dynamic(
   () => import("@/components/project-survey-results").then((m) => m.ProjectSurveyResults),
   { loading: loadingPanel },
@@ -98,6 +99,7 @@ const labels: Record<ProjectSection, string> = {
   onboard: "Onboarding",
   calendario: "Tarefas",
   planos: "Planos",
+  arquivos: "Arquivos",
   resultados: "Resultados",
   pesquisas: "Pesquisas",
   documentos: "Contratos",
@@ -143,6 +145,7 @@ export function ProjectProfileView({
   previewResults,
   onPreviewTasks,
   request,
+  previewFiles,
 }: {
   project: Project;
   initialProfile: ProjectProfile | null;
@@ -179,6 +182,7 @@ export function ProjectProfileView({
   onPreviewTasks?: (tasks: Task[]) => void;
   /** Na prévia, quem responde no lugar do servidor. */
   request?: SendRequest;
+  previewFiles?: { request: SendRequest; fileUrl: (id: string) => string };
 }) {
   const [profile, setProfile] = useState<Partial<ProjectProfile>>(initialProfile ?? {});
   useEffect(() => {
@@ -345,7 +349,7 @@ export function ProjectProfileView({
         )}
         <nav className="os-tabs pc-nav" aria-label="Projeto">
           {abas
-            .filter((t) => ["informacoes", "onboard", "calendario", "planos", "resultados"].includes(t))
+            .filter((t) => ["informacoes", "onboard", "calendario", "planos", "arquivos", "resultados"].includes(t))
             .map((t) => link(t))}
           {link("gestao", "Gestão", management)}
         </nav>
@@ -475,6 +479,7 @@ export function ProjectProfileView({
           />
         )}
         {tab === "equipe" && <TeamDirectory members={members} ids={equipe} save={salvarEquipe} state={equipeState} />}
+        {tab === "arquivos" ? <ProjectFiles project={project} canLink={canEditProfile} {...previewFiles} /> : null}
         {tab === "resultados" ? (
           <ProjectResultsPanel
             initial={previewResults}

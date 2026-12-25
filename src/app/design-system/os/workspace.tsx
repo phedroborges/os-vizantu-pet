@@ -6,6 +6,7 @@ import { ProjectProfileView } from "@/components/project-profile-view";
 import { abasDoProjeto } from "@/lib/permissions";
 import { projectSection } from "@/lib/project-overview";
 import { contractRequest, demoContracts, demoHistory, demoProfile, demoTeam } from "./demo-contracts";
+import { demoFileUrl, filesRequest } from "./demo-files";
 import { reports, managementSamples } from "./client-sample";
 import { DemoPlans, demoPlans } from "./planos/demo";
 import { isoDateInSaoPaulo } from "@/lib/dates";
@@ -108,6 +109,7 @@ function Workspace(props: Props) {
       initialSurveys={demo?.surveys ?? []}
       initialContracts={demoContracts().filter((contract) => contract.projectId === id)}
       request={contractRequest}
+      previewFiles={{ request: filesRequest, fileUrl: demoFileUrl }}
       initialSources={read("demo-sources-" + id, [])}
       aiEnabled={false}
       currentUserId={USUARIO.id}

@@ -6,6 +6,7 @@ import { clock } from "@/components/crm-parts";
 import { useCrm } from "@/components/crm-context";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { KIND_LABEL } from "@/lib/crm/message";
+import { showPhone } from "@/lib/crm/phone";
 import type { CrmMessage, MessageKind } from "@/lib/crm/types";
 
 const marked = (text: string) => text.split(/(\*\S(?:[^*\n]*\S)?\*|\b_\S(?:[^_\n]*\S)?_\b|~\S(?:[^~\n]*\S)?~)/g).map((bit, at) => (at % 2 ? (bit[0] === "*" ? <strong key={at}>{bit.slice(1, -1)}</strong> : bit[0] === "_" ? <em key={at}>{bit.slice(1, -1)}</em> : <s key={at}>{bit.slice(1, -1)}</s>) : bit));
@@ -17,6 +18,10 @@ export function Words({ text }: { text: string }) {
 export function Glance({ text }: { text: string }) {
   return marked(text.length < 160 ? text : text.replace(/(^|\s)[*_~](?=\S)([^*_~]*)$/, "$1$2"));
 }
+export const authorName = (message: Pick<CrmMessage, "authorName" | "authorPhone">) => message.authorName || showPhone(message.authorPhone ?? null) || "Participante";
+const LOOKS = ["violet", "blue", "teal", "green", "amber", "orange", "red", "pink"];
+/** A mesma pessoa sempre com a mesma cor dentro do grupo. */
+const lookOf = (id: string) => LOOKS[[...id].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % LOOKS.length];
 const ONLY_EMOJI = /^(?:\p{Extended_Pictographic}(?:\u200d\p{Extended_Pictographic}|[\ufe0f\u{1f3fb}-\u{1f3ff}])*\s*){1,3}$/u;
 export const seconds = (total = 0) => `${Math.floor(total / 60)}:${String(Math.floor(total) % 60).padStart(2, "0")}`;
 const size = (bytes = 0) => (bytes >= 1_048_576 ? `${(bytes / 1_048_576).toFixed(1).replace(".", ",")} MB` : bytes ? `${Math.max(1, Math.round(bytes / 1024))} KB` : "");
@@ -67,8 +72,8 @@ export const Quote = ({ mine, who, kind, text }: { mine?: boolean; who: string; 
 
 const EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 export type Sending = "saindo" | "falhou";
-export function Bubble({ message, first, who, quotedMine, name, canEdit, on }: {
-  message: CrmMessage; first: boolean; who?: string; quotedMine?: boolean; name: string; canEdit: boolean; sending?: Sending;
+export function Bubble({ message, first, who, quotedMine, name, group, canEdit, on }: {
+  message: CrmMessage; first: boolean; who?: string; quotedMine?: boolean; /** De quem é a mensagem citada. */ name: string; group?: boolean; canEdit: boolean; sending?: Sending;
   on: { view: (message: CrmMessage) => void; reply: (message: CrmMessage) => void; react: (message: CrmMessage, emoji: string) => void; edit: (message: CrmMessage) => void; remove: (message: CrmMessage) => void; jump: (waId: string) => void; note?: (text: string) => void; task?: (text: string) => void };
 }) {
   const [open, setOpen] = useState(false);
@@ -76,15 +81,17 @@ export function Bubble({ message, first, who, quotedMine, name, canEdit, on }: {
   const { kind, text, mine, reactions } = message;
   const gone = kind === "apagada";
   const note = kind === "nota";
-  const picked = [...new Set([reactions.them, reactions.me].filter(Boolean))];
+  const all = Object.values(reactions).filter(Boolean);
+  const picked = [...new Set(all)];
   const item = (Icon: typeof Reply, label: string, run: () => void, danger = false) => <button type="button" data-danger={danger} onClick={() => { setOpen(false); run(); }}><Icon size={16} />{label}</button>;
   return (
     <div className="crm-bubble" data-mine={mine} data-first={first} data-kind={kind} data-gone={gone} data-reacted={picked.length > 0}>
       {note ? <b className="crm-notehead"><StickyNote size={12} /> Nota interna, só a equipe vê</b> : null}
+      {group && !mine && first ? <b className="crm-author" data-look={lookOf(message.authorJid ?? "")}>{authorName(message)}</b> : null}
       {message.quoted ? <button type="button" className="crm-quoted" title="Ir para a mensagem" onClick={() => on.jump(message.quoted!.wa_id)}><Quote mine={quotedMine} who={quotedMine ? "Você" : name} kind={message.quoted.kind} text={message.quoted.text} /></button> : null}
       {gone ? <p><Ban size={14} /> Mensagem apagada</p> : <>{kind !== "texto" && !note ? <Media message={message} view={on.view} /> : null}{text ? <p data-big={kind === "texto" && ONLY_EMOJI.test(text)}><Words text={text} /></p> : null}</>}
       <small>{who ? <span>{who}</span> : null}{message.edited ? <span>editada</span> : null}<time>{clock(message.sentAt)}</time>{mine && !note && !gone ? <Ticks receipt={message.receipt} /> : null}</small>
-      {picked.length ? <button type="button" className="crm-reacted" aria-label={reactions.me ? "Tirar a sua reação" : `Reação ${picked.join(" ")}`} title={reactions.me ? "Tirar a sua reação" : undefined} onClick={() => reactions.me && on.react(message, "")}>{picked.join("")}{reactions.me && reactions.them && picked.length === 1 ? 2 : ""}</button> : null}
+      {picked.length ? <button type="button" className="crm-reacted" aria-label={reactions.me ? "Tirar a sua reação" : `Reação ${picked.join(" ")}`} title={reactions.me ? "Tirar a sua reação" : undefined} onClick={() => reactions.me && on.react(message, "")}>{picked.join("")}{all.length > picked.length ? ` ${all.length}` : ""}</button> : null}
       {gone ? null : (
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger className="crm-more" aria-label="Opções da mensagem"><ChevronDown size={17} /></PopoverTrigger>

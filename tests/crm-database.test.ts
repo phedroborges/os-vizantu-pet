@@ -5,7 +5,7 @@ import { readForm } from "@/lib/crm/form";
 import { readMessage } from "@/lib/crm/message";
 
 const db = new PGlite();
-const migration = ["20261225030000_crm.sql", "20261226090000_crm_completo.sql", "20261227090000_crm_funis.sql"].map((name) => readFileSync(`supabase/migrations/${name}`, "utf8")).join("\n");
+const migration = ["20261225030000_crm.sql", "20261226090000_crm_completo.sql", "20261227090000_crm_funis.sql", "20261228090000_crm_grupos.sql"].map((name) => readFileSync(`supabase/migrations/${name}`, "utf8")).join("\n");
 const funisMigration = readFileSync("supabase/migrations/20261227090000_crm_funis.sql", "utf8");
 beforeAll(async () => {
   await db.exec(`
@@ -169,4 +169,27 @@ it("a nota interna não muda a conversa nem conta como resposta", async () => {
   await db.query("select crm_receive_message($1)", [JSON.stringify({ jid: "1@lid", wa_id: "B1", mine: false, kind: "texto", text: "oi", preview: "oi", sent_at: at })]);
   await db.exec("insert into crm_messages (chat_id, wa_id, mine, kind, text, sent_at) select id, 'nota-1', true, 'nota', 'só nossa', now() from crm_chats");
   expect(await one("select last_text, last_mine, unread from crm_chats")).toEqual({ last_text: "oi", last_mine: false, unread: 1 });
+});
+
+it("grupo guarda quem escreveu, não vira lead e continua arquivado", async () => {
+  const jid = "120363000000000001@g.us";
+  await db.query("insert into crm_contacts (name, phone, phone_key) values ('Ana Teste', '5564999990001', '556499990001')");
+  await db.query("insert into crm_chats (jid, name, is_group) values ($1, 'Pet Teste + Vizantu', true)", [jid]);
+  const receive = async (id: string, over: Record<string, unknown> = {}) => {
+    const input = readMessage({ Info: { ID: id, Chat: jid, IsGroup: true, IsFromMe: false, Sender: "5564999990001@s.whatsapp.net", PushName: "Ana Teste", Timestamp: at, ...over }, Message: { conversation: "oi" } });
+    return (await db.query<{ r: { added: boolean } }>("select crm_receive_message($1) r", [JSON.stringify(input)])).rows[0].r;
+  };
+  expect((await receive("G1")).added).toBe(true);
+  expect((await receive("G1")).added).toBe(false);
+  expect(await one("select name, is_group, contact_id, phone_key, unread, last_text from crm_chats")).toEqual({ name: "Pet Teste + Vizantu", is_group: true, contact_id: null, phone_key: null, unread: 1, last_text: "Ana: oi" });
+  expect(await one("select author_jid, author_name, author_phone from crm_messages")).toEqual({ author_jid: "5564999990001@s.whatsapp.net", author_name: "Ana Teste", author_phone: "5564999990001" });
+  await db.exec("update crm_chats set archived = true");
+  await receive("G2");
+  expect(await one("select archived, unread from crm_chats")).toEqual({ archived: true, unread: 2 });
+  // Um grupo que ainda não estava na lista entra marcado como grupo.
+  await receive("G3", { Chat: "120363000000000002@g.us" });
+  expect((await one("select is_group, name from crm_chats where jid like '%2@g.us'"))).toEqual({ is_group: true, name: null });
+  // A conversa da mesma pessoa continua separada.
+  await db.query("select crm_receive_message($1)", [JSON.stringify(readMessage({ Info: { ID: "P1", Chat: "5564999990001@s.whatsapp.net", IsFromMe: false, PushName: "Ana Teste", Timestamp: at }, Message: { conversation: "oi" } }))]);
+  expect(await count("crm_chats")).toBe(3);
 });

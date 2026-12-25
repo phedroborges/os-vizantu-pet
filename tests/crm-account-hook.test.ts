@@ -99,6 +99,6 @@ it("lê o aviso da conta com e sem o evento original", () => {
   expect(readAccountMessage("message.received", { ...flat, type: "image", text: "olha" })).toMatchObject({ kind: "imagem", preview: "Foto: olha" });
   expect(readAccountMessage("message.edited", { ...flat, target_message_id: "M0", text: "certo" })).toEqual({ change: "editar", wa_id: "M0", text: "certo" });
   expect(readAccountMessage("message.deleted", { ...flat, target_message_id: "M0", text: null })).toEqual({ change: "apagar", wa_id: "M0", text: "" });
-  for (const [type, over] of [["message.received", { is_group: true }], ["message.received", { chat: "1@g.us" }], ["message.received", { chat: "status@broadcast" }], ["message.received", { raw: { data: original, isStatus: true } }], ["message.read", {}], ["instance.connected", {}]] as const) expect(readAccountMessage(type, { ...flat, ...over })).toBeNull();
+  for (const [type, over] of [["message.received", { is_group: true }], ["message.received", { chat: "status@broadcast" }], ["message.received", { raw: { data: original, isStatus: true } }], ["message.read", {}], ["instance.connected", {}]] as const) expect(readAccountMessage(type, { ...flat, ...over })).toBeNull();
   for (const odd of [null, "x", [], {}]) expect(readAccountMessage("message.received", odd)).toBeNull();
 });
