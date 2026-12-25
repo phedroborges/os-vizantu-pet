@@ -120,6 +120,7 @@ export function ProjectProfileView({
   initialTasks,
   satisfactionScores,
   canEditProfile,
+  isOwner = false,
   canEditTasks,
   abas,
   initialTeam,
@@ -156,6 +157,7 @@ export function ProjectProfileView({
   initialTasks: Task[];
   satisfactionScores: ClientSatisfactionScore[];
   canEditProfile: boolean;
+  isOwner?: boolean;
   canEditTasks: boolean;
   abas: ProjectTab[];
   initialTeam: string[];
@@ -479,7 +481,7 @@ export function ProjectProfileView({
           />
         )}
         {tab === "equipe" && <TeamDirectory members={members} ids={equipe} save={salvarEquipe} state={equipeState} />}
-        {tab === "arquivos" ? <ProjectFiles project={project} canLink={canEditProfile} {...previewFiles} /> : null}
+        {tab === "arquivos" ? <ProjectFiles project={project} canLink={isOwner} base={preview ? "/design-system/os" : ""} {...previewFiles} /> : null}
         {tab === "resultados" ? (
           <ProjectResultsPanel
             initial={previewResults}

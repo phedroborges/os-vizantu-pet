@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { AiConnections } from "@/components/ai-connections";
 import { AvatarPicker } from "@/components/avatar-picker";
+import { GoogleDrive } from "@/components/google-drive";
 import { KnowledgeBase } from "@/components/knowledge-base";
 import { SettingsMembers, type People } from "@/components/settings-members";
 import { ThemeSwitch } from "@/components/theme-switch";
@@ -18,8 +19,8 @@ import { USER_ROLES } from "@/lib/types";
 import { useAutosave } from "@/lib/use-autosave";
 import { useCurrentTab } from "@/lib/use-current-tab";
 
-const LABELS: Record<SettingsTab, string> = { perfil: "Meu perfil", membros: "Membros", conhecimento: "Base de conhecimento", ias: "Conexões de IA" };
-export type SettingsStart = { aba?: string; doc?: string; cliente?: string; ver?: string };
+const LABELS: Record<SettingsTab, string> = { perfil: "Meu perfil", membros: "Membros", conhecimento: "Base de conhecimento", ias: "Conexões de IA", drive: "Google Drive" };
+export type SettingsStart = { aba?: string; doc?: string; cliente?: string; ver?: string; /** Como terminou a ida ao Google. */ google?: string };
 
 /** Uma ida ao servidor. O erro volta em texto, pronto para a tela. */
 export type Ask = <T>(url: string, action: string, init?: RequestInit) => Promise<{ data?: T; error: string }>;
@@ -43,7 +44,7 @@ export function SettingsView({ user, people: initialPeople, start = {}, base = "
   request?: SendRequest;
   preview?: boolean;
 }) {
-  const tabs = abasDeConfiguracoes(user.role).filter((tab) => (tab !== "membros" && tab !== "ias") || initialPeople);
+  const tabs = abasDeConfiguracoes(user.role).filter((tab) => (tab !== "membros" && tab !== "ias" && tab !== "drive") || initialPeople);
   const [tab, setTab] = useState<SettingsTab>(tabs.find((item) => item === start.aba) ?? "perfil");
   const [people, setPeople] = useState(initialPeople);
   const [place, setPlace] = useState(start);
@@ -68,6 +69,7 @@ export function SettingsView({ user, people: initialPeople, start = {}, base = "
       {tab === "membros" && people ? <SettingsMembers people={people} change={setPeople} userId={user.id} ask={ask} preview={preview} /> : null}
       {tab === "conhecimento" ? <KnowledgeBase place={place} go={(where) => go("conhecimento", where)} ask={ask} base={base} /> : null}
       {tab === "ias" && people ? <AiConnections people={people} ask={ask} preview={preview} openBase={() => go("conhecimento", { ver: "ia" })} /> : null}
+      {tab === "drive" && people ? <GoogleDrive people={people} ask={ask} preview={preview} result={place.google} /> : null}
     </main>
   );
 }

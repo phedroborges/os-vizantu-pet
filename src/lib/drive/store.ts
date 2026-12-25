@@ -13,3 +13,9 @@ export async function setProjectDrive(projectId: string, drive: DrivePlace | nul
     : await table.delete().eq("project_id", projectId);
   if (error) throw new Error(error.message);
 }
+/** O drive de cada projeto que já escolheu um. */
+export async function listProjectDrives(): Promise<Record<string, string>> {
+  const { data, error } = await getSupabase().from("project_drive").select("project_id, drive_id");
+  if (error) throw new Error(error.message);
+  return Object.fromEntries((data ?? []).map((row) => [row.project_id, row.drive_id]));
+}

@@ -118,13 +118,13 @@ export function apareceNoMenu(role: UserRole, area: AppArea): boolean {
   return podeVer(role, area) && !EM_CONFIGURACOES.includes(area) && !(area === "ranking" && rankingFicaNoPainel(role));
 }
 
-export type SettingsTab = "perfil" | "membros" | "conhecimento" | "ias";
-/** As abas de Configurações de cada cargo. Ligar uma IA é do dono: a chave dá acesso à base. */
+export type SettingsTab = "perfil" | "membros" | "conhecimento" | "ias" | "drive";
+/** As abas de Configurações de cada cargo. Ligar uma IA ou o Google é do dono: abre o que é da empresa. */
 export function abasDeConfiguracoes(role: UserRole): SettingsTab[] {
   const abas: SettingsTab[] = ["perfil"];
   if (podeVer(role, "membros")) abas.push("membros");
   if (podeVer(role, "conhecimento")) abas.push("conhecimento");
-  if (role === "dono") abas.push("ias");
+  if (role === "dono") abas.push("ias", "drive");
   return abas;
 }
 

@@ -243,6 +243,37 @@
   width: 100%;
 }
 
+/* Google Drive: o drive de cada projeto. */
+.st-drives {
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.st-drives li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 260px);
+  align-items: center;
+  gap: 6px 18px;
+  padding: 9px 0;
+  border-top: 1px solid var(--rule);
+}
+.st-drives strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+.st-drives small {
+  color: var(--quiet);
+  font-size: 12.5px;
+}
+@media (max-width: 640px) {
+  .st-drives li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .st-drives .pc-select {
+    grid-column: 1 / -1;
+  }
+}
+
 /* Base */
 .st-review {
   margin-bottom: 18px;

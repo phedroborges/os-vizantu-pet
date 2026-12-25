@@ -111,6 +111,7 @@ export default async function ProjetoPage({
         stats={home ? projectStats(filterTasksByListAccess(summaries, user.accessibleListKinds)) : undefined}
         satisfactionScores={scores}
         canEditProfile={podePlanejar(user.role)}
+        isOwner={user.role === "dono"}
         canEditTasks
         initialTeam={ids}
         formatTags={tags.filter((t) => t.kind === "formato")}

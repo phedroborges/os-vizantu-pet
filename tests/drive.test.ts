@@ -1,5 +1,5 @@
-import { generateKeyPairSync } from "node:crypto";
 import { beforeEach, expect, it, vi } from "vitest";
+import { decryptSecret, encryptSecret } from "@/lib/crypto-secrets";
 import { isPrivateFolder, kindOf, monthIndex, sizeLabel, sortEntries, suggestDrive } from "@/lib/drive/files";
 
 const DRIVE = "0Adrive-do-cliente", OTHER = "0Adrive-de-outro";
@@ -12,16 +12,29 @@ const rows = [
   row("pasta-docs", "DOCUMENTOS", DRIVE), row("pasta-termos", "Termos", "pasta-docs"), row("contrato-1", "Contrato vídeo.pdf", "pasta-termos", "application/pdf"),
   row("pagina-html", "pagina.html", "pasta-dez1", "text/html"), row("outro-arquivo", "Segredo.png", OTHER, "image/png", OTHER),
 ];
-let calls: { url: URL; headers: Headers }[] = [];
+let calls: { url: URL; headers: Headers; body: string }[] = [];
+let saved: Record<string, unknown> | null = null;
+let answer: () => Response;
+vi.mock("@/lib/supabase-client", () => ({ getSupabase: () => ({ from: () => ({
+  select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: saved, error: null }) }) }),
+  upsert: async (row: Record<string, unknown>) => { saved = row; return { error: null }; },
+  delete: () => ({ eq: async () => { saved = null; return { error: null }; } }),
+}) }) }));
 beforeEach(() => {
   vi.resetModules();
   calls = [];
-  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
-  vi.stubEnv("GOOGLE_SERVICE_ACCOUNT", Buffer.from(JSON.stringify({ client_email: "leitor@exemplo.test", private_key: privateKey })).toString("base64"));
+  vi.stubEnv("CREDENTIALS_KEY", Buffer.alloc(32, 7).toString("base64"));
+  vi.stubEnv("GOOGLE_OAUTH_CLIENT_ID", "sistema");
+  vi.stubEnv("GOOGLE_OAUTH_CLIENT_SECRET", "segredo-do-sistema");
+  vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://sistema.exemplo");
+  delete (globalThis as { googlePass?: unknown }).googlePass;
+  saved = { email: "dono@exemplo.test", connected_at: "2026-12-25", refresh_token: encryptSecret("permissao") };
+  answer = () => Response.json({ access_token: "passe", expires_in: 3600 });
   vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
     const url = new URL(input);
-    calls.push({ url, headers: new Headers(init?.headers) });
-    if (url.pathname === "/token") return Response.json({ access_token: "passe", expires_in: 3600 });
+    calls.push({ url, headers: new Headers(init?.headers), body: String(init?.body ?? "") });
+    if (url.pathname === "/token") return answer();
+    if (url.pathname === "/revoke") return new Response(null);
     if (url.searchParams.get("alt") === "media") return new Response("abc", { status: 206, headers: { "content-range": "bytes 0-2/9" } });
     const id = url.pathname.split("/files/")[1];
     if (id) { const found = rows.find((item) => item.id === id); return found ? Response.json(found) : new Response(null, { status: 404 }); }
@@ -80,4 +93,36 @@ it("o vídeo sai no pedaço pedido, e página HTML só baixa", async () => {
   expect(page.headers.get("content-type")).toBe("application/octet-stream");
   expect(page.headers.get("content-disposition")).toMatch(/^attachment/);
   expect(calls.filter(({ url }) => url.pathname === "/token")).toHaveLength(1);
+});
+
+const connection = () => import("@/lib/drive/connection");
+const idToken = `x.${Buffer.from(JSON.stringify({ email: "dono@exemplo.test" })).toString("base64url")}.x`;
+it("pede só leitura e guarda a permissão cifrada", async () => {
+  const { startConnection, finishConnection } = await connection();
+  const { url, state, verifier } = startConnection();
+  const asked = new URL(url).searchParams;
+  expect(asked.get("scope")).toBe("openid email https://www.googleapis.com/auth/drive.readonly");
+  expect(asked.get("redirect_uri")).toBe("https://sistema.exemplo/api/google/callback");
+  expect(asked.get("state")).toBe(state);
+  expect(url).not.toContain(verifier);
+  answer = () => Response.json({ refresh_token: "permissao-nova", scope: `openid ${asked.get("scope")}`, id_token: idToken });
+  await finishConnection("codigo", verifier);
+  expect(saved!.email).toBe("dono@exemplo.test");
+  expect(JSON.stringify(saved)).not.toContain("permissao-nova");
+  expect(decryptSecret(String(saved!.refresh_token))).toBe("permissao-nova");
+});
+it("sem marcar o Drive na tela do Google, não liga nada", async () => {
+  saved = null;
+  answer = () => Response.json({ refresh_token: "permissao-nova", scope: "openid email", id_token: idToken });
+  await expect((await connection()).finishConnection("codigo", "v")).rejects.toThrow("Faltou permitir");
+  expect(saved).toBeNull();
+});
+it("permissão cancelada no Google vira aviso para conectar de novo", async () => {
+  answer = () => Response.json({ error: "invalid_grant" }, { status: 400 });
+  await expect((await google()).listDrives()).rejects.toThrow("precisa conectar de novo");
+});
+it("desconectar apaga aqui e tira a permissão no Google", async () => {
+  await (await connection()).removeConnection();
+  expect(saved).toBeNull();
+  expect(calls.find((call) => call.url.pathname === "/revoke")!.body).toBe("token=permissao");
 });

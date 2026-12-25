@@ -48,7 +48,7 @@ describe("o que cada cargo enxerga", () => {
   it("membros e conexões de IA não saem do dono, e a base é de toda a equipe", () => {
     expect(rolesQueVeem("membros")).toEqual(["dono"]);
     for (const cargo of CARGOS) {
-      expect(abasDeConfiguracoes(cargo), cargo).toEqual(cargo === "dono" ? ["perfil", "membros", "conhecimento", "ias"] : ["perfil", "conhecimento"]);
+      expect(abasDeConfiguracoes(cargo), cargo).toEqual(cargo === "dono" ? ["perfil", "membros", "conhecimento", "ias", "drive"] : ["perfil", "conhecimento"]);
       for (const area of ["membros", "conhecimento"] as AppArea[]) expect(apareceNoMenu(cargo, area), area).toBe(false);
       expect(apareceNoMenu(cargo, "configuracoes"), cargo).toBe(true);
     }

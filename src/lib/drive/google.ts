@@ -1,14 +1,10 @@
-import { createSign } from "node:crypto";
+import { accessToken, DriveError } from "./connection";
 import { FOLDER, isPrivateFolder, kindOf, monthIndex, plain, sortEntries, type DriveEntry, type DrivePlace } from "./files";
 
-// A leitura dos drives compartilhados, por um usuário de serviço do Google.
-//
-// Ele entra como Leitor em cada drive, então nada precisa virar "qualquer
-// pessoa com o link", e o sistema não consegue apagar nem mudar arquivo.
-// GOOGLE_SERVICE_ACCOUNT é o arquivo JSON da chave, inteiro (ou em base64).
+// A leitura dos drives compartilhados, com a conta do Google que o dono conectou.
+// Nada precisa virar "qualquer pessoa com o link".
 
 const API = "https://www.googleapis.com/drive/v3";
-const SCOPE = "https://www.googleapis.com/auth/drive.readonly";
 const FIELDS = "id,name,mimeType,size,modifiedTime,hasThumbnail,webViewLink,parents,driveId,trashed";
 const ID = /^[\w-]{8,}$/;
 
@@ -16,40 +12,6 @@ export type DriveFile = {
   id: string; name: string; mimeType: string; size?: string; modifiedTime?: string; hasThumbnail?: boolean; thumbnailLink?: string;
   webViewLink?: string; parents?: string[]; driveId?: string; trashed?: boolean;
 };
-export class DriveError extends Error {
-  constructor(message: string, readonly status: number) { super(message); }
-}
-
-function account(): { client_email: string; private_key: string } | null {
-  const raw = process.env.GOOGLE_SERVICE_ACCOUNT?.trim();
-  if (!raw) return null;
-  try {
-    const value = JSON.parse(raw.startsWith("{") ? raw : Buffer.from(raw, "base64").toString("utf8"));
-    return typeof value.client_email === "string" && typeof value.private_key === "string" ? { client_email: value.client_email, private_key: value.private_key.replace(/\\n/g, "\n") } : null;
-  } catch {
-    return null;
-  }
-}
-export const driveConfigured = () => account() !== null;
-
-let token: { value: string; until: number } | null = null;
-async function accessToken() {
-  if (token && token.until > Date.now()) return token.value;
-  const who = account();
-  if (!who) throw new DriveError("O Google Drive ainda não está ligado ao sistema.", 409);
-  const now = Math.floor(Date.now() / 1000);
-  const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  const claim = `${part({ alg: "RS256", typ: "JWT" })}.${part({ iss: who.client_email, scope: SCOPE, aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 })}`;
-  const response = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST", cache: "no-store", signal: AbortSignal.timeout(10_000),
-    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${claim}.${createSign("RSA-SHA256").update(claim).sign(who.private_key, "base64url")}` }),
-  });
-  if (!response.ok) throw new DriveError("O Google não aceitou a chave do Drive. Confira a variável GOOGLE_SERVICE_ACCOUNT.", 502);
-  const { access_token, expires_in } = await response.json() as { access_token: string; expires_in: number };
-  token = { value: access_token, until: Date.now() + (expires_in - 120) * 1000 };
-  return access_token;
-}
-
 async function call(path: string, query: Record<string, string>, init: RequestInit = {}) {
   const url = `${API}/${path}?${new URLSearchParams(query)}`;
   const response = await fetch(url, { cache: "no-store", ...init, headers: { ...init.headers, Authorization: `Bearer ${await accessToken()}` } });
@@ -62,7 +24,13 @@ async function call(path: string, query: Record<string, string>, init: RequestIn
 const json = async <T>(path: string, query: Record<string, string>) => (await call(path, query, { signal: AbortSignal.timeout(12_000) })).json() as Promise<T>;
 
 export async function listDrives(): Promise<DrivePlace[]> {
-  const { drives = [] } = await json<{ drives?: DrivePlace[] }>("drives", { pageSize: "100", fields: "drives(id,name)" });
+  const drives: DrivePlace[] = [];
+  let pageToken = "";
+  do {
+    const page = await json<{ drives?: DrivePlace[]; nextPageToken?: string }>("drives", { pageSize: "100", fields: "nextPageToken,drives(id,name)", ...(pageToken ? { pageToken } : {}) });
+    drives.push(...(page.drives ?? []));
+    pageToken = page.nextPageToken ?? "";
+  } while (pageToken);
   return drives.map(({ id, name }) => ({ id, name: name.trim() })).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 }
 

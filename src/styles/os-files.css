@@ -166,7 +166,6 @@
 .pf-papers a:hover em {
   color: var(--accent);
 }
-.pf-link,
 .pf-again {
   display: flex;
   flex-wrap: wrap;
@@ -208,7 +207,4 @@
   .pf-body {
     transition: none;
   }
-}
-.pf-link .pc-select {
-  width: min(100%, 280px);
 }

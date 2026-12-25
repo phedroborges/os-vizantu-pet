@@ -100,6 +100,7 @@ function Workspace(props: Props) {
       onPreviewTasks={save}
       satisfactionScores={[]}
       canEditProfile
+      isOwner
       canEditTasks
       initialTeam={demoTeam(id)}
       formatTags={FORMATOS}

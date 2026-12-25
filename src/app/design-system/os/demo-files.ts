@@ -1,7 +1,7 @@
 // Um drive de mentira, no mesmo padrão de pastas da Vizantu, para ver a seção
 // Arquivos sem ligar o Google. Nada aqui é arquivo de cliente.
 import { todayIso } from "@/lib/dates";
-import { FOLDER, kindOf, monthIndex, plain, sortEntries, type DriveEntry, type DriveView } from "@/lib/drive/files";
+import { FOLDER, kindOf, monthIndex, plain, sortEntries, type DriveEntry, type DriveView, type GoogleState } from "@/lib/drive/files";
 import type { SendRequest } from "@/lib/send-request";
 import { readDemo, writeDemo } from "./demo-store";
 
@@ -54,17 +54,24 @@ export function demoFileUrl(id: string) {
   return "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350" width="1080" height="1350"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs><rect width="1080" height="1350" fill="url(#g)"/><text x="80" y="1210" font-family="sans-serif" font-size="82" font-weight="700" fill="#fff">${(nodes[index]?.name ?? "").replace(/\.\w+$/, "")}</text><text x="80" y="1280" font-family="sans-serif" font-size="40" fill="#fff">Arte de exemplo</text></svg>`);
 }
 
-export const filesRequest: SendRequest = async (url, init) => {
+const DRIVES = ["Casa Caramelo", "Spa dos Peludos", "Clínica Pata Azul", "Banco geral"].map((name, index) => ({ id: `drive-${index}`, name }));
+const demoGoogle = () => readDemo<{ on: boolean; linked: Record<string, string> }>("demo-google", { on: false, linked: {} });
+/** Conectar, escolher os drives e desconectar, sem falar com o Google. */
+export function googleRequest(method: string, body: { links?: Record<string, string> }) {
+  const current = demoGoogle();
+  if (method === "GET") return Response.json({ ready: true, ...(current.on ? { email: "voce@exemplo.test", connectedAt: new Date().toISOString(), drives: DRIVES, linked: current.linked } : {}) } satisfies GoogleState);
+  writeDemo("demo-google", method === "PUT" ? { ...current, linked: Object.fromEntries(Object.entries({ ...current.linked, ...body.links }).filter(([, drive]) => drive)) } : { ...current, on: method === "POST" });
+  return Response.json({ ok: true });
+}
+export const filesRequest: SendRequest = async (url) => {
   build();
   await new Promise((resolve) => window.setTimeout(resolve, 220));
   const [address, search] = url.split("?");
-  const key = "demo-drive-" + address.split("/")[3];
-  if (init?.method === "PUT") { writeDemo(key, JSON.parse(String(init.body)).driveId); return Response.json({ ok: true }); }
-  const names = ["Casa Caramelo", "Spa dos Peludos", "Clínica Pata Azul", "Banco geral"].map((name, index) => ({ id: `drive-${index}`, name }));
-  const linked = readDemo<string | null>(key, address.includes("/pet-0/") ? "drive-0" : null);
-  if (!linked) return Response.json({ state: "sem-drive", drives: names } satisfies DriveView);
+  const { on, linked: links } = demoGoogle();
+  const linked = links[address.split("/")[3]];
+  if (!on || !linked) return Response.json({ state: on ? "sem-drive" : "sem-google" } satisfies DriveView);
   const query = new URLSearchParams(search);
-  const drive = names.find((item) => item.id === linked) ?? names[0];
+  const drive = DRIVES.find((item) => item.id === linked) ?? DRIVES[0];
   const text = plain(query.get("busca") ?? "");
   if (text) return Response.json({ state: "pasta", drive, path: [], entries: nodes.filter((node) => plain(node.name).includes(text)).reverse().slice(0, 40).map((node) => entry(node, pathOf(node.parent).map((step) => step.name).join(" › "))) } satisfies DriveView);
   let id = query.get("pasta") ?? "";

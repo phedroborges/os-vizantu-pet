@@ -4,9 +4,11 @@ export type FileKind = "pasta" | "imagem" | "video" | "audio" | "pdf" | "editave
 export type DriveEntry = { id: string; name: string; kind: FileKind; size?: number; updatedAt?: string; thumb?: boolean; url: string; where?: string };
 export type DrivePlace = { id: string; name: string };
 export type DriveView =
-  | { state: "sem-chave" }
-  | { state: "sem-drive"; drives: DrivePlace[] }
+  | { state: "sem-google" | "sem-drive" }
   | { state: "pasta"; drive: DrivePlace; path: DrivePlace[]; entries: DriveEntry[]; more?: boolean };
+
+/** O que a aba Google Drive das Configurações recebe. `linked` é projeto → drive. */
+export type GoogleState = { ready: boolean; email?: string; connectedAt?: string; problem?: string; drives?: DrivePlace[]; linked?: Record<string, string> };
 
 export const FOLDER = "application/vnd.google-apps.folder";
 const EDITABLE = /\.(psd|psb|ai|eps|indd|idml|prproj|aep|aepx|drp|fig|sketch|xd|cdr|afdesign|afphoto|mogrt|proj|project)$/i;

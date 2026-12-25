@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiFailure } from "@/lib/api-error";
 import { isResponse, podeAbrirProjeto, requireUser } from "@/lib/authz";
-import { DriveError, openFile, streamFile, streamThumb } from "@/lib/drive/google";
+import { DriveError } from "@/lib/drive/connection";
+import { openFile, streamFile, streamThumb } from "@/lib/drive/google";
 import { getProjectDrive } from "@/lib/drive/store";
 import { podeVer } from "@/lib/permissions";
 

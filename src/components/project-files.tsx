@@ -5,18 +5,17 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ManagementEmpty, ManagementTitle } from "@/components/project-management";
-import { ProjectSelect } from "@/components/project-choice";
 import { VzLoading } from "@/components/vz/loading";
-import { isPrivateFolder, isWorkFolder, sizeLabel, suggestDrive, type DriveEntry, type DrivePlace, type DriveView } from "@/lib/drive/files";
+import { isPrivateFolder, isWorkFolder, sizeLabel, type DriveEntry, type DrivePlace, type DriveView } from "@/lib/drive/files";
 import { networkError, responseError } from "@/lib/request-error";
-import { jsonBody, sendRequest, type SendRequest } from "@/lib/send-request";
+import { sendRequest, type SendRequest } from "@/lib/send-request";
 import type { Project } from "@/lib/types";
 
 const ICONS = { pasta: Folder, imagem: File, video: Play, audio: FileAudio, pdf: FileText, editavel: Layers, google: FileText, outro: File };
 const day = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "short", timeZone: "America/Sao_Paulo" }).replace(" de ", " ").replace(".", "") : "");
 
 /** O drive compartilhado do cliente, aberto dentro do projeto. */
-export function ProjectFiles({ project, canLink, request = sendRequest, fileUrl }: { project: Project; canLink: boolean; request?: SendRequest; fileUrl?: (id: string) => string }) {
+export function ProjectFiles({ project, canLink, base = "", request = sendRequest, fileUrl }: { project: Project; /** É o dono, que liga o drive nas Configurações. */ canLink: boolean; base?: string; request?: SendRequest; fileUrl?: (id: string) => string }) {
   const router = useRouter();
   const params = useSearchParams();
   const url = `/api/projects/${project.id}/files`;
@@ -52,15 +51,13 @@ export function ProjectFiles({ project, canLink, request = sendRequest, fileUrl 
 
   if (!loaded) return <VzLoading label="Abrindo os arquivos…" />;
   if (!view) return <section className="mg-paper pf"><ManagementEmpty icon={HardDrive} title="Não deu para abrir os arquivos" detail={loaded.problem} /><div className="pf-again"><button type="button" className="pc-manage" onClick={() => (folder || month ? router.push(href(), { scroll: false }) : setTurn(turn + 1))}>{folder || month ? "Voltar ao início" : "Tentar de novo"}</button></div></section>;
-  if (view.state === "sem-chave") return <section className="mg-paper pf"><ManagementEmpty icon={HardDrive} title="O Google Drive ainda não está ligado" detail="Falta colocar a chave do Google no servidor. Depois disso, cada projeto escolhe o seu drive." /></section>;
-  if (view.state === "sem-drive") return <LinkDrive project={project} drives={view.drives} canLink={canLink} save={async (driveId) => {
-    const response = await request(url, jsonBody("PUT", { driveId })).catch(() => null);
-    if (!response) return networkError("ligar o drive");
-    if (!response.ok) return responseError(response, "ligar o drive");
-    setTurn(turn + 1);
-  }} />;
-
-  const { drive, path, entries } = view;
+  if (view.state !== "pasta") return (
+    <section className="mg-paper pf">
+      <ManagementEmpty icon={HardDrive} title="Os arquivos deste projeto ainda não foram ligados" detail={canLink ? "Você liga em Configurações, uma vez só, e a equipe passa a abrir por aqui." : "Quando o drive do cliente for ligado, os arquivos aparecem aqui."} />
+      {canLink ? <div className="pf-again"><Link className="pc-manage" href={`${base}/configuracoes?aba=drive`}>Abrir Configurações</Link></div> : null}
+    </section>
+  );
+const { drive, path, entries } = view;
   const folders = entries.filter((entry) => entry.kind === "pasta");
   const pieces = entries.filter((entry) => entry.kind === "imagem" || entry.kind === "video");
   const papers = entries.filter((entry) => !folders.includes(entry) && !pieces.includes(entry));
@@ -130,19 +127,4 @@ function Thumb({ src, video }: { src: string; video: boolean }) {
     {failed ? null : <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} />}
     {video ? <i><Play size={16} fill="currentColor" /></i> : failed ? <File size={22} /> : null}
   </>;
-}
-function LinkDrive({ project, drives, canLink, save }: { project: Project; drives: DrivePlace[]; canLink: boolean; save: (id: string) => Promise<string | void> }) {
-  const [id, setId] = useState(suggestDrive(project.name, drives)?.id ?? "");
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState("");
-  return (
-    <section className="mg-paper pf">
-      <ManagementEmpty icon={HardDrive} title="Qual é o drive deste cliente?" detail={!canLink ? "Quem planeja o projeto escolhe o drive compartilhado, e os arquivos aparecem aqui." : drives.length ? "Escolha uma vez. Depois disso, toda a equipe do projeto abre os arquivos por aqui." : "O sistema ainda não foi convidado para nenhum drive compartilhado. Adicione o e-mail dele como Leitor no drive do cliente."} />
-      {canLink && drives.length ? <div className="pf-link">
-        <ProjectSelect label="Escolha o drive" value={id} options={drives.map((drive) => ({ value: drive.id, label: drive.name }))} change={setId} />
-        <button type="button" className="os-new" disabled={!id || busy} onClick={async () => { setBusy(true); setProblem((await save(id)) || ""); setBusy(false); }}>{busy ? "Ligando…" : "Usar este drive"}</button>
-      </div> : null}
-      {problem ? <p role="alert" className="pc-danger">{problem}</p> : null}
-    </section>
-  );
 }
