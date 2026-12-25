@@ -1,26 +1,27 @@
 "use client";
 
-import { ArrowLeft, Check, Ellipsis, FileCheck2, FilePen, Lock, Send, Trash2, Undo2 } from "lucide-react";
+import { ArrowLeft, Check, CircleDollarSign, Ellipsis, FileCheck2, FilePen, Lock, Send, Trash2, Undo2 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { ClientDataField } from "@/components/client-data-field";
 import { useConfirm } from "@/components/confirm-dialog";
 import { ContractAssistant } from "@/components/contract-assistant";
-import { ContractConditions } from "@/components/contract-conditions";
+import { ContractConditions, MoneyInput } from "@/components/contract-conditions";
 import { ContractDocument } from "@/components/contract-document";
 import { ContractDownload } from "@/components/contract-download";
+import { MonthPicker } from "@/components/finance-month";
 import { CompletionMark, InlineNotes } from "@/components/project-controls";
 import { TaskDatePicker } from "@/components/task-options";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { clientFieldsFor, type ClientField } from "@/lib/client-fields";
 import { applyChange, type ContractPatch } from "@/lib/contract-change";
-import { contractPending, fieldLabel, isLocked, PARTY_FIELDS } from "@/lib/contract-client";
+import { contractFigures, contractPending, currentFigures, fieldLabel, isLocked, keepsGoing, PARTY_FIELDS, valueChanges, type ValueChange } from "@/lib/contract-client";
 import { contractSummary, shortDate } from "@/lib/contract-summary";
 import { contractTemplate, isPetTemplate } from "@/lib/contract-templates";
-import { todayIso } from "@/lib/dates";
-import { contractEntries } from "@/lib/finance/calculations";
+import { currentMonthKey, todayIso } from "@/lib/dates";
+import { contractEntries, money } from "@/lib/finance/calculations";
 import type { SigningResult } from "@/lib/project-setup";
 import { networkError, responseError } from "@/lib/request-error";
 import { jsonBody, type SendRequest } from "@/lib/send-request";
@@ -170,6 +171,36 @@ function EndDialog({ contract, close, end }: { contract: Contract; close: () => 
   );
 }
 
+function ValueDialog({ contract, close, save }: { contract: Contract; close: () => void; save: (newValue: ValueChange) => Promise<string> }) {
+  const [value, setValue] = useState("");
+  const [from, setFrom] = useState(currentMonthKey());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const cents = money(value);
+  async function confirm() {
+    setBusy(true);
+    setError(await save({ from, cents }));
+    setBusy(false);
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && !busy && close()}>
+      <DialogContent className="os-create pl-dialog rl-dialog !max-w-[460px]">
+        <DialogTitle>Mudar valor</DialogTitle>
+        <p>Hoje são {currentFigures(contract, currentMonthKey()).value} por mês. O texto assinado continua igual: só a conta do Financeiro muda, do mês escolhido em diante.</p>
+        <div className="pl-fields" style={{ display: "grid" }}>
+          <div>Novo valor por mês<MoneyInput label="Novo valor por mês" value={value} change={setValue} /></div>
+          <div>A partir de<MonthPicker value={from} change={setFrom} /></div>
+        </div>
+        {error ? <p role="alert">{error}</p> : null}
+        <footer>
+          <button type="button" className="pc-manage" onClick={close} disabled={busy}>Cancelar</button>
+          <button type="button" className="os-new" onClick={() => void confirm()} disabled={busy || !(cents > 0)}>{busy ? "Salvando…" : "Salvar valor"}</button>
+        </footer>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function Started({ contract, base, result }: { contract: Contract; base: string; result?: SigningResult }) {
   const entries = contractEntries({ ...contract, status: "assinado" }).entries.length;
   const project = `${base}/projetos/${contract.projectId}`;
@@ -205,6 +236,7 @@ export function ContractEditor({ contract, project, canEdit, aiEnabled, request,
   const [menu, setMenu] = useState(false);
   const [signing, setSigning] = useState(false);
   const [ending, setEnding] = useState(false);
+  const [pricing, setPricing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   const [started, setStarted] = useState<SigningResult>();
@@ -216,13 +248,13 @@ export function ContractEditor({ contract, project, canEdit, aiEnabled, request,
   const current = editable ? tab : "contrato";
 
   /** Devolve o texto do erro, ou vazio quando deu certo. */
-  async function move(status: ContractStatus, days: { signedOn?: string; endedOn?: string } = {}): Promise<string> {
+  async function send(patch: ContractPatch): Promise<string> {
     setMenu(false);
     setProblem("");
     if (!(await flush())) return "O contrato ainda não foi salvo. Tente de novo em instantes.";
     setBusy(true);
     try {
-      const response = await request(`/api/contracts/${contract.id}`, jsonBody("PATCH", { status, ...days }));
+      const response = await request(`/api/contracts/${contract.id}`, jsonBody("PATCH", patch));
       if (!response.ok) return await responseError(response, "mudar a situação do contrato");
       const result = await response.json();
       setStarted(result.started);
@@ -236,7 +268,7 @@ export function ContractEditor({ contract, project, canEdit, aiEnabled, request,
       setBusy(false);
     }
   }
-  const step = (status: ContractStatus) => void move(status).then((message) => message && setProblem(message));
+  const step = (status: ContractStatus) => void send({ status }).then((message) => message && setProblem(message));
   const pending = locked ? [] : contractPending(contract);
   function openSigning() {
     setMenu(false);
@@ -286,6 +318,7 @@ export function ContractEditor({ contract, project, canEdit, aiEnabled, request,
               <PopoverContent align="end" className="choice-popup pl-options">
                 {contract.status === "rascunho" ? <button type="button" className="pc-manage" onClick={openSigning}><FileCheck2 size={15} /> Marcar como assinado</button> : null}
                 {contract.status === "enviado" ? <button type="button" className="pc-manage" onClick={() => step("rascunho")}><FilePen size={15} /> Voltar para rascunho</button> : null}
+                {contract.status === "assinado" && keepsGoing(contract) ? <button type="button" className="pc-manage" onClick={() => { setMenu(false); setPricing(true); }}><CircleDollarSign size={15} /> Mudar valor</button> : null}
                 {contract.status === "assinado" ? <button type="button" className="pc-manage" onClick={() => { setMenu(false); setEnding(true); }}><Lock size={15} /> Encerrar contrato</button> : null}
                 {contract.status === "assinado" ? <button type="button" className="pc-manage" data-danger="true" onClick={undo}><Undo2 size={15} /> Desfazer assinatura</button> : null}
                 {contract.status === "encerrado" ? <button type="button" className="pc-manage" onClick={() => step("assinado")}><Undo2 size={15} /> Reabrir contrato</button> : null}
@@ -336,8 +369,10 @@ export function ContractEditor({ contract, project, canEdit, aiEnabled, request,
                   {contract.status === "enviado" ? "O cliente já tem uma cópia, então o texto travou. Para mudar algo, volte para rascunho." : contract.fields.assinado_em ? `Assinado em ${shortDate(contract.fields.assinado_em)}. O texto não muda mais, mesmo que o cadastro mude.` : contract.status === "rascunho" ? "O dono ainda está fechando as condições." : "O texto não muda mais."}
                 </p>
                 <dl className="ct-facts">
+                  {contract.status === "assinado" && valueChanges(contract.fields).length ? <div><dt>Valor hoje</dt><dd>{currentFigures(contract, currentMonthKey()).value}<small>{currentFigures(contract, currentMonthKey()).detail}</small></dd></div> : null}
+                  {contract.status === "assinado" && keepsGoing(contract) && contractFigures(contract).end <= todayIso() ? <div><dt>Situação</dt><dd>Mês a mês<small>o prazo assinado foi até {shortDate(contractFigures(contract).end)}; segue valendo até você encerrar</small></dd></div> : null}
                   <div><dt>Serviço</dt><dd>{contractTemplate(contract.templateId)?.label || contract.title}</dd></div>
-                  {summary.items.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{item.value}{item.detail ? <small>{item.detail}</small> : null}</dd></div>)}
+                  {summary.items.map((item) => <div key={item.label}><dt>{item.label === "Investimento" && contract.status === "assinado" && valueChanges(contract.fields).length ? "No contrato" : item.label}</dt><dd>{item.value}{item.detail ? <small>{item.detail}</small> : null}</dd></div>)}
                   {summary.guarantee ? <div><dt>Garantia</dt><dd>{summary.guarantee.goal}</dd></div> : null}
                 </dl>
                 {contract.status === "assinado" ? <Started contract={contract} base={base} result={started} /> : null}
@@ -347,8 +382,9 @@ export function ContractEditor({ contract, project, canEdit, aiEnabled, request,
           <ContractDocument contract={contract} />
         </div>
       )}
-      {signing ? <SignDialog contract={contract} close={() => setSigning(false)} sign={async (day) => { const message = await move("assinado", { signedOn: day }); if (!message) setSigning(false); return message; }} /> : null}
-      {ending ? <EndDialog contract={contract} close={() => setEnding(false)} end={async (day) => { const message = await move("encerrado", { endedOn: day }); if (!message) setEnding(false); return message; }} /> : null}
+      {signing ? <SignDialog contract={contract} close={() => setSigning(false)} sign={async (day) => { const message = await send({ status: "assinado", signedOn: day }); if (!message) setSigning(false); return message; }} /> : null}
+      {pricing ? <ValueDialog contract={contract} close={() => setPricing(false)} save={async (newValue) => { const message = await send({ newValue }); if (!message) setPricing(false); return message; }} /> : null}
+      {ending ? <EndDialog contract={contract} close={() => setEnding(false)} end={async (day) => { const message = await send({ status: "encerrado", endedOn: day }); if (!message) setEnding(false); return message; }} /> : null}
       {ConfirmDialog}
     </main>
   );

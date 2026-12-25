@@ -78,6 +78,23 @@ export const fieldLabel = (key: string) => (isPartyField(key) ? CLIENT_FIELDS[PA
 /** Modelos que seguem mês a mês depois do prazo mínimo. */
 export const isOpenEnded = (templateId: string) => templateId === "pet_performance" || templateId === "pet_organico";
 
+/** Mensalidade assinada segue valendo depois do prazo, até alguém encerrar. Só projeto fechado acaba sozinho. */
+export const keepsGoing = (contract: Pick<Contract, "paymentStructure">) => contract.paymentStructure !== "projeto";
+
+/** Valor combinado depois da assinatura. O texto assinado não muda; a conta do mês, sim. */
+export type ValueChange = { from: string; cents: number };
+export const valueChanges = (fields: ContractFields): ValueChange[] =>
+  (fields.valores_novos || "").split("\n").flatMap((line) => {
+    const [, from, cents] = line.match(/^(\d{4}-\d{2}) (\d+)$/) ?? [];
+    return from ? [{ from, cents: Number(cents) }] : [];
+  });
+/** Um valor novo vale daquele mês em diante, no lugar do que já estava marcado para depois. */
+export const withValue = (fields: ContractFields, change: ValueChange): ContractFields => ({
+  ...fields,
+  valores_novos: [...valueChanges(fields).filter((item) => item.from < change.from), change].map((item) => `${item.from} ${item.cents}`).join("\n"),
+});
+export const valueAt = (fields: ContractFields, month: string) => valueChanges(fields).findLast((item) => item.from <= month);
+
 export type ContractFigures = { value: string; detail: string; total: string; start: string; end: string; months: number };
 
 /** Os números do contrato, prontos para a lista, o resumo e o PDF. */
@@ -95,6 +112,13 @@ export function contractFigures(contract: Pick<Contract, "fields" | "paymentMode
   const tiers = paymentStructure === "escalonado" ? parseFaixas(fields.escalonamento) : [];
   if (tiers.length) return { ...base, value: `R$ ${formatarReais(tiers[0].valor)}`, detail: `sobe até R$ ${formatarReais(tiers.at(-1)!.valor)}` };
   return { ...base, value: derived.valor_mensal_formatado ? "R$ " + derived.valor_mensal_formatado : "", detail: ["por mês", time].filter(Boolean).join(", ") };
+}
+
+/** O valor cobrado hoje: o do contrato ou o último combinado depois dele. */
+export function currentFigures(contract: Pick<Contract, "fields" | "paymentMode" | "paymentStructure">, month: string): Pick<ContractFigures, "value" | "detail"> {
+  const now = keepsGoing(contract) ? valueAt(contract.fields, month) : undefined;
+  if (!now) return contractFigures(contract);
+  return { value: `R$ ${formatarReais(now.cents / 100)}`, detail: `por mês, desde ${now.from.split("-").reverse().join("/")}` };
 }
 
 /** "Performance · Casa Caramelo": o nome com que um contrato nasce. */

@@ -8,7 +8,7 @@ import { ContractEditor, ContractTag } from "@/components/contract-editor";
 import { BusinessChoice, ServiceChoice } from "@/components/contract-services";
 import { foldText, ProjectChoice } from "@/components/task-options";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { contractFigures, contractTitle, isOpenEnded, PARTY_FIELDS } from "@/lib/contract-client";
+import { contractFigures, contractTitle, currentFigures, PARTY_FIELDS } from "@/lib/contract-client";
 import { shortDate } from "@/lib/contract-summary";
 import { contractTemplate, isPetTemplate, PET_BUSINESSES, type ContractTemplateId } from "@/lib/contract-templates";
 import { todayIso } from "@/lib/dates";
@@ -23,8 +23,6 @@ const FILTERS: { id: ContractStatus | ""; label: string }[] = [
   { id: "assinado", label: "Assinados" },
   { id: "encerrado", label: "Encerrados" },
 ];
-const SOON = 30;
-const daysTo = (day: string, today: string) => Math.round((Date.parse(day) - Date.parse(today)) / 86_400_000);
 
 /** Os dados com que o contrato nasce, além dos do modelo. */
 export const newContract = (projectId: string, projectName: string, templateId: ContractTemplateId, business: string) => {
@@ -82,13 +80,12 @@ function Term({ contract, today }: { contract: Contract; today: string }) {
   const { end, months } = contractFigures(contract);
   if (contract.paymentStructure === "projeto") return <small>Projeto fechado</small>;
   if (!end || !months) return <small>Sem prazo ainda</small>;
-  const open = isOpenEnded(contract.templateId);
-  const left = daysTo(end, today);
   const live = contract.status === "assinado";
+  if (live && end <= today) return <><strong>Mês a mês</strong><small>Até você encerrar</small></>;
   return (
     <>
       <strong>{shortDate(end)}</strong>
-      {live && open ? <small>{left < 0 ? "Seguindo mês a mês" : "Fim do prazo mínimo"}</small> : live && left < 0 ? <small data-late="true">Prazo terminou</small> : live && left <= SOON ? <small data-soon="true">{left === 0 ? "Termina hoje" : left === 1 ? "Termina amanhã" : `Termina em ${left} dias`}</small> : <small>{contract.fields.dia_vencimento ? `Paga todo dia ${contract.fields.dia_vencimento}` : `${months} meses`}</small>}
+      {live ? <small>Depois, mês a mês</small> : <small>{contract.fields.dia_vencimento ? `Paga todo dia ${contract.fields.dia_vencimento}` : `${months} meses`}</small>}
     </>
   );
 }
@@ -161,7 +158,7 @@ export function ContractManager({ initialContracts, projects, initialContractId,
             <div className="pl-grid pl-head ct-grid"><span>Cliente</span><span>Valor</span><span>Situação</span><span>Vai até</span></div>
             {shown.map((contract) => {
               const client = byId.get(contract.projectId || "");
-              const { value, detail } = contractFigures(contract);
+              const { value, detail } = contract.status === "assinado" ? currentFigures(contract, today.slice(0, 7)) : contractFigures(contract);
               return (
                 <button type="button" className="pl-grid pl-entry ct-grid" key={contract.id} onClick={() => show(contract.id)}>
                   <span className="pl-person">

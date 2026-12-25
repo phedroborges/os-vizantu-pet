@@ -8,7 +8,7 @@ import { useState } from "react";
 // para a pessoa ver o botão responder antes de ele sumir.
 const ANIMATION_MS = 420;
 
-export function StartTaskButton({ onStart, label = false, className = "" }: { onStart: () => void | Promise<void>; label?: boolean; className?: string }) {
+export function StartTaskButton({ onStart, label = false, main = false }: { onStart: () => void | Promise<void>; label?: boolean; /** O botão principal da tela, com o desenho dos outros. */ main?: boolean }) {
   const [starting, setStarting] = useState(false);
 
   function start(event: React.MouseEvent) {
@@ -23,9 +23,9 @@ export function StartTaskButton({ onStart, label = false, className = "" }: { on
   }
 
   return (
-    <button type="button" className={`start-task${label ? " has-label" : ""}${starting ? " is-starting" : ""} ${className}`.trim()} onClick={start} disabled={starting} title="Começar: leva a tarefa para Em criação" aria-label="Começar a tarefa (leva para Em criação)">
-      <span className="start-task__icon"><Play size={11} fill="currentColor" strokeWidth={0} /></span>
-      {label ? <span>{starting ? "Começando…" : "Começar"}</span> : null}
+    <button type="button" className={main ? "os-new" : `start-task${label ? " has-label" : ""}${starting ? " is-starting" : ""}`} onClick={start} disabled={starting} title="Começar: leva a tarefa para Em criação" aria-label="Começar a tarefa (leva para Em criação)">
+      {main ? <Play size={14} fill="currentColor" strokeWidth={0} /> : <span className="start-task__icon"><Play size={11} fill="currentColor" strokeWidth={0} /></span>}
+      {main || label ? <span>{starting ? "Começando…" : main ? "Começar criação" : "Começar"}</span> : null}
     </button>
   );
 }

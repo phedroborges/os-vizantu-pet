@@ -11,8 +11,8 @@ const totals = (book: BookData, months: string[]) => contractBook(book, months).
 const MONTHS = ["2026-08", "2026-09", "2026-10", "2026-11", "2026-12"];
 
 describe("contratos por mês", () => {
-  it("contrato assinado conta sozinho, do início ao fim do prazo", () => {
-    expect(totals(data([contract("a")]), MONTHS)).toEqual([0, 200000, 200000, 200000, 0]);
+  it("contrato assinado conta sozinho e não some quando o prazo passa", () => {
+    expect(totals(data([contract("a")]), MONTHS)).toEqual([0, 200000, 200000, 200000, 200000]);
     expect(totals(data([contract("a", { status: "rascunho" }), contract("b", { status: "enviado" })]), MONTHS)).toEqual([0, 0, 0, 0, 0]);
   });
   it("com prazo mínimo segue contando mês a mês até alguém encerrar", () => {
@@ -37,17 +37,30 @@ describe("contratos por mês", () => {
   });
   it("respeita a parcela ajustada ou cancelada à mão no passado", () => {
     const entries = [entry({ sourceKey: "contract:a:0", competence: "2026-09", amount: 150000 }), entry({ id: "f", sourceKey: "contract:a:1", cancelled: true })];
-    expect(totals(data([contract("a")], { entries }), MONTHS)).toEqual([0, 150000, 0, 200000, 0]);
+    expect(totals(data([contract("a")], { entries }), MONTHS)).toEqual([0, 150000, 0, 200000, 200000]);
+  });
+  it("valor novo vale do mês escolhido em diante, até sobre parcela já lançada", () => {
+    const change = (item: Contract, from: string, cents: number) => ({ ...item, fields: changeContract(item, { newValue: { from, cents } }, "2026-12-24").patch.fields! });
+    const once = change(contract("a"), "2026-11", 150000);
+    const entries = [entry({ sourceKey: "contract:a:2", competence: "2026-11", amount: 200000 })];
+    expect(totals(data([once], { entries }), MONTHS)).toEqual([0, 200000, 200000, 150000, 150000]);
+    expect(totals(data([change(once, "2026-12", 250000)]), MONTHS)).toEqual([0, 200000, 200000, 150000, 250000]);
+    expect(totals(data([change(once, "2026-10", 180000)]), MONTHS)).toEqual([0, 200000, 180000, 180000, 180000]);
+  });
+  it("valor novo só entra em mensalidade em vigor, e some ao desfazer a assinatura", () => {
+    const newValue = { from: "2026-11", cents: 150000 };
+    for (const [item, value] of [[contract("a", { status: "encerrado" }), newValue], [contract("a", { paymentStructure: "projeto" }), newValue], [contract("a"), { from: "2026-08", cents: 1 }], [contract("a"), { from: "2026-13", cents: 1 }], [contract("a"), { from: "2026-11", cents: 0 }]] as const) expect(() => changeContract(item, { newValue: value }, "2026-12-24")).toThrow();
+    expect(changeContract(contract("a", {}, { valores_novos: "2026-11 150000" }), { status: "rascunho" }, "2026-12-24").patch.fields).not.toHaveProperty("valores_novos");
   });
   it("mostra quem entrou e quem saiu", () => {
-    const [before, after] = contractBook(data([contract("a"), contract("b", {}, { vigencia_inicio: "2026-12-01" })]), ["2026-11", "2026-12"]);
+    const [before, after] = contractBook(data([contract("a", { status: "encerrado" }, { encerrado_em: "2026-12-05" }), contract("b", {}, { vigencia_inicio: "2026-12-01" })]), ["2026-11", "2026-12"]);
     const { joined, left } = bookMoves(before, after);
     expect([...joined]).toEqual(["p-b"]);
     expect(left.map((row) => row.projectId)).toEqual(["p-a"]);
   });
   it("avisa o que ficou fora da conta", () => {
-    const book = data([contract("semvalor", {}, { valor_mensal: "" }), contract("venceu"), contract("fora"), contract("certo", { templateId: "pet_organico" })], { settings: { ...DEFAULT_SETTINGS, excludedContractIds: ["fora"] } });
-    expect(bookIssues(book, "2026-12-24").map((issue) => [issue.id, issue.kind])).toEqual([["semvalor", "incompleto"], ["venceu", "vencido"], ["fora", "fora"]]);
+    const book = data([contract("semvalor", {}, { valor_mensal: "" }), contract("venceu"), contract("fora"), contract("antigo", { projectId: "p-x" }), contract("novo", { projectId: "p-x" }, { vigencia_inicio: "2026-12-10" })], { settings: { ...DEFAULT_SETTINGS, excludedContractIds: ["fora"] } });
+    expect(bookIssues(book, "2026-12-24").map((issue) => [issue.id, issue.kind])).toEqual([["semvalor", "incompleto"], ["fora", "fora"], ["antigo", "dois"]]);
   });
 });
 

@@ -1,7 +1,7 @@
 // As regras de mudança de um contrato, num lugar só. O servidor aplica e a
 // prévia simula com esta mesma função.
 
-import { contractPending, fieldLabel, isPartyField, isSigning, NEXT_STATUS } from "./contract-client";
+import { contractPending, fieldLabel, isPartyField, isSigning, keepsGoing, NEXT_STATUS, withValue, type ValueChange } from "./contract-client";
 import { buildPaymentClause, PAYMENT_STRUCTURES, replacePaymentClause, type ContractTemplateId, type PaymentMode, type PaymentStructure } from "./contract-templates";
 import { CONTRACT_STATUSES, type Contract, type ContractStatus } from "./types";
 
@@ -10,14 +10,16 @@ export type ContractPatch = Partial<Pick<Contract, "title" | "status" | "fields"
   signedOn?: string;
   /** Último dia do contrato, quando a mudança é o encerramento. */
   endedOn?: string;
+  /** Mensalidade combinada depois da assinatura, a partir de um mês. */
+  newValue?: ValueChange;
 };
 export class ContractRuleError extends Error {}
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-export function changeContract(contract: Contract, change: ContractPatch, today: string): { patch: Omit<ContractPatch, "signedOn" | "endedOn">; effect?: "sign" | "undo"; day: string } {
-  const { signedOn, endedOn, ...input } = change;
-  const patch = Object.fromEntries(["title", "status", "fields", "body", "paymentMode", "paymentStructure", "projectId"].flatMap((key) => (input[key as keyof typeof input] === undefined ? [] : [[key, input[key as keyof typeof input]]]))) as Omit<ContractPatch, "signedOn" | "endedOn">;
+export function changeContract(contract: Contract, change: ContractPatch, today: string): { patch: Omit<ContractPatch, "signedOn" | "endedOn" | "newValue">; effect?: "sign" | "undo"; day: string } {
+  const { signedOn, endedOn, newValue, ...input } = change;
+  const patch = Object.fromEntries(["title", "status", "fields", "body", "paymentMode", "paymentStructure", "projectId"].flatMap((key) => (input[key as keyof typeof input] === undefined ? [] : [[key, input[key as keyof typeof input]]]))) as Omit<ContractPatch, "signedOn" | "endedOn" | "newValue">;
 
   if (patch.status !== undefined && !CONTRACT_STATUSES.some((status) => status.value === patch.status)) throw new ContractRuleError("Situação de contrato inválida.");
   if (patch.paymentStructure !== undefined && !PAYMENT_STRUCTURES.some((item) => item.id === patch.paymentStructure)) throw new ContractRuleError("Estrutura de pagamento inválida.");
@@ -26,6 +28,15 @@ export function changeContract(contract: Contract, change: ContractPatch, today:
 
   const content = (["fields", "body", "paymentMode", "paymentStructure", "projectId"] as const).some((key) => patch[key] !== undefined);
   if (content && contract.status !== "rascunho") throw new ContractRuleError("Este contrato está travado. Volte para rascunho antes de mudar o texto.");
+
+  // O papel assinado não muda. O valor novo fica ao lado dele, com o mês em que começou.
+  if (newValue !== undefined) {
+    if (contract.status !== "assinado" || !keepsGoing(contract)) throw new ContractRuleError("Só dá para mudar o valor de uma mensalidade em vigor.");
+    if (Object.keys(patch).length) throw new ContractRuleError("Mude o valor separado do resto.");
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(newValue?.from) || !Number.isSafeInteger(newValue.cents) || newValue.cents <= 0) throw new ContractRuleError("Informe o valor novo e o mês em que ele começa.");
+    if (newValue.from < (contract.fields.vigencia_inicio || "").slice(0, 7)) throw new ContractRuleError("O valor novo não pode começar antes do contrato.");
+    return { patch: { fields: withValue(contract.fields, newValue) }, day: today };
+  }
 
   // Trocar a estrutura (ou o pré/pós) reescreve SÓ a cláusula 3. É a única
   // parte do documento que depende dessa escolha, e reconstruir o contrato
@@ -63,7 +74,11 @@ export function changeContract(contract: Contract, change: ContractPatch, today:
     patch.fields = { ...contract.fields, encerrado_em: day };
   }
   if (from === "encerrado") patch.fields = Object.fromEntries(Object.entries(contract.fields).filter(([key]) => key !== "encerrado_em"));
-  if (from === "assinado" && to === "rascunho") return { patch, effect: "undo", day: today };
+  if (from === "assinado" && to === "rascunho") {
+    // Volta a valer o que está escrito: o texto pode sair com outro valor.
+    patch.fields = Object.fromEntries(Object.entries(contract.fields).filter(([key]) => key !== "valores_novos"));
+    return { patch, effect: "undo", day: today };
+  }
   return { patch, day: today };
 }
 
@@ -72,5 +87,6 @@ export function applyChange(contract: Contract, change: ContractPatch, today: st
   const { patch } = changeContract(contract, change, today);
   const next = { ...contract, ...patch, fields: { ...contract.fields, ...patch.fields } } as Contract;
   if (next.status !== "encerrado") delete next.fields.encerrado_em;
+  if (next.status === "rascunho") delete next.fields.valores_novos;
   return next;
 }

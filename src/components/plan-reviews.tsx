@@ -20,7 +20,7 @@ import { Dialog, DialogTitle, DialogContent } from "./ui/dialog";
 import { CompletionMark, InlineNotes } from "./project-controls";
 import { ClientLinkPanel } from "./client-link-panel";
 import { ProjectSelect } from "./project-choice";
-import { formatMeta } from "./plan-calendar";
+import { formatMeta } from "./tag-icon";
 import { ApprovalSteps } from "./approval-steps";
 import type { StepTone } from "@/lib/client-steps";
 

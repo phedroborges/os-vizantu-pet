@@ -6,6 +6,7 @@ import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { removeTagFromCatalog, useVisibleTags } from "@/lib/tag-catalog";
 import { refreshScreen } from "@/lib/use-live-refresh";
+import { TagGlyph } from "@/components/tag-icon";
 import { MetaRow } from "@/components/meta-row";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { Tag, TagKind } from "@/lib/types";
@@ -148,8 +149,9 @@ export function TagPickerPopover({
                     disabled={isDeleting}
                     onClick={() => toggle(tag.id)}
                   >
-                    {tag.label}
-                    {isSelected ? <Check size={13} /> : null}
+                    <TagGlyph kind={kind} label={tag.label} size={16} />
+                    <span>{tag.label}</span>
+                    {isSelected ? <Check size={15} /> : null}
                   </button>
                   {!readOnlyCatalog && kind !== "categoria" ? (
                     <button
@@ -281,6 +283,7 @@ export function TagPicker({
             <span className="pill-inline-list">
               {selected.map((tag) => (
                 <span key={tag.id} className={badgeClass}>
+                  <TagGlyph kind={kind} label={tag.label} size={13} />
                   {tag.label}
                 </span>
               ))}

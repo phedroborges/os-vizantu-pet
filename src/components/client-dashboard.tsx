@@ -22,7 +22,7 @@ import { organizeClientPackages, type ClientPackageAssignment } from "@/lib/clie
 import { burst } from "@/lib/confetti";
 import { displayStatus, isCreativeStage, isProblem, isResolvedForClient } from "@/lib/client-steps";
 import { ClientCalendar, ClientContentList } from "@/components/client-plan-views";
-import { formatMeta } from "@/components/plan-calendar";
+import { formatMeta } from "@/components/tag-icon";
 import { renderScriptView } from "@/components/script-table";
 import { descriptionHeadingKey, parseDescription } from "@/lib/description-sections";
 import "../app/c/client-dashboard.css";

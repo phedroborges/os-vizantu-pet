@@ -20,6 +20,7 @@ import { approvalBlock, findTaskGaps } from "@/lib/task-readiness";
 import { OVERDUE_STATUSES, CLOSED_TASK_STATUSES, TASK_COLUMNS, TASK_LIST_KINDS } from "@/lib/types";
 import type { Member, Project, StatusColor, Tag, Task, TaskColumnKey, TaskListKind, TaskStatus } from "@/lib/types";
 import { useVisibleTags } from "@/lib/tag-catalog";
+import { TagGlyph } from "@/components/tag-icon";
 import { TagPickerPopover } from "@/components/tag-picker";
 import { CLIENT_ASSIGNEE, producedByClient } from "@/lib/assignee-inheritance";
 import { MemberChoice, StatusChoice, foldText } from "./task-options";
@@ -39,7 +40,7 @@ import { TaskToolbar } from "@/components/task-toolbar";
 import { useArrastoDeColuna } from "@/components/vz/use-resize";
 import { Button, Card, EmptyState } from "@/components/vz";
 import { TaskDatePicker } from "./task-options";
-import { PlanCalendar, formatMeta } from "@/components/plan-calendar";
+import { PlanCalendar } from "@/components/plan-calendar";
 
 const TaskModal = dynamic(() => import("@/components/task-detail-loader").then((module) => module.TaskDetailLoader));
 const QuickTaskModal = dynamic(() => import("@/components/quick-task-modal").then((module) => module.QuickTaskModal));
@@ -551,10 +552,9 @@ export function TarefasView({
 
   function renderFormat(id: string) {
     const label = formatTagById.get(id)?.label;
-    const { Icon } = formatMeta(label);
     return (
       <span className="badge format" key={id}>
-        <Icon size={13} />
+        <TagGlyph kind="formato" label={label} size={13} />
         {label}
       </span>
     );
@@ -568,6 +568,7 @@ export function TarefasView({
         return task.channelTagIds.length
           ? task.channelTagIds.map((id) => (
               <span className="badge channel" key={id}>
+                <TagGlyph kind="canal" label={channelTagById.get(id)?.label} size={13} />
                 {channelTagById.get(id)?.label}
               </span>
             ))
@@ -655,6 +656,7 @@ export function TarefasView({
               task.channelTagIds.length ? (
                 task.channelTagIds.map((id) => (
                   <span className="badge channel" key={id}>
+                    <TagGlyph kind="canal" label={channelTagById.get(id)?.label} size={13} />
                     {channelTagById.get(id)?.label}
                   </span>
                 ))

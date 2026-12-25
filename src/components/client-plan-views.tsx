@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import { AlertCircle } from "lucide-react";
 import { ApprovalSteps } from "@/components/approval-steps";
 import type { DashboardEvent, DashboardItem } from "@/components/client-dashboard";
-import { PlanCalendar, formatMeta, type CalendarMark, type CalendarTask } from "@/components/plan-calendar";
+import { formatMeta } from "@/components/tag-icon";
+import { PlanCalendar, type CalendarMark, type CalendarTask } from "@/components/plan-calendar";
 import { clientQueue, clientSteps, currentStep, isProblem, isResolvedForClient, type ClientQueue } from "@/lib/client-steps";
 import type { Tag, TaskStatus } from "@/lib/types";
 

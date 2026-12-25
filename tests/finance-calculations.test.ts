@@ -101,8 +101,8 @@ describe("contratos: quanto valem e quando acabam", () => {
     const longe = contract({ id: "longe", fields: { ...contract().fields, vigencia_inicio: "2026-09-01", vigencia_meses: "12" } });
     const alertas = contractAlerts([perto, longe, contract({ id: "rascunho", status: "rascunho" })], "2026-09-13");
     expect(alertas.map((alerta) => alerta.contractId)).toEqual(["perto"]);
-    expect(alertas[0]).toMatchObject({ endsOn: "2026-10-01", days: 18, continues: false });
-    expect(contractAlerts([{ ...perto, templateId: "pet_performance" }], "2026-09-13")[0].continues).toBe(true);
+    expect(alertas[0]).toMatchObject({ endsOn: "2026-10-01", days: 18, continues: true });
+    expect(contractAlerts([{ ...perto, paymentStructure: "projeto" }], "2026-09-13")[0].continues).toBe(false);
   });
 
   it("reajuste anual entra só a partir da décima terceira parcela", () => {

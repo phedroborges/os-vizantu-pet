@@ -46,8 +46,7 @@ function Until({ row, today }: { row: BookRow; today: string }) {
   if (row.closedOn) return <><strong>{shortDate(row.closedOn)}</strong><small>Último dia</small></>;
   if (row.part) return <><strong>Parcela {row.part.number} de {row.part.of}</strong><small>Projeto fechado</small></>;
   if (!row.ends) return <><strong>Cadastro antigo</strong><small>Ainda sem contrato no sistema</small></>;
-  if (row.openEnded) return row.ends < today ? <><strong>Mês a mês</strong><small>Até alguém encerrar</small></> : <><strong>{shortDate(row.ends)}</strong><small>Prazo mínimo</small></>;
-  return <><strong>{shortDate(row.ends)}</strong><small data-late={row.ends < today}>{row.ends < today ? "Prazo terminou" : "Fim do prazo"}</small></>;
+  return row.ends <= today ? <><strong>Mês a mês</strong><small>Até você encerrar</small></> : <><strong>{shortDate(row.ends)}</strong><small>Depois, mês a mês</small></>;
 }
 
 export function FinanceContracts({ data, month, choose, base, act }: {
@@ -68,7 +67,7 @@ export function FinanceContracts({ data, month, choose, base, act }: {
     if (month < first) first = month;
     else if (month > last) first = moveMonth(month, 1 - WINDOW);
     const [previous, selected] = contractBook(data, [moveMonth(month, -1), month]);
-    return { window: contractBook(data, Array.from({ length: WINDOW }, (_, i) => moveMonth(first, i))), previous, selected, ahead: contractBook(data, Array.from({ length: 6 }, (_, i) => moveMonth(now, i + 1))).reduce((sum, item) => sum + item.secured, 0) };
+    return { window: contractBook(data, Array.from({ length: WINDOW }, (_, i) => moveMonth(first, i))), previous, selected, ahead: contractBook(data, Array.from({ length: 6 }, (_, i) => moveMonth(now, i + 1))).reduce((sum, item) => sum + item.total, 0) };
   }, [data, month, now]);
   const projects = useMemo(() => new Map(data.projects.map((project) => [project.id, project])), [data.projects]);
   const { joined, left } = bookMoves(previous, selected);
@@ -113,7 +112,7 @@ export function FinanceContracts({ data, month, choose, base, act }: {
         <div className="rl-alert" key={issue.kind + issue.id}>
           <span>
             <strong>{name(issue.projectId) || issue.name}</strong>{" "}
-            {issue.kind === "vencido" ? `está com o prazo do contrato terminado desde ${shortDate(issue.detail!)} e parou de contar.` : issue.kind === "fora" ? "tem contrato assinado, mas foi tirado da conta no Financeiro antigo." : "tem contrato assinado sem valor, início ou prazo, então não entra na conta."}
+            {issue.kind === "dois" ? "tem um contrato mais novo valendo, e os dois estão somando. Se o novo substituiu este, encerre este." : issue.kind === "fora" ? "tem contrato assinado, mas foi tirado da conta no Financeiro antigo." : "tem contrato assinado sem valor, início ou prazo, então não entra na conta."}
           </span>
           {issue.kind === "fora" ? <button type="button" disabled={busy === issue.id} onClick={() => void run(issue.id, { action: "importContract", contractId: issue.id, restore: true })}>Voltar a contar</button> : <Link className="pl-text" prefetch={false} href={contractHref(issue.id)}>Abrir contrato</Link>}
         </div>
@@ -129,7 +128,7 @@ export function FinanceContracts({ data, month, choose, base, act }: {
           </p>
           <dl className="fn-facts">
             <div><dt>Clientes no mês</dt><dd>{new Set(selected.rows.map((row) => row.projectId)).size}</dd></div>
-            <div><dt>Assinado para os próximos 6 meses</dt><dd>{reais(ahead)}</dd></div>
+            <div><dt>Previsto para os próximos 6 meses</dt><dd>{reais(ahead)}</dd></div>
           </dl>
         </div>
         <MonthBars months={window} value={month} choose={choose} />
@@ -150,7 +149,7 @@ export function FinanceContracts({ data, month, choose, base, act }: {
           {left.map((row) => line(row, true))}
         </div>
       ) : null}
-      {selected.rows.length > 1 ? <p className="bc-hint">{plural(selected.rows.length, "contrato mensal", "contratos mensais")}. Para mudar um valor, mude no contrato.</p> : null}
+      {selected.rows.length > 1 ? <p className="bc-hint">{plural(selected.rows.length, "contrato mensal", "contratos mensais")}. Para mudar um valor, abra o contrato.</p> : null}
       {selected.extras.length ? (
         <section className="fn-extras">
           <h2>Projetos fechados <small>{reais(selected.extraTotal)} em {shortMonth(month)}, fora do valor mensal</small></h2>

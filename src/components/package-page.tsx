@@ -10,7 +10,7 @@ import { Avatar } from "./avatar";
 import { useConfirm } from "./confirm-dialog";
 import { CopyButton } from "./copy-button";
 import { renderMarkdownLite } from "./markdown-lite";
-import { formatMeta } from "./plan-calendar";
+import { formatMeta } from "./tag-icon";
 import { Mix, PlanProgress, planLabel, planType } from "./planos-view";
 import { CompletionMark, InlineNotes } from "./project-controls";
 import { StatusTag, statusColorMap } from "./status-tag";

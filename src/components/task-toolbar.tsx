@@ -9,10 +9,12 @@ import {
   List,
   Shapes,
   CircleDot,
+  CircleDashed,
   Clock3,
   Check as Tick,
 } from "lucide-react";
 import { useState } from "react";
+import { TagGlyph } from "@/components/tag-icon";
 import { ChoiceList, MenuTitle, projectOptions, memberOptions, statusOptions, type TaskOption } from "./task-options";
 import { statusColorMap } from "./status-tag";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -59,8 +61,8 @@ function FilterBrowser({
         title: "Formato",
         Icon: Shapes,
         options: () => [
-          ...formatTags.map((tag) => ({ id: tag.id, label: tag.label })),
-          { id: NO_FORMAT_FILTER, label: "Sem formato" },
+          ...formatTags.map((tag) => ({ id: tag.id, label: tag.label, icon: <TagGlyph kind="formato" label={tag.label} size={16} /> })),
+          { id: NO_FORMAT_FILTER, label: "Sem formato", icon: <CircleDashed size={16} /> },
         ],
       },
       {

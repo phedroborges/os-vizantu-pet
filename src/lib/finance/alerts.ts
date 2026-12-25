@@ -8,9 +8,8 @@ import { closeFinishedMonth } from "./storage";
 // que é onde o dinheiro realmente circula — duplicar isso no app só criaria uma
 // segunda versão da verdade, sempre desatualizada.
 //
-// O que o app sabe e o Asaas não é quando a relação acaba: contrato que chega ao
-// fim da vigência sem ninguém renovar tira o cliente do MRR em silêncio, e o
-// churn só conta depois de consumado. Este aviso existe para chegar antes.
+// O que o app sabe e o Asaas não é quando a relação acaba: mensalidade segue
+// contando depois do prazo, e este aviso lembra que é hora de rever o valor.
 export async function varrerAvisosFinanceiros(hoje: string): Promise<number> {
   const donos = (await listMembers()).filter((membro) => membro.role === "dono" && membro.active);
   if (!donos.length) return 0;
@@ -22,8 +21,8 @@ export async function varrerAvisosFinanceiros(hoje: string): Promise<number> {
     const cliente = alerta.projectId ? nomeDoProjeto.get(alerta.projectId) : null;
     for (const dono of donos) {
       avisos.push({ recipientMemberId: dono.id, type: "contract_ending",
-        title: `${alerta.continues ? "Prazo mínimo" : "Contrato"} termina ${alerta.days === 0 ? "hoje" : `em ${alerta.days} dia${alerta.days === 1 ? "" : "s"}`}`,
-        body: `${cliente ? `${cliente} · ` : ""}${alerta.title} · ${alerta.continues ? `prazo mínimo até ${alerta.endsOn}, depois segue mês a mês` : `vigência até ${alerta.endsOn}`}`,
+        title: `${alerta.continues ? "Prazo do contrato" : "Contrato"} termina ${alerta.days === 0 ? "hoje" : `em ${alerta.days} dia${alerta.days === 1 ? "" : "s"}`}`,
+        body: `${cliente ? `${cliente} · ` : ""}${alerta.title} · ${alerta.continues ? `prazo até ${alerta.endsOn}, depois segue mês a mês. Boa hora para rever o valor` : `vigência até ${alerta.endsOn}`}`,
         actionUrl: `/contratos?contrato=${alerta.contractId}`, dedupeKey: `contract-ending:${alerta.contractId}:${alerta.endsOn}:${dono.id}` });
     }
   }

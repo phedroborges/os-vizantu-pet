@@ -18,7 +18,7 @@ import { Avatar } from "./avatar";
 import { SingleChoice, ProjectChoice, projectOptions, foldText } from "./task-options";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { InlineNotes } from "./project-controls";
-import { formatMeta } from "./plan-calendar";
+import { formatMeta } from "./tag-icon";
 import { planProgress } from "@/lib/plan-queue";
 import { ProjectSelect } from "./project-choice";
 

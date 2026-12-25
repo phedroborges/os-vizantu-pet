@@ -1,10 +1,10 @@
 // Quanto a Vizantu tem de contrato em cada mês.
 //
 // O valor sai do contrato assinado, sem ninguém digitar nada no Financeiro. O
-// contrato com prazo mínimo continua contando depois dele, mês a mês, até ser
-// encerrado. Não é fluxo de caixa: vencimento e pagamento ficam no Asaas.
+// contrato mensal continua contando depois do prazo, mês a mês, até alguém
+// encerrar: cliente que segue pagando não some da conta. Não é fluxo de caixa: vencimento e pagamento ficam no Asaas.
 
-import { contractFigures, isOpenEnded } from "../contract-client";
+import { contractFigures, keepsGoing, valueAt } from "../contract-client";
 import { contractTemplate } from "../contract-templates";
 import type { Contract, Project } from "../types";
 import { contractEntries, monthAdd } from "./calculations";
@@ -57,9 +57,9 @@ function contractRows(contract: Contract, data: BookData, stored: Map<string, En
   const signed = { ...contract, status: "assinado" as const };
   const parcels = contractEntries(signed, data.settings).entries;
   if (!parcels.length) return rows;
-  const project = contract.paymentStructure === "projeto";
-  const openEnded = !project && isOpenEnded(contract.templateId);
-  // Passado o prazo mínimo, vale o último valor; no valor fixo, o reajuste anual segue contando.
+  const openEnded = keepsGoing(contract);
+  const project = !openEnded;
+  // Passado o prazo, vale o último valor; no valor fixo, o reajuste anual segue contando.
   const later = !openEnded ? [] : contract.paymentStructure === "escalonado" ? [] : contractEntries({ ...signed, fields: { ...contract.fields, vigencia_meses: String(LONGEST) } }, data.settings).entries;
   const start = contract.fields.vigencia_inicio;
   const last = closedOn(contract);
@@ -69,7 +69,7 @@ function contractRows(contract: Contract, data: BookData, stored: Map<string, En
     const kept = stored.get(`contract:${contract.id}:${i}`);
     if (kept?.cancelled) continue;
     const month = kept?.competence ?? monthAdd(start, i).slice(0, 7);
-    const amount = kept?.amount ?? (parcels[i] ?? later[i] ?? parcels.at(-1)!).amount;
+    const amount = (project ? undefined : valueAt(contract.fields, month)?.cents) ?? kept?.amount ?? (parcels[i] ?? later[i] ?? parcels.at(-1)!).amount;
     rows.set(month, {
       key: contract.id, contractId: contract.id, projectId: contract.projectId!, amount: amount + (rows.get(month)?.amount ?? 0),
       service: contractTemplate(contract.templateId)?.label || contract.title, secured: i < parcels.length, openEnded, closedOn: last,
@@ -116,7 +116,7 @@ export function bookMoves(previous: BookMonth, current: BookMonth) {
   return { joined: new Set([...now].filter((id) => !before.has(id))), left: previous.rows.filter((row) => !now.has(row.projectId)) };
 }
 
-export type BookIssue = { kind: "incompleto" | "vencido" | "fora"; id: string; projectId?: string; name: string; detail?: string };
+export type BookIssue = { kind: "incompleto" | "dois" | "fora"; id: string; projectId?: string; name: string };
 
 /** O que ficou fora da conta e por quê: nada some em silêncio. */
 export function bookIssues(data: BookData, today: string): BookIssue[] {
@@ -126,7 +126,8 @@ export function bookIssues(data: BookData, today: string): BookIssue[] {
     const base = { id: contract.id, projectId: contract.projectId, name: contract.title };
     if (data.settings.excludedContractIds?.includes(contract.id)) issues.push({ ...base, kind: "fora" });
     else if (!contractEntries(contract, data.settings).entries.length) issues.push({ ...base, kind: "incompleto" });
-    else if (contract.paymentStructure !== "projeto" && !isOpenEnded(contract.templateId) && contractFigures(contract).end < today) issues.push({ ...base, kind: "vencido", detail: contractFigures(contract).end });
+    // Renovou com um contrato novo e deixou o antigo aberto: os dois somariam.
+    else if (keepsGoing(contract) && contractFigures(contract).end <= today && data.contracts.some((other) => other.id !== contract.id && other.status === "assinado" && keepsGoing(other) && other.projectId === contract.projectId && other.fields.vigencia_inicio > contract.fields.vigencia_inicio)) issues.push({ ...base, kind: "dois" });
   }
   return issues;
 }

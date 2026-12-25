@@ -5,22 +5,19 @@ import {
   Plus,
   ChevronLeft,
   ChevronRight,
-  Image as ImageIcon,
-  Layers,
   Link2,
   Lock,
-  Megaphone,
   MessageSquare,
   Paperclip,
   PackageCheck,
   Settings2,
-  Smartphone,
   Video,
 } from "lucide-react";
 import { useMemo, useRef, useLayoutEffect, useState } from "react";
 import { ChoiceList, MenuTitle } from "./task-options";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { Avatar } from "@/components/avatar";
+import { formatMeta } from "@/components/tag-icon";
 import { Button, Check, Count, IconButton } from "@/components/vz";
 import { isOverdue, currentMonthKey, monthKeyFromDate, monthLabel, moveMonth, todayIso } from "@/lib/dates";
 import type { CalendarCardField } from "@/lib/preferences";
@@ -74,15 +71,6 @@ export function calendarDates(month: string) {
     });
   }
   return result;
-}
-
-export function formatMeta(label = "") {
-  if (/carrossel/i.test(label)) return { label: "Carrossel", tone: "blue", Icon: Layers };
-  if (/estát|estatic|imagem/i.test(label)) return { label: "Estático", tone: "green", Icon: ImageIcon };
-  if (/stor/i.test(label)) return { label: "Stories", tone: "pink", Icon: Smartphone };
-  if (/anún|anunc|ads?/i.test(label)) return { label: "Anúncio", tone: "amber", Icon: Megaphone };
-  if (/reel|vídeo|video/i.test(label)) return { label: "Reels", tone: "violet", Icon: Video };
-  return { label: label || "Conteúdo", tone: "slate", Icon: ImageIcon };
 }
 
 export function PlanCalendar<T extends CalendarTask>({

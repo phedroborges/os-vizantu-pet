@@ -33,6 +33,8 @@ const CHANNEL: Record<Channel, [(props: { size?: number }) => ReactNode, LookCol
   prospeccao: [(props) => <Telescope {...props} aria-hidden />, "teal"], evento: [(props) => <QrCode {...props} aria-hidden />, "brown"], outro: [(props) => <Link2 {...props} aria-hidden />, "gray"], direto: [(props) => <CircleHelp {...props} aria-hidden />, "gray"],
 };
 const channelOf = (id: string) => CHANNEL[isChannel(id) ? id : "direto"];
+/** Só o símbolo, na cor do texto. */
+export function ChannelGlyph({ id, size = 14 }: { id: Channel; size?: number }) { const Icon = CHANNEL[id][0]; return <Icon size={size} />; }
 /** O símbolo do canal em um quadradinho com a cor dele. */
 export function ChannelMark({ id, size = 26 }: { id: string; size?: number }) {
   const [Icon, color] = channelOf(id);

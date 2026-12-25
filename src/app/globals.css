@@ -1080,7 +1080,8 @@ a.upcoming-item { color: inherit; text-decoration: none; }
 .tag-popover-row { display: flex; align-items: center; gap: 8px; border: 0; background: transparent; padding: 8px 9px; color: var(--dark); font-size: 12px; font-weight: 550; text-align: left; cursor: pointer; }
 .tag-popover-row:hover { background: var(--vz-bg); }
 .tag-popover-row.selected { color: var(--brand-strong); font-weight: 650; }
-.tag-popover-row svg { margin-left: auto; }
+.tag-popover-row svg { flex: none; }
+.tag-popover-row span + svg { margin-left: auto; }
 .tag-popover-empty { margin: 4px 9px; color: var(--muted-text); font-size: 11.5px; }
 .tag-popover-add { border-top: 1px solid var(--line); padding: 5px; }
 .tag-popover-add-button { display: inline-flex; align-items: center; gap: 5px; width: 100%; border: 0; background: transparent; padding: 7px 6px; color: var(--muted-text); font-size: 12px; font-weight: 600; text-align: left; cursor: pointer; }
@@ -1180,16 +1181,6 @@ audio.comment-attachment, .comment-attachment.is-audio audio { width: 100%; min-
 .modal-body { flex: 1; min-height: 0; padding: 20px 22px 24px; overflow-y: auto; display: grid; gap: 16px; align-content: start; }
 
 /* ---------- Controle de status ---------- */
-.status-timing-toggle { display: inline-flex; align-items: center; gap: 5px; margin-top: 2px; border: 0; background: transparent; padding: 0; color: var(--muted-text); font-size: 10.5px; font-weight: 600; cursor: pointer; }
-.status-timing-toggle:hover { color: var(--brand-strong); }
-.status-timing { margin-top: 8px; padding: 10px; border: 1px solid var(--line); background: var(--vz-panel-hover); }
-.status-timing-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); }
-.status-timing-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 9px; background: var(--vz-panel); font-size: 10.5px; }
-.status-timing-row span:first-child { color: var(--muted-text); }
-.status-timing-row.current { background: var(--vz-brand-soft); }
-.status-timing-row.current span:first-child { color: var(--brand-strong); font-weight: 650; }
-.status-timing-value { display: inline-flex; align-items: center; gap: 5px; font-weight: 650; }
-.status-timing-live { display: inline-flex; color: var(--brand-strong); cursor: help; }
 
 /* ---------- Assistente de IA ---------- */
 .ai-widget-button { position: fixed; z-index: 70; right: 22px; bottom: 22px; width: 46px; height: 46px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: #fff; box-shadow: 0 10px 26px color-mix(in srgb, var(--vz-brand-strong) 40%, transparent); cursor: pointer; }

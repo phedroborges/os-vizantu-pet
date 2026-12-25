@@ -29,6 +29,7 @@ import { MetaRow } from "@/components/meta-row";
 import { TagPicker } from "@/components/tag-picker";
 import { CLIENT_ASSIGNEE } from "@/lib/assignee-inheritance";
 import { ProjectChoice, MemberChoice } from "./task-options";
+import { StartTaskButton } from "@/components/start-task-button";
 import { TaskStatusControl } from "@/components/task-status-control";
 import { RichTextField } from "@/components/rich-text-field";
 import { renderScriptView } from "@/components/script-table";
@@ -208,7 +209,6 @@ export function TaskModal({
   // tiver texto continua aparecendo sozinho (ver descriptionLayout).
   const [revealed, setRevealed] = useState<DescriptionSectionKey[]>([]);
   const [liveTaskId, setLiveTaskId] = useState(task?.id);
-  const [statusHistory, setStatusHistory] = useState(task?.statusHistory ?? []);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [commentText, setCommentText] = useState("");
   const [comments, setComments] = useState((task?.comments || []).filter(isUserComment));
@@ -223,6 +223,7 @@ export function TaskModal({
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const statusRef = useRef<HTMLDivElement>(null);
+  const ready = draft.status === "pronto_para_criacao";
   const { confirm, ConfirmDialog } = useConfirm();
 
   // Refs (não state) pra evitar corrida entre o autosave debounced e uma
@@ -322,7 +323,6 @@ export function TaskModal({
         liveTaskIdRef.current = result.task.id;
         setLiveTaskId(result.task.id);
       }
-      setStatusHistory(result.task.statusHistory);
       setSaveState("saved");
       onSaved(result.task);
       void loadActivity(result.task.id);
@@ -431,6 +431,16 @@ export function TaskModal({
     onDeleted(liveTaskId);
   }
 
+  function changeStatus(value: TaskStatus) {
+    const blocked = approvalBlock(approvalFields({ ...draft, status: value }), approvalFields(draft));
+    if (blocked) return setError(blocked);
+    setError("");
+    // Mesmo marco do lado de fora (ver patchTask em tarefas-view):
+    // "Para aprovação" é quando a demanda sai da mão do time.
+    if (value === "para_aprovacao" && draft.status !== "para_aprovacao") celebrateFrom(statusRef.current);
+    updateField("status", value, { immediate: true });
+  }
+
   async function duplicate() {
     if (!liveTaskId || isDuplicating) return;
     if (preview && task) return onDuplicated({ ...task, id: crypto.randomUUID(), name: `${task.name} (cópia)`, comments: [] });
@@ -481,7 +491,6 @@ export function TaskModal({
     pendingRef.current = null;
     setDraft(draftFromTask(restored, defaultProjectId, currentUserId));
     setSections(parseDescription(restored.description));
-    setStatusHistory(restored.statusHistory);
     setSaveState("saved");
     onSaved(restored);
     if (!preview) void loadActivity(restored.id);
@@ -704,19 +713,8 @@ export function TaskModal({
                 <div ref={statusRef}>
                   <TaskStatusControl
                     status={draft.status}
-                    statusHistory={statusHistory}
                     colors={colorByStatus}
-                    canStart={canEdit}
-                    onChange={(value) => {
-                      const blocked = approvalBlock(approvalFields({ ...draft, status: value }), approvalFields(draft));
-                      if (blocked) return setError(blocked);
-                      setError("");
-                      // Mesmo marco do lado de fora (ver patchTask em tarefas-view):
-                      // "Para aprovação" é quando a demanda sai da mão do time.
-                      if (value === "para_aprovacao" && draft.status !== "para_aprovacao")
-                        celebrateFrom(statusRef.current);
-                      updateField("status", value, { immediate: true });
-                    }}
+                    onChange={changeStatus}
                   />
                 </div>
 
@@ -933,19 +931,26 @@ export function TaskModal({
               ) : null}
             </div>
           </div>
-          {isEditing && canEdit && allowDeleteAndDuplicate ? (
+          {isEditing && canEdit && (allowDeleteAndDuplicate || ready) ? (
             <footer className="tk-foot">
-              <button type="button" className="pc-manage" onClick={duplicate} disabled={isDuplicating}>
-                <Copy size={16} /> {isDuplicating ? "Duplicando…" : "Duplicar"}
-              </button>
-              {canDelete ? (
+              {allowDeleteAndDuplicate ? (
+                <button type="button" className="pc-manage" onClick={duplicate} disabled={isDuplicating}>
+                  <Copy size={16} /> {isDuplicating ? "Duplicando…" : "Duplicar"}
+                </button>
+              ) : null}
+              {allowDeleteAndDuplicate && canDelete ? (
                 <button type="button" className="pc-manage" data-danger onClick={remove}>
                   <Trash2 size={16} /> Excluir
                 </button>
               ) : null}
-              <button type="button" className="os-new" onClick={onClose}>
-                Fechar
-              </button>
+              {/* Um botão principal por vez: começar, quando a tarefa espera por isso. */}
+              {ready ? (
+                <StartTaskButton main onStart={() => changeStatus("em_criacao")} />
+              ) : (
+                <button type="button" className="os-new" onClick={onClose}>
+                  Fechar
+                </button>
+              )}
             </footer>
           ) : null}
           {/* Dentro do conteúdo para ser um diálogo ANINHADO: fora dele, o Esc e o

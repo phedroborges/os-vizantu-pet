@@ -2,7 +2,7 @@
 import { useState, useEffect } from "react";
 import { Camera, ChevronRight, Minus, Plus, PackageOpen } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
-import { formatMeta } from "./plan-calendar";
+import { formatMeta } from "./tag-icon";
 import { InlineNotes, CompletionMark } from "./project-controls";
 import { Avatar } from "./avatar";
 import { MemberChoice } from "./task-options";

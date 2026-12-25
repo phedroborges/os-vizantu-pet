@@ -134,8 +134,10 @@
   border-radius: 50%;
 }
 .os-project-list button > svg {
-  margin-left: auto;
   flex-shrink: 0;
+}
+.os-project-list button > span + svg {
+  margin-left: auto;
 }
 .os-project-list p {
   color: var(--quiet);

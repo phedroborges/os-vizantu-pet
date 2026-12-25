@@ -103,7 +103,7 @@
   font-size: 13px;
   color: var(--quiet);
 }
-.ct-page .ct-money .vz-input {
+:is(.ct-page, .pl-dialog) .ct-money .vz-input {
   padding-left: 40px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;

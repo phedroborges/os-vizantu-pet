@@ -12,7 +12,7 @@
   .os-shell :is(.os-segment button, .mg-nav a, .mg-shortcuts button, .pc-muted, .board-tags span, .toolbar-count),
   .os-shell :is(.task-board header button, .due-value small, .vz-cal small, .dash-kpi small, .dash-kpi b),
   .os-detail [data-label]:before,
-  .os-task-detail :is(.meta-inheritance-hint, .status-timing-toggle, .status-cell span, .activity-toggle b),
+  .os-task-detail :is(.meta-inheritance-hint, .status-cell span, .activity-toggle b),
   .choice-foot,
   .choice-foot button,
   .choice-group,

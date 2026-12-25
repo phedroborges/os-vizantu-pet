@@ -1,4 +1,4 @@
-import { isOpenEnded } from "../contract-client";
+import { keepsGoing } from "../contract-client";
 import { derivedFields, parseFaixas } from "../contract-render";
 import type { Contract, Member, Tag, Task } from "../types";
 import { CARGOS_QUE_PRODUZEM, type Closing, type Entry, type EntryInput, type RateKey, type Settings } from "./types";
@@ -186,9 +186,8 @@ export function productionLines(tasks: Task[], tags: Tag[], settings: Settings, 
 }
 
 // ---------- Contrato chegando ao fim ----------
-// Contrato que vence sem ninguém renovar sai do valor do mês em silêncio. O
-// aviso existe para chegar antes.
-// Contrato com prazo mínimo não termina: passa a valer mês a mês (`continues`).
+// Mensalidade não termina no prazo: passa a valer mês a mês (`continues`). O
+// aviso é a hora de rever o valor, não um risco de perder o cliente.
 export type ContractAlert = { continues: boolean; contractId: string; title: string; projectId: string | null; endsOn: string; days: number };
 export function contractAlerts(contracts: Contract[], today: string, within = 30): ContractAlert[] {
   return contracts.flatMap((contract) => {
@@ -199,7 +198,7 @@ export function contractAlerts(contracts: Contract[], today: string, within = 30
     const endsOn = monthAdd(start, months);
     const days = Math.round((Date.parse(`${endsOn}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86400000);
     if (days < 0 || days > within) return [];
-    return [{ continues: isOpenEnded(contract.templateId), contractId: contract.id, title: contract.title, projectId: contract.projectId ?? null, endsOn, days }];
+    return [{ continues: keepsGoing(contract), contractId: contract.id, title: contract.title, projectId: contract.projectId ?? null, endsOn, days }];
   });
 }
 

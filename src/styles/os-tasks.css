@@ -377,6 +377,7 @@
   padding-right: 15px;
 }
 .os-task-detail .task-modal-pane-meta {
+  grid-auto-rows: max-content;
   align-content: start;
 }
 .os-task-detail .task-modal-head {
@@ -1341,13 +1342,13 @@
   color: transparent;
   font-size: 0;
 }
-.os-tasks .task-table .badge.format {
+.os-tasks .task-table :is(.badge.format, .badge.channel) {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   vertical-align: middle;
 }
-.os-tasks .task-table .badge.format svg {
+.os-tasks .task-table :is(.badge.format, .badge.channel) svg {
   flex-shrink: 0;
   color: var(--accent);
 }
