@@ -4,6 +4,7 @@ import { Eye, EyeOff, MailCheck } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { AuthShell } from "@/components/auth-shell";
+import { GoogleMark } from "@/components/google-mark";
 
 // As telas de entrada, sem saber quem confere a senha: o sistema real passa o
 // Supabase e a prévia passa uma resposta de exemplo.
@@ -31,14 +32,21 @@ function PasswordField({ label, value, change, autoComplete, invalid, autoFocus,
   );
 }
 
-export function LoginScreen({ signIn, enter, expiredLink = false, refused = false, note }: { signIn: (email: string, password: string) => Promise<SignInResult>; enter: () => void; expiredLink?: boolean; refused?: boolean; note?: React.ReactNode }) {
+const GOOGLE_PROBLEM: Record<string, string> = {
+  google: "A entrada pelo Google não terminou. Tente de novo.",
+  "google-conta": "Essa conta do Google não tem acesso. Escolha a do seu e-mail na Vizantu, ou use a senha.",
+};
+
+export function LoginScreen({ signIn, enter, google, expiredLink = false, error, note }: { signIn: (email: string, password: string) => Promise<SignInResult>; enter: () => void; /** Endereço que leva ao Google. Sem ele, o botão não aparece. */ google?: string; expiredLink?: boolean; /** Motivo que veio no endereço. */ error?: string; note?: React.ReactNode }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [problem, setProblem] = useState<Exclude<SignInResult, "ok"> | undefined>(refused ? "invalid" : undefined);
+  const [problem, setProblem] = useState<Exclude<SignInResult, "ok"> | undefined>(error === "entrada" ? "invalid" : undefined);
+  const [googleProblem, setGoogleProblem] = useState(GOOGLE_PROBLEM[error ?? ""]);
   const [busy, setBusy] = useState(false);
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setProblem(undefined);
+    setGoogleProblem("");
     setBusy(true);
     const result = await signIn(email.trim(), password).catch(() => "offline" as const);
     // Deu certo: continua ocupado até a próxima tela abrir, para ninguém clicar de novo.
@@ -56,6 +64,8 @@ export function LoginScreen({ signIn, enter, expiredLink = false, refused = fals
         <PasswordField label="Senha" value={password} change={(value) => { setPassword(value); setProblem(undefined); }} autoComplete="current-password" invalid={problem === "invalid"} />
         {problem ? <p className="au-problem" role="alert">{PROBLEM[problem]}</p> : null}
         <button type="submit" className="os-new" disabled={busy}>{busy ? "Entrando…" : "Entrar"}</button>
+        {google ? <><p className="au-or">ou</p><a className="au-google" href={google}><GoogleMark /> Entrar com o Google</a></> : null}
+        {googleProblem ? <p className="au-problem" role="alert">{googleProblem}</p> : null}
         <Link className="au-link" href="/forgot-password">Esqueci minha senha</Link>
       </form>
       {note ? <p className="au-note">{note}</p> : null}

@@ -1064,6 +1064,13 @@ export async function countUnreadNotifications(memberId: string): Promise<number
   }
 }
 
+/** Nome e foto, para mostrar quem fez. */
+export async function listFaces(ids: string[]): Promise<{ id: string; name: string; avatarUrl: string | null }[]> {
+  if (!ids.length) return [];
+  const rows = unwrap(await getSupabase().from("members").select("id, name, avatar_url").in("id", ids)) as { id: string; name: string; avatar_url: string | null }[];
+  return rows.map((row) => ({ id: row.id, name: row.name, avatarUrl: row.avatar_url }));
+}
+
 /** De que projeto é a tarefa de cada aviso, e se ela continua atrasada. */
 export async function listNotificationTasks(taskIds: string[]): Promise<Record<string, NotificationTask>> {
   if (!taskIds.length) return {};

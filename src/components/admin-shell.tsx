@@ -2,7 +2,6 @@
 
 import {
   BarChart3,
-  Bell,
   CheckSquare,
   ClipboardList,
   FileQuestion,
@@ -61,7 +60,6 @@ const ITENS_DO_MENU: { area: AppArea; href: string; label: string; Icone: typeof
   { area: "ranking", href: "/ranking", label: "Ranking", Icone: Trophy },
   { area: "projetos", href: "/projetos", label: "Projetos", Icone: Folders },
   { area: "tarefas", href: "/tarefas", label: "Tarefas", Icone: CheckSquare },
-  { area: "notificacoes", href: "/notificacoes", label: "Notificações", Icone: Bell },
   { area: "planos", href: "/planos", label: "Planos", Icone: ClipboardList },
   { area: "ia", href: "/ia", label: "IA", Icone: Sparkles },
   { area: "mcp", href: "/mcp", label: "MCP", Icone: PlugZap },
@@ -81,7 +79,6 @@ const PREVIEW_PAGES: Partial<Record<AppArea, string>> = {
   projetos: OS_PREVIEW + "/projetos",
   planos: OS_PREVIEW + "/planos",
   ranking: OS_PREVIEW + "/ranking",
-  notificacoes: OS_PREVIEW + "/notificacoes",
   comunicados: OS_PREVIEW + "/comunicacao",
   pesquisas: OS_PREVIEW + "/pesquisas",
   financeiro: OS_PREVIEW + "/financeiro",
@@ -95,7 +92,7 @@ const PREVIEW_PAGES: Partial<Record<AppArea, string>> = {
 
 const GRUPOS: { title: string; items: AppArea[] }[] = [
   { title: "Operação", items: ["dashboard", "tarefas", "projetos", "planos", "ia", "mcp", "ranking"] },
-  { title: "Relacionamento", items: ["crm", "notificacoes", "comunicados", "pesquisas"] },
+  { title: "Relacionamento", items: ["crm", "comunicados", "pesquisas"] },
   { title: "Gestão", items: ["financeiro", "meu_financeiro", "contratos", "configuracoes"] },
 ];
 

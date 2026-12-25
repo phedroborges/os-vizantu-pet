@@ -124,7 +124,9 @@ export function abasDeConfiguracoes(role: UserRole): SettingsTab[] {
   const abas: SettingsTab[] = ["perfil"];
   if (podeVer(role, "membros")) abas.push("membros");
   if (podeVer(role, "conhecimento")) abas.push("conhecimento");
-  if (role === "dono") abas.push("ias", "drive");
+  if (role === "dono") abas.push("ias");
+  // O Drive é do dono; a agenda do CRM, de quem usa o CRM.
+  if (role === "dono" || podeVer(role, "crm")) abas.push("drive");
   return abas;
 }
 

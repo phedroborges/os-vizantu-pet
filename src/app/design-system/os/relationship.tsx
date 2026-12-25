@@ -68,7 +68,7 @@ const demoRequest: SendRequest = async (input, init) => {
   if (url === "/api/notifications") {
     if (method === "GET") {
       const all = notices();
-      return ok({ notifications: all.slice(0, 60), unread: groupNotifications(all).filter((group) => group.unread).length });
+      return ok({ notifications: all.slice(0, 60), unread: groupNotifications(all).filter((group) => group.unread).length, people: MEMBROS });
     }
     const readAt = new Date().toISOString();
     save("notices", notices().map((item) => (body.all || body.ids?.includes(item.id) ? { ...item, readAt: item.readAt || readAt } : item)));

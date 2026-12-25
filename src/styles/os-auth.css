@@ -141,6 +141,45 @@
   outline: 2px solid #fff;
   outline-offset: -6px;
 }
+.au-or {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  color: var(--quiet);
+  font-size: 12.5px;
+}
+.au-or:before,
+.au-or:after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--rule);
+}
+.au-google {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 11px;
+  height: 48px;
+  border: 1px solid color-mix(in srgb, var(--quiet) 42%, transparent);
+  border-radius: 9px;
+  font-size: 15px;
+  font-weight: 500;
+  transition: border-color 160ms ease;
+}
+.au-google:active {
+  transform: scale(0.985);
+}
+@media (hover: hover) {
+  .au-google:hover {
+    border-color: var(--accent);
+  }
+}
+.au-google:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 .au-link {
   justify-self: center;
   padding: 8px 12px;

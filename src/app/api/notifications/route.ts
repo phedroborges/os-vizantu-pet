@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isResponse, requireUser } from "@/lib/authz";
-import { countUnreadNotifications, listNotificationsForMember, markAllNotificationsRead, markNotificationsRead } from "@/lib/storage";
+import { countUnreadNotifications, listFaces, listNotificationsForMember, markAllNotificationsRead, markNotificationsRead } from "@/lib/storage";
 
 export async function GET(request: NextRequest) {
   const auth = await requireUser();
@@ -9,7 +9,9 @@ export async function GET(request: NextRequest) {
   const [notifications, unread] = await Promise.all([
     listNotificationsForMember(auth.id, limit), countUnreadNotifications(auth.id),
   ]);
-  return NextResponse.json({ notifications, unread });
+  // O sino mostra a foto de quem escreveu. A página já tem a lista de membros.
+  const people = limit === 60 ? await listFaces([...new Set(notifications.flatMap((item) => item.actorMemberId ?? []))]) : undefined;
+  return NextResponse.json({ notifications, unread, people });
 }
 
 export async function PATCH(request: NextRequest) {

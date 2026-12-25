@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, HardDrive } from "lucide-react";
+import { HardDrive } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { ProjectSelect } from "@/components/project-choice";
@@ -47,21 +47,21 @@ export function GoogleDrive({ people, ask, preview, result }: { people: People; 
     setNotice(error ? { text: error } : { text: "Pronto. Os arquivos já abrem na aba Arquivos de cada projeto.", ok: true });
   }
   async function disconnect() {
-    if (!(await confirm({ title: "Desconectar o Google?", message: "Os arquivos param de abrir dentro dos projetos para toda a equipe. Nada muda no Drive, e a escolha de cada projeto fica guardada.", confirmLabel: "Desconectar", danger: true }))) return;
+    if (!(await confirm({ title: "Desconectar o Google Drive?", message: "Os arquivos param de abrir dentro dos projetos para toda a equipe. Nada muda no Drive, e a escolha de cada projeto fica guardada.", confirmLabel: "Desconectar", danger: true }))) return;
     const { error } = await ask("/api/google", "desconectar o Google", { method: "DELETE" });
     setNotice(error ? { text: error } : undefined);
     if (!error) await load();
   }
   const connect = (label: string) => preview
     ? <button type="button" className="os-new" onClick={async () => { await ask("/api/google", "conectar", { method: "POST" }); setNotice(undefined); await load(); }}>{label}</button>
-    : <a className="os-new" href="/api/google/connect">{label} <ArrowUpRight size={16} /></a>;
+    : <a className="os-new" href="/api/google/connect">{label}</a>;
 
   const message = notice ? <p className="st-problem" data-ok={notice.ok} role={notice.ok ? "status" : "alert"}>{notice.text}</p> : null;
   if (!data) return notice ? <div className="rl-alert" role="alert"><span>{notice.text}</span><button type="button" onClick={() => { setNotice(undefined); void load(); }}>Tentar de novo</button></div> : <VzLoading label="Abrindo a conexão…" />;
   if (!data.email && !data.connectedAt) return (
     <div className="rl-empty pl-surface">
       <HardDrive size={30} />
-      <h2>Conecte o Google uma vez</h2>
+      <h2>Conecte o Google Drive uma vez</h2>
       <p>{data.ready ? "Vale para o sistema inteiro. A equipe abre os arquivos de cada projeto sem entrar no Google, e o sistema só lê: não muda nem apaga nada." : "Falta o cadastro do sistema no Google. Depois dele, o botão de conectar aparece aqui."}</p>
       {message}
       {data.ready ? connect("Conectar com o Google") : null}
@@ -73,7 +73,7 @@ export function GoogleDrive({ people, ask, preview, result }: { people: People; 
     <>
       <section className="pl-surface st-block">
         <header className="st-head">
-          <div><h2>Google conectado</h2><p>{data.email}{data.connectedAt ? ` · desde ${formatDateTime(data.connectedAt)}` : ""}</p></div>
+          <div><h2>Drive conectado</h2><p>{data.email}{data.connectedAt ? ` · desde ${formatDateTime(data.connectedAt)}` : ""}</p></div>
           <div className="pl-actions">{data.problem ? connect("Conectar de novo") : null}<button type="button" className="pc-manage" onClick={() => void disconnect()}>Desconectar</button></div>
         </header>
         {data.problem ? <p className="st-problem" role="alert">{data.problem}</p> : null}

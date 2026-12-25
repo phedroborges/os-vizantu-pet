@@ -1,5 +1,6 @@
 // Um drive de mentira, no mesmo padrão de pastas da Vizantu, para ver a seção
 // Arquivos sem ligar o Google. Nada aqui é arquivo de cliente.
+import type { AgendaState } from "@/components/google-agenda";
 import { todayIso } from "@/lib/dates";
 import { FOLDER, kindOf, monthIndex, plain, sortEntries, type DriveEntry, type DriveView, type GoogleState } from "@/lib/drive/files";
 import type { SendRequest } from "@/lib/send-request";
@@ -61,6 +62,14 @@ export function googleRequest(method: string, body: { links?: Record<string, str
   const current = demoGoogle();
   if (method === "GET") return Response.json({ ready: true, ...(current.on ? { email: "voce@exemplo.test", connectedAt: new Date().toISOString(), drives: DRIVES, linked: current.linked } : {}) } satisfies GoogleState);
   writeDemo("demo-google", method === "PUT" ? { ...current, linked: Object.fromEntries(Object.entries({ ...current.linked, ...body.links }).filter(([, drive]) => drive)) } : { ...current, on: method === "POST" });
+  return Response.json({ ok: true });
+}
+/** A agenda do CRM no Google, sem falar com o Google. */
+export function agendaRequest(method: string) {
+  const on = readDemo<boolean>("demo-google-agenda", false);
+  const now = new Date().toISOString();
+  if (method === "GET") return Response.json({ ready: true, ...(on ? { email: "voce@exemplo.test", connectedAt: now, syncedAt: now, count: 7 } : {}) } satisfies AgendaState);
+  writeDemo("demo-google-agenda", method === "POST");
   return Response.json({ ok: true });
 }
 export const filesRequest: SendRequest = async (url) => {

@@ -13,5 +13,5 @@ export function DemoAuth({ tela, next, error }: { tela?: string; next?: string; 
   if (tela === "nova") return <ResetScreen note="Prévia: nada é salvo. Não digite uma senha sua." save={async () => { await wait(); return ""; }} enter={() => enter()} />;
   if (tela === "vencido") return <ExpiredLinkScreen />;
   if (tela === "cliente") return <AuthShell client title="Este link não vale mais" subtitle="Ele pode ter expirado ou sido trocado. Peça um novo link para a equipe da Vizantu." />;
-  return <LoginScreen note={<>Prévia: entre com qualquer e-mail e a senha <b>{PASSWORD}</b>. Não digite uma senha sua.</>} expiredLink={error === "link_invalido"} signIn={async (_, password) => { await wait(); return password === PASSWORD ? "ok" : "invalid"; }} enter={() => enter(next)} />;
+  return <LoginScreen note={<>Prévia: entre com qualquer e-mail e a senha <b>{PASSWORD}</b>. Não digite uma senha sua.</>} expiredLink={error === "link_invalido"} error={error} google={destinoDoLogin(next)} signIn={async (_, password) => { await wait(); return password === PASSWORD ? "ok" : "invalid"; }} enter={() => enter(next)} />;
 }

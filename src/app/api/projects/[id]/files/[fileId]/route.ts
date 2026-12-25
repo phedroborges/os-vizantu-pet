@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiFailure } from "@/lib/api-error";
 import { isResponse, podeAbrirProjeto, requireUser } from "@/lib/authz";
-import { DriveError } from "@/lib/drive/connection";
+import { GoogleError } from "@/lib/google/oauth";
 import { openFile, streamFile, streamThumb } from "@/lib/drive/google";
 import { getProjectDrive } from "@/lib/drive/store";
 import { podeVer } from "@/lib/permissions";
@@ -19,6 +19,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     return query.has("miniatura") ? await streamThumb(file) : await streamFile(file, request, query.has("baixar"));
   } catch (error) {
     if (request.signal.aborted) return new Response(null, { status: 499 });
-    return error instanceof DriveError ? NextResponse.json({ error: error.message }, { status: error.status }) : apiFailure(error, "abrir o arquivo");
+    return error instanceof GoogleError ? NextResponse.json({ error: error.message }, { status: error.status }) : apiFailure(error, "abrir o arquivo");
   }
 }

@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiFailure } from "@/lib/api-error";
 import { isResponse, requireUser } from "@/lib/authz";
-import { DriveError, googleReady, readConnection, removeConnection } from "@/lib/drive/connection";
+import { readConnection, removeConnection } from "@/lib/drive/connection";
 import type { GoogleState } from "@/lib/drive/files";
 import { listDrives } from "@/lib/drive/google";
 import { listProjectDrives, setProjectDrive } from "@/lib/drive/store";
+import { GoogleError, googleReady } from "@/lib/google/oauth";
 import { listProjects } from "@/lib/storage";
 
 // A conexão com o Google e o drive de cada projeto, numa tela só do dono.
-const failure = (error: unknown, action: string) => (error instanceof DriveError ? NextResponse.json({ error: error.message }, { status: error.status }) : apiFailure(error, action));
+const failure = (error: unknown, action: string) => (error instanceof GoogleError ? NextResponse.json({ error: error.message }, { status: error.status }) : apiFailure(error, action));
 const reply = (body: GoogleState | { ok: true }) => NextResponse.json(body, { headers: { "Cache-Control": "private, no-store" } });
 
 export async function GET() {
@@ -22,7 +23,7 @@ export async function GET() {
       const [drives, linked] = await Promise.all([listDrives(), listProjectDrives()]);
       return reply({ ...base, drives, linked });
     } catch (error) {
-      if (!(error instanceof DriveError)) throw error;
+      if (!(error instanceof GoogleError)) throw error;
       return reply({ ...base, problem: error.message });
     }
   } catch (error) {

@@ -96,26 +96,40 @@ it("o vídeo sai no pedaço pedido, e página HTML só baixa", async () => {
 });
 
 const connection = () => import("@/lib/drive/connection");
-const idToken = `x.${Buffer.from(JSON.stringify({ email: "dono@exemplo.test" })).toString("base64url")}.x`;
+const oauth = () => import("@/lib/google/oauth");
+const idToken = (person: object) => `x.${Buffer.from(JSON.stringify(person)).toString("base64url")}.x`;
 it("pede só leitura e guarda a permissão cifrada", async () => {
-  const { startConnection, finishConnection } = await connection();
-  const { url, state, verifier } = startConnection();
+  const { startGoogle, finishGoogle } = await oauth();
+  const { url, state, verifier } = startGoogle("drive");
   const asked = new URL(url).searchParams;
   expect(asked.get("scope")).toBe("openid email https://www.googleapis.com/auth/drive.readonly");
   expect(asked.get("redirect_uri")).toBe("https://sistema.exemplo/api/google/callback");
   expect(asked.get("state")).toBe(state);
   expect(url).not.toContain(verifier);
-  answer = () => Response.json({ refresh_token: "permissao-nova", scope: `openid ${asked.get("scope")}`, id_token: idToken });
-  await finishConnection("codigo", verifier);
+  answer = () => Response.json({ refresh_token: "permissao-nova", scope: `openid ${asked.get("scope")}`, id_token: idToken({ email: "dono@exemplo.test", email_verified: true, hd: "exemplo.test" }) });
+  await (await connection()).saveConnection(await finishGoogle("drive", "codigo", verifier));
   expect(saved!.email).toBe("dono@exemplo.test");
   expect(JSON.stringify(saved)).not.toContain("permissao-nova");
   expect(decryptSecret(String(saved!.refresh_token))).toBe("permissao-nova");
 });
-it("sem marcar o Drive na tela do Google, não liga nada", async () => {
-  saved = null;
-  answer = () => Response.json({ refresh_token: "permissao-nova", scope: "openid email", id_token: idToken });
-  await expect((await connection()).finishConnection("codigo", "v")).rejects.toThrow("Faltou permitir");
-  expect(saved).toBeNull();
+it("cada uso pede só a permissão dele", async () => {
+  const { startGoogle } = await oauth();
+  const scope = (use: "agenda" | "entrar") => new URL(startGoogle(use).url).searchParams;
+  expect(scope("entrar").get("scope")).toBe("openid email");
+  expect(scope("entrar").get("access_type")).toBeNull();
+  expect(scope("agenda").get("scope")).toBe("openid email https://www.googleapis.com/auth/calendar.app.created");
+});
+it("sem marcar a permissão na tela do Google, não liga nada", async () => {
+  answer = () => Response.json({ refresh_token: "permissao-nova", scope: "openid email", id_token: idToken({}) });
+  await expect((await oauth()).finishGoogle("drive", "codigo", "v")).rejects.toThrow("Faltou marcar");
+  await expect((await oauth()).finishGoogle("agenda", "codigo", "v")).rejects.toThrow("Faltou marcar");
+});
+it("só vale o e-mail que o Google garante ser da pessoa", async () => {
+  const emailOf = async (person: object) => { answer = () => Response.json({ id_token: idToken(person) }); return (await (await oauth()).finishGoogle("entrar", "codigo", "v")).email; };
+  expect(await emailOf({ email: "ana@gmail.com", email_verified: true })).toBe("ana@gmail.com");
+  expect(await emailOf({ email: "ana@empresa.test", email_verified: true, hd: "empresa.test" })).toBe("ana@empresa.test");
+  expect(await emailOf({ email: "ana@empresa.test", email_verified: true })).toBe("");
+  expect(await emailOf({ email: "ana@gmail.com", email_verified: false })).toBe("");
 });
 it("permissão cancelada no Google vira aviso para conectar de novo", async () => {
   answer = () => Response.json({ error: "invalid_grant" }, { status: 400 });

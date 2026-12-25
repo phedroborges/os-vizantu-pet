@@ -2,14 +2,15 @@ import { NextRequest, NextResponse } from "next/server";
 import { apiFailure } from "@/lib/api-error";
 import { isResponse, podeAbrirProjeto, requireUser } from "@/lib/authz";
 import { todayIso } from "@/lib/dates";
-import { DriveError, readConnection } from "@/lib/drive/connection";
+import { readConnection } from "@/lib/drive/connection";
+import { GoogleError } from "@/lib/google/oauth";
 import { monthFolder, openFolder, searchDrive } from "@/lib/drive/google";
 import { getProjectDrive } from "@/lib/drive/store";
 import { podeVer } from "@/lib/permissions";
 
 // Os arquivos do cliente, lidos do drive compartilhado dele. Só leitura.
 const notFound = () => NextResponse.json({ error: "Projeto não encontrado." }, { status: 404 });
-const failure = (error: unknown, action: string) => (error instanceof DriveError ? NextResponse.json({ error: error.message }, { status: error.status }) : apiFailure(error, action));
+const failure = (error: unknown, action: string) => (error instanceof GoogleError ? NextResponse.json({ error: error.message }, { status: error.status }) : apiFailure(error, action));
 const reply = (body: unknown) => NextResponse.json(body, { headers: { "Cache-Control": "private, no-store" } });
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {

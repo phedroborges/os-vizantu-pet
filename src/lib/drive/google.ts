@@ -1,4 +1,5 @@
-import { accessToken, DriveError } from "./connection";
+import { GoogleError } from "../google/oauth";
+import { accessToken } from "./connection";
 import { FOLDER, isPrivateFolder, kindOf, monthIndex, plain, sortEntries, type DriveEntry, type DrivePlace } from "./files";
 
 // A leitura dos drives compartilhados, com a conta do Google que o dono conectou.
@@ -17,9 +18,9 @@ async function call(path: string, query: Record<string, string>, init: RequestIn
   const response = await fetch(url, { cache: "no-store", ...init, headers: { ...init.headers, Authorization: `Bearer ${await accessToken()}` } });
   if (response.ok) return response;
   await response.body?.cancel();
-  if (response.status === 404 || response.status === 403) throw new DriveError("Este item não existe mais no Drive, ou o sistema perdeu o acesso a ele.", 404);
-  if (response.status === 429) throw new DriveError("O Google pediu uma pausa. Tente de novo em um minuto.", 503);
-  throw new DriveError("O Google Drive não respondeu. Tente de novo em alguns segundos.", 502);
+  if (response.status === 404 || response.status === 403) throw new GoogleError("Este item não existe mais no Drive, ou o sistema perdeu o acesso a ele.", 404);
+  if (response.status === 429) throw new GoogleError("O Google pediu uma pausa. Tente de novo em um minuto.", 503);
+  throw new GoogleError("O Google Drive não respondeu. Tente de novo em alguns segundos.", 502);
 }
 const json = async <T>(path: string, query: Record<string, string>) => (await call(path, query, { signal: AbortSignal.timeout(12_000) })).json() as Promise<T>;
 
@@ -37,10 +38,10 @@ export async function listDrives(): Promise<DrivePlace[]> {
 /** O caminho da raiz do drive até a pasta. Pasta de outro drive não abre. */
 const folders = new Map<string, { until: number; file: DriveFile }>();
 async function getFile(id: string, driveId: string): Promise<DriveFile> {
-  if (!ID.test(id)) throw new DriveError("Item não encontrado.", 404);
+  if (!ID.test(id)) throw new GoogleError("Item não encontrado.", 404);
   const known = folders.get(id);
   const file = known && known.until > Date.now() ? known.file : await json<DriveFile>(`files/${id}`, { fields: `${FIELDS},thumbnailLink`, supportsAllDrives: "true" });
-  if (file.driveId !== driveId || file.trashed) throw new DriveError("Item não encontrado.", 404);
+  if (file.driveId !== driveId || file.trashed) throw new GoogleError("Item não encontrado.", 404);
   if (file.mimeType === FOLDER) {
     if (folders.size > 2000) folders.clear();
     folders.set(id, { until: Date.now() + 60_000, file });
@@ -56,7 +57,7 @@ async function pathTo(file: DriveFile, driveId: string): Promise<DrivePlace[]> {
     parent = folder.parents?.[0];
   }
   // Sem chegar à raiz não dá para saber se está dentro de Documentos.
-  if (parent !== driveId) throw new DriveError("Item não encontrado.", 404);
+  if (parent !== driveId) throw new GoogleError("Item não encontrado.", 404);
   return path;
 }
 /** `documents` é de quem já vê contratos. Os outros não abrem a pasta Documentos. */
@@ -65,7 +66,7 @@ const allowed = (path: DrivePlace[], documents: boolean) => documents || !path[0
 export async function openFile(driveId: string, id: string, documents: boolean) {
   const file = await getFile(id, driveId);
   const path = await pathTo(file, driveId);
-  if (!allowed([...path, { id: file.id, name: file.name }], documents)) throw new DriveError("Item não encontrado.", 404);
+  if (!allowed([...path, { id: file.id, name: file.name }], documents)) throw new GoogleError("Item não encontrado.", 404);
   return { file, path };
 }
 
@@ -89,7 +90,7 @@ export async function openFolder(driveId: string, folderId: string | null, docum
   const path: DrivePlace[] = [];
   if (folderId && folderId !== driveId) {
     const { file, path: above } = await openFile(driveId, folderId, documents);
-    if (file.mimeType !== FOLDER) throw new DriveError("Item não encontrado.", 404);
+    if (file.mimeType !== FOLDER) throw new GoogleError("Item não encontrado.", 404);
     path.push(...above, { id: file.id, name: file.name });
   }
   const { files = [], nextPageToken } = await query(driveId, `'${path.at(-1)?.id ?? driveId}' in parents`);
@@ -122,7 +123,7 @@ export async function monthFolder(driveId: string, today: string, documents: boo
 
 /** O arquivo inteiro ou o pedaço que o player pediu. */
 export async function streamFile(file: DriveFile, request: Request, download: boolean): Promise<Response> {
-  if (file.mimeType.startsWith("application/vnd.google-apps.")) throw new DriveError("Este arquivo só abre no Google Drive.", 409);
+  if (file.mimeType.startsWith("application/vnd.google-apps.")) throw new GoogleError("Este arquivo só abre no Google Drive.", 409);
   const range = request.headers.get("range");
   const upstream = await call(`files/${file.id}`, { alt: "media", supportsAllDrives: "true" }, { signal: request.signal, headers: range ? { Range: range } : {} });
   // Só o que o navegador mostra sem executar nada abre na tela; o resto baixa.
