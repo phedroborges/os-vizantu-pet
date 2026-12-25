@@ -36,6 +36,19 @@ function unwrapMessage(message: Bag): Bag {
   return message;
 }
 
+/** Mensagem automática de empresa (com botões ou lista), enquete e evento: o que
+ * dá para ler é o texto. */
+function companyText(message: Bag): string {
+  const of = (name: string) => bag(pick(message, name));
+  const template = of("templateMessage");
+  const inside = [bag(pick(bag(pick(of("highlyStructuredMessage"), "hydratedHsm")), "hydratedTemplate")), bag(pick(template, "hydratedTemplate")), bag(pick(bag(pick(template, "format")), "hydratedFourRowTemplate", "hydratedTemplate"))];
+  const body = (from: Bag) => str(pick(bag(pick(from, "body")), "text"));
+  const poll = ["pollCreationMessage", "pollCreationMessageV2", "pollCreationMessageV3", "pollCreationMessageV5", "pollCreationMessageV6"].map((name) => str(pick(of(name), "name"))).find(Boolean);
+  return inside.map((item) => str(pick(item, "hydratedContentText"))).find(Boolean)
+    || body(of("interactiveMessage")) || body(bag(pick(bag(pick(template, "format")), "interactiveMessageTemplate"))) || body(of("interactiveResponseMessage"))
+    || str(pick(of("buttonsMessage"), "contentText")) || str(pick(of("listMessage"), "description", "title")) || (poll ? `Enquete: ${poll}` : "") || str(pick(of("eventMessage"), "name"));
+}
+
 function content(message: Bag): Pick<MessageInput, "kind" | "text" | "media" | "ad"> | null {
   const extended = bag(pick(message, "extendedTextMessage"));
   const plain = str(pick(message, "conversation")) || str(pick(extended, "text"));
@@ -58,7 +71,11 @@ function content(message: Bag): Pick<MessageInput, "kind" | "text" | "media" | "
   }
   const answer = str(pick(bag(pick(message, "buttonsResponseMessage")), "selectedDisplayText")) || str(pick(bag(pick(message, "listResponseMessage")), "title")) || str(pick(bag(pick(message, "templateButtonReplyMessage")), "selectedDisplayText"));
   if (answer) return { kind: "texto", text: answer };
-  const known = Object.keys(message).filter((key) => !/^(messageContextInfo|senderKeyDistributionMessage|reactionMessage|encReactionMessage|protocolMessage|pollUpdateMessage|keepInChatMessage|pinInChatMessage)$/i.test(key) && message[key]);
+  const company = companyText(message);
+  if (company) return { kind: "texto", text: company };
+  const known = Object.keys(message).filter((key) => !/^(messageContextInfo|senderKeyDistributionMessage|reactionMessage|encReactionMessage|protocolMessage|pollUpdateMessage|keepInChatMessage|pinInChatMessage|albumMessage)$/i.test(key) && message[key]);
+  // Só o nome do tipo vai para o registro, nunca o conteúdo: é como se descobre o que falta ler.
+  if (known.length) console.info("[crm] tipo de mensagem sem leitura:", known.join(", "));
   return known.length ? { kind: "outro", text: "" } : null;
 }
 function clean<T extends Bag>(value: T): { [K in keyof T]?: Exclude<T[K], undefined> } {

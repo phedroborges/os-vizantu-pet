@@ -93,6 +93,12 @@ describe("mensagem do WhatsApp", () => {
       expect(channelOf(adOrigin(ad))).toEqual({ channel: "meta_ads", paid: true });
     }
   });
+  it("lê a mensagem automática de empresa", () => {
+    for (const message of [{ templateMessage: { hydratedTemplate: { hydratedContentText: "Seu pedido saiu" } } }, { templateMessage: { Format: { HydratedFourRowTemplate: { hydratedContentText: "Seu pedido saiu" } } } }, { interactiveMessage: { body: { text: "Seu pedido saiu" } } }, { buttonsMessage: { contentText: "Seu pedido saiu" } }, { listMessage: { title: "Loja", description: "Seu pedido saiu" } }]) expect(readMessage({ Info: info, Message: message })).toMatchObject({ kind: "texto", text: "Seu pedido saiu" });
+    expect(readMessage({ Info: info, Message: { pollCreationMessageV3: { name: "Qual dia?" } } })).toMatchObject({ text: "Enquete: Qual dia?" });
+    expect(readMessage({ Info: info, Message: { albumMessage: { expectedImageCount: 3 } } })).toBeNull();
+    expect(readMessage({ Info: info, Message: { orderMessage: { orderID: "1" } } })).toMatchObject({ kind: "outro" });
+  });
   it("ignora grupo, status, reação e aviso interno", () => {
     const ok = { conversation: "oi" };
     expect(readMessage({ Info: { ...info, Chat: "123@g.us", IsGroup: true }, Message: ok })).toBeNull();
