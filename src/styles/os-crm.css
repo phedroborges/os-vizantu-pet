@@ -2491,24 +2491,40 @@ label.crm-fact {
   font-size: 11px;
   font-weight: 500;
 }
-.crm-chatmenu {
+.crm-chatmenu, .crm-chatpin {
   position: absolute;
   right: 9px;
-  bottom: 9px;
+  bottom: 8px;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 24px;
   border-radius: 50%;
   background: var(--vz-panel);
   color: var(--quiet);
   opacity: 0;
 }
+.crm-chatpin ~ .crm-chatmenu {
+  right: 36px;
+}
+.crm-chatpin[aria-pressed="true"] {
+  color: color-mix(in srgb, var(--violet) 80%, var(--vz-text));
+  opacity: 1;
+}
+.crm-chatpin[aria-pressed="true"] svg {
+  fill: currentColor;
+}
 .crm-chatmenu > svg + svg {
   display: none;
 }
-.crm-list li:hover .crm-chatmenu, .crm-chatmenu:is(:focus-visible, [data-popup-open]) {
+.crm-list li:hover :is(.crm-chatmenu, .crm-chatpin), .crm-chatpin:focus-visible, .crm-chatmenu:is(:focus-visible, [data-popup-open]) {
   opacity: 1;
+}
+/* No celular não há mouse para passar por cima. */
+@media (hover: none) {
+  .crm-chatmenu, .crm-chatpin {
+    opacity: 1;
+  }
 }
 .crm-menu {
   width: 230px !important;

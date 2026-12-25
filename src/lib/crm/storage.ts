@@ -759,6 +759,7 @@ export async function mutateChat(chatId: string, body: Row, memberId: string): P
       return {};
     }
     case "fixar": {
+      if (chat.is_group) fail("Só dá para fixar conversa de pessoa.");
       unwrap(await db().from("crm_chats").update({ pinned: body.pinned !== false }).eq("id", chat.id));
       return {};
     }

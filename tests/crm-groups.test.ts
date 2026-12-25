@@ -84,3 +84,6 @@ it("a chave do arquivo nunca vai para a tela", async () => {
   const { messages } = await (await crm()).loadMessages(CHAT, { files: true });
   expect(messages[0].media).toEqual({ mime: "image/jpeg" });
 });
+it("grupo não pode ser fixado", async () => {
+  await expect((await crm()).mutateChat(CHAT, { action: "fixar", pinned: true }, "membro")).rejects.toThrow("Só dá para fixar conversa de pessoa");
+});

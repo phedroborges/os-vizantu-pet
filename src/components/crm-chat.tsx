@@ -101,7 +101,7 @@ export function CrmChats({ changeLink, openId, choose, move }: { changeLink: (bo
   const list = inside.filter((chat) => {
     const deal = deals.get(chat.id);
     return fits(chat, view) && (groups || !tagIds.length || tagIds.some((id) => deal?.tagIds.includes(id))) && (groups || !owners.length || (deal ? owners.includes(deal.ownerId ?? NOBODY) : false)) && foldText([nameOf(chat), chat.name, deal?.contact.name, chat.phone, showPhone(chat.phone), chat.client?.name].join(" ")).includes(foldText(query));
-  }).sort((a, b) => Number(b.pinned) - Number(a.pinned) || (b.lastAt ?? "").localeCompare(a.lastAt ?? "") || Number(Boolean(b.client)) - Number(Boolean(a.client)) || nameOf(a).localeCompare(nameOf(b), "pt-BR"));
+  }).sort((a, b) => (groups ? 0 : Number(b.pinned) - Number(a.pinned)) || (b.lastAt ?? "").localeCompare(a.lastAt ?? "") || Number(Boolean(b.client)) - Number(Boolean(a.client)) || nameOf(a).localeCompare(nameOf(b), "pt-BR"));
   const deal = open && deals.get(open.id);
   async function change(chat: CrmChat, body: Record<string, unknown>, done?: string) {
     try {
@@ -112,8 +112,13 @@ export function CrmChats({ changeLink, openId, choose, move }: { changeLink: (bo
       void reload().catch(() => undefined);
     } catch { say(networkError("mudar a conversa")); }
   }
+  /** Sobe na hora; se o servidor recusar, a lista que volta desfaz. */
+  function pin(chat: CrmChat) {
+    setChats((current) => current?.map((item) => (item.id === chat.id ? { ...item, pinned: !chat.pinned } : item)) ?? current);
+    void change(chat, { action: "fixar", pinned: !chat.pinned }, chat.pinned ? "Conversa desafixada" : "Conversa fixada no topo").then(load);
+  }
   const menu = (chat: CrmChat) => [
-    { label: chat.pinned ? "Desafixar" : "Fixar no topo", Icon: chat.pinned ? PinOff : Pin, run: () => void change(chat, { action: "fixar", pinned: !chat.pinned }) },
+    ...(chat.isGroup ? [] : [{ label: chat.pinned ? "Desafixar" : "Fixar no topo", Icon: chat.pinned ? PinOff : Pin, run: () => pin(chat) }]),
     ...(chat.unread ? [] : [{ label: "Marcar como não lida", Icon: MailOpen, run: () => { if (chat.id === openId) choose(""); void change(chat, { action: "naoLida" }); } }]),
     { label: chat.archived ? "Tirar do arquivo" : "Arquivar", Icon: chat.archived ? ArchiveRestore : Archive, run: () => { if (chat.id === openId) choose(""); void change(chat, { action: "arquivar", archived: !chat.archived }, chat.isGroup ? (chat.archived ? "Grupo de volta à lista" : "Grupo arquivado") : chat.archived ? "Conversa de volta à lista" : "Conversa arquivada"); } },
     ...(chat.isGroup || deals.get(chat.id) ? [] : [{ label: "Colocar no funil", Icon: UserPlus, run: () => register({ chat }) }]),
@@ -153,10 +158,11 @@ export function CrmChats({ changeLink, openId, choose, move }: { changeLink: (bo
                     <Avatar name={nameOf(chat)} imageUrl={files.photo(chat.id)} size={49} />
                     <span>
                       <span><strong>{nameOf(chat)}</strong><time>{chat.lastAt ? moment(chat.lastAt, today) : ""}</time></span>
-                      <span><small>{chat.lastMine ? "Você: " : ""}{chat.lastText ? <Glance text={chat.lastText} /> : "Sem mensagens"}</small>{chat.scheduled ? <Clock size={14} aria-label="Tem mensagem agendada" /> : null}{chat.pinned ? <Pin size={14} aria-label="Fixada" /> : null}{chat.unread && chat.id !== openId ? <b>{chat.unread}<span className="sr-only"> não lidas</span></b> : null}</span>
+                      <span><small>{chat.lastMine ? "Você: " : ""}{chat.lastText ? <Glance text={chat.lastText} /> : "Sem mensagens"}</small>{chat.scheduled ? <Clock size={14} aria-label="Tem mensagem agendada" /> : null}{chat.unread && chat.id !== openId ? <b>{chat.unread}<span className="sr-only"> não lidas</span></b> : null}</span>
                       {chat.isGroup ? <span className="crm-chatmarks"><span className="crm-pill" data-look={chat.client ? "violet" : "gray"}>{chat.client ? <Folder size={11} /> : null}<span>{chat.client?.name ?? "Sem cliente ligado"}</span></span></span> : <span className="crm-chatmarks">{stage ? <StagePill stage={stage} /> : mine ? <span className="crm-pill" data-look={mine.status === "ganho" ? "green" : "red"}><span>{mine.status === "ganho" ? "Vendido" : "Perdido"}</span></span> : <span className="crm-pill" data-look="gray"><span>Fora do funil</span></span>}{chat.ad && !mine ? <span className="crm-pill" data-look="blue"><Megaphone size={11} /><span>Anúncio</span></span> : null}{tags.slice(0, 4).map((tag) => <span key={tag.id} className="crm-mark" data-look={tag.color} title={tag.name} style={{ width: 19, height: 19 }}><TagIcon icon={tag.icon} size={11} /><span className="sr-only">{tag.name}</span></span>)}</span>}
                     </span>
                   </button>
+                  {chat.isGroup ? null : <button type="button" className="crm-chatpin" aria-pressed={chat.pinned} aria-label={`Fixar a conversa com ${nameOf(chat)}`} title={chat.pinned ? "Desafixar" : "Fixar no topo"} onClick={() => pin(chat)}><Pin size={15} /></button>}
                   <ActionMenu label={`Opções da conversa com ${nameOf(chat)}`} items={menu(chat)} className="crm-chatmenu"><ChevronDown size={17} /></ActionMenu>
                 </li>
               );
