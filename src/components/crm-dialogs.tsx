@@ -11,7 +11,7 @@ import { MONTHS } from "@/lib/crm/options";
 import { channelInfo } from "@/lib/crm/origin";
 import { normalizePhone, phoneKey, showPhone } from "@/lib/crm/phone";
 import type { CrmActivity, CrmChat, CrmDeal } from "@/lib/crm/types";
-import { daysAdd } from "@/lib/finance/calculations";
+import { addDays } from "@/lib/plan-schedule";
 
 export function Shell({ title, intro, action, busyLabel = "Salvando…", close, submit, children, size = 520, foot, off }: { title: ReactNode; intro?: ReactNode; action: string; busyLabel?: string; close: () => void; submit: () => Promise<string | undefined>; children: ReactNode; size?: 520 | 720 | 900; foot?: ReactNode; off?: boolean }) {
   const [busy, setBusy] = useState(false);
@@ -46,7 +46,7 @@ export function Shell({ title, intro, action, busyLabel = "Salvando…", close, 
 }
 
 const QUICK = ["indicacao", "whatsapp", "instagram", "prospeccao", "evento"];
-export function NewLead({ chat, stageId: startStage, close, done }: { chat?: CrmChat; stageId?: string; close: () => void; done: (dealId: string, chat?: CrmChat) => void }) {
+export function NewLead({ chat, stageId: startStage, close, done }: { chat?: CrmChat; stageId?: string; close: () => void; done: (dealId: string, chat?: CrmChat, contactId?: string) => void }) {
   const { data, act, me, peek } = useCrm();
   const [name, setName] = useState(chat?.name ?? "");
   const [phone, setPhone] = useState(showPhone(chat?.phone));
@@ -69,7 +69,7 @@ export function NewLead({ chat, stageId: startStage, close, done }: { chat?: Crm
     if (monthCents === null || onceCents === null) return "Confira o valor.";
     const result = await act({ action: "criar", chatId: chat?.id, contact: { name, phone, business }, channel, stageId, service, monthCents, onceCents, months: known?.months ? Number(known.months) : null, note, ownerId, tagIds });
     if (result.error) return result.error;
-    done(String(result.dealId), chat);
+    done(String(result.dealId), chat, number ? String(result.contactId) : undefined);
   }
   return (
     <Shell title={chat ? "Colocar no funil" : "Novo lead"} intro={chat ? "A conversa fica ligada a ele." : undefined} action={chat ? "Colocar no funil" : "Cadastrar"} close={close} submit={submit} size={720}>
@@ -116,7 +116,7 @@ export function WinDialog({ deal, close, done }: { deal: CrmDeal; close: () => v
         <Field label="Valor por mês">{(id) => <MoneyInput id={id} value={month} change={setMonth} />}</Field>
         <Field label="Valor avulso">{(id) => <MoneyInput id={id} value={once} change={setOnce} />}</Field>
         <Field label="Meses de contrato" wide>{(id) => <div className="crm-quick"><Picks label="Meses de contrato" value={months} choose={setMonths} options={MONTHS.map((item) => ({ id: String(item), label: `${item} meses` }))} /><input id={id} className="vz-input crm-short" inputMode="numeric" maxLength={3} placeholder="Outro" value={MONTHS.includes(Number(months)) ? "" : months} onChange={(event) => setMonths(event.target.value.replace(/\D/g, ""))} /></div>}</Field>
-        <Field label="Dia da venda" wide>{() => <DayPick value={day} choose={setDay} days={[[today, "Hoje"], [daysAdd(today, -1), "Ontem"]]} title="Dia da venda" />}</Field>
+        <Field label="Dia da venda" wide>{() => <DayPick value={day} choose={setDay} days={[[today, "Hoje"], [addDays(today, -1), "Ontem"]]} title="Dia da venda" />}</Field>
       </div>
     </Shell>
   );
@@ -153,8 +153,8 @@ export function DayPick({ value, choose, days, title }: { value: string; choose:
 }
 /** Hoje, amanhã, depois e a próxima segunda. */
 export function nextDays(today: string): [string, string][] {
-  const monday = Array.from({ length: 7 }, (_, index) => daysAdd(today, index + 1)).find((day) => new Date(`${day}T12:00:00Z`).getUTCDay() === 1)!;
-  const list: [string, string][] = [[today, "Hoje"], [daysAdd(today, 1), "Amanhã"], [daysAdd(today, 2), dayWord(daysAdd(today, 2), today).replace(/^./, (letter) => letter.toUpperCase())]];
+  const monday = Array.from({ length: 7 }, (_, index) => addDays(today, index + 1)).find((day) => new Date(`${day}T12:00:00Z`).getUTCDay() === 1)!;
+  const list: [string, string][] = [[today, "Hoje"], [addDays(today, 1), "Amanhã"], [addDays(today, 2), dayWord(addDays(today, 2), today).replace(/^./, (letter) => letter.toUpperCase())]];
   return list.some(([day]) => day === monday) ? list : [...list, [monday, "Segunda"]];
 }
 export const HOURS = ["09:00", "11:00", "14:00", "16:00", "18:00"];
@@ -172,7 +172,7 @@ export function ActivityDialog({ deal, activity, day: startDay, title: startTitl
   const { act, today, data } = useCrm();
   const [kind, setKind] = useState(activity?.kind ?? (startTitle ? "tarefa" : "whatsapp"));
   const [title, setTitle] = useState(activity?.title ?? startTitle ?? "");
-  const [day, setDay] = useState(activity?.dueOn ?? startDay ?? daysAdd(today, 1));
+  const [day, setDay] = useState(activity?.dueOn ?? startDay ?? addDays(today, 1));
   const [time, setTime] = useState(activity?.dueTime ?? "");
   const ideas = [...suggestions(data.stages.find((stage) => stage.id === deal.stageId)), { kind: "whatsapp" as const, title: "Retomar a conversa" }, { kind: "reuniao" as const, title: "Reunião de apresentação" }, { kind: "ligacao" as const, title: "Ligar" }];
   const fits = [...new Set(ideas.filter((item) => item.kind === kind).map((item) => item.title))];

@@ -2961,6 +2961,18 @@ button.crm-pill:hover {
   border-left: 1px solid var(--rule);
   background: var(--vz-panel);
 }
+/* A busca toma o lugar do painel do cliente, em vez de cobrir a conversa. */
+.crm-talk:has(.crm-finder) > .crm-side {
+  display: none;
+}
+.crm-talk[data-side="true"]:has(.crm-finder) {
+  grid-template-columns: minmax(262px, 25%) minmax(0, 1fr);
+}
+@media (min-width: 1101px) {
+  .crm-talk .crm-chat:has(> .crm-finder) {
+    padding-right: 350px;
+  }
+}
 .crm-finder > header {
   display: flex;
   align-items: center;
@@ -4878,4 +4890,7 @@ details[open] > summary > svg:last-child {
   .crm-page .crm-act {
     flex: 1 0 30%;
   }
+}
+.crm-check-table td:first-child:has(small) {
+  min-width: 190px;
 }

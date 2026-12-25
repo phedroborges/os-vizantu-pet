@@ -31,7 +31,7 @@ export type CrmTab = (typeof TABS)[number]["id"];
 const tabOf = (id: string | null | undefined): CrmTab => (id === "resultados" ? "canais" : TABS.find((item) => item.id === id)?.id ?? "funil");
 export type CrmStart = { aba?: string; lead?: string; ficha?: string; conversa?: string };
 type Place = { tab: CrmTab; lead: string; page: boolean; chat: string };
-type Dialog = { kind: "novo"; chat?: CrmChat; stageId?: string } | { kind: "ganhar" | "perder"; deal: CrmDeal } | { kind: "agendar"; deal: CrmDeal; day?: string; title?: string } | { kind: "funil" } | null;
+type Dialog = { kind: "novo"; chat?: CrmChat; stageId?: string; talk?: boolean } | { kind: "ganhar" | "perder"; deal: CrmDeal } | { kind: "agendar"; deal: CrmDeal; day?: string; title?: string } | { kind: "funil" } | null;
 
 export function CrmView({ initial, start = {}, members, me, base = "", request = sendRequest, files = serverFiles }: { initial: CrmData; start?: CrmStart; members: CrmMember[]; me: string; base?: string; request?: SendRequest; files?: CrmFiles }) {
   const [data, setData] = useState(initial);
@@ -110,16 +110,19 @@ export function CrmView({ initial, start = {}, members, me, base = "", request =
     say(error ?? `${deal.contact.name} foi para ${data.stages.find((stage) => stage.id === stageId)?.name}`, error ? undefined : () => void act({ action: "mover", dealId: deal.id, stageId: deal.stageId }));
   }, [act, reload, say, data.stages]);
   const talk = useCallback((chatId: string) => go({ tab: "conversas", chat: chatId }), [go]);
-  const talkTo = useCallback(async (deal: CrmDeal) => {
-    if (deal.chat) return talk(deal.chat.id);
-    if (!deal.contact.phone) return say("Este lead está sem WhatsApp. Preencha o número primeiro.");
+  const talkWith = useCallback(async (contactId: string) => {
     try {
-      const response = await request("/api/crm/conversas", jsonBody("POST", { contactId: deal.contactId }));
+      const response = await request("/api/crm/conversas", jsonBody("POST", { contactId }));
       if (!response.ok) return say(await responseError(response, "abrir a conversa"));
       talk((await response.json()).chatId);
       void reload().catch(() => undefined);
     } catch { say(networkError("abrir a conversa")); }
   }, [request, talk, say, reload]);
+  const talkTo = useCallback(async (deal: CrmDeal) => {
+    if (deal.chat) return talk(deal.chat.id);
+    if (!deal.contact.phone) return say("Este lead está sem WhatsApp. Preencha o número primeiro.");
+    return talkWith(deal.contactId);
+  }, [talk, say, talkWith]);
 
   const tools = useMemo<CrmTools>(() => ({
     data, act, request, reload, members, me, base, today, files, link, say, talk, talkTo: (deal) => void talkTo(deal),
@@ -165,7 +168,7 @@ export function CrmView({ initial, start = {}, members, me, base = "", request =
           </>
         )}
         {peeked ? <LeadDrawer key={peeked.id} deal={peeked} move={move} close={() => go({ tab: at.tab, chat: at.chat })} /> : null}
-        {dialog?.kind === "novo" ? <NewLead chat={dialog.chat} stageId={dialog.stageId} close={close} done={(id, chat) => { close(); go(chat ? { tab: "conversas", chat: chat.id } : { lead: id }); }} /> : null}
+        {dialog?.kind === "novo" ? <NewLead chat={dialog.chat} stageId={dialog.stageId} close={close} done={(id, chat, contactId) => { close(); if (dialog.talk && contactId) void talkWith(contactId); else go(chat ? { tab: "conversas", chat: chat.id } : { lead: id }); }} /> : null}
         {dialog?.kind === "ganhar" ? <WinDialog deal={dialog.deal} close={close} done={() => { close(); celebrateFrom(null, 90); say(`Venda de ${dialog.deal.contact.name} registrada`); }} /> : null}
         {dialog?.kind === "perder" ? <LoseDialog deal={dialog.deal} close={close} done={() => { close(); say(`${dialog.deal.contact.name} saiu do funil`, () => void act({ action: "reabrir", dealId: dialog.deal.id })); }} /> : null}
         {dialog?.kind === "agendar" ? <ActivityDialog deal={dialog.deal} day={dialog.day} title={dialog.title} close={close} /> : null}

@@ -25,7 +25,7 @@ import { channelInfo, originLines } from "@/lib/crm/origin";
 import { showPhone } from "@/lib/crm/phone";
 import type { CrmActivity, CrmDeal, CrmDetail, CrmEvent, CrmForm } from "@/lib/crm/types";
 import { formatDateTime, isoDateInSaoPaulo } from "@/lib/dates";
-import { daysAdd } from "@/lib/finance/calculations";
+import { addDays } from "@/lib/plan-schedule";
 import { networkError, responseError } from "@/lib/request-error";
 
 type Move = (deal: CrmDeal, stageId: string) => void;
@@ -99,7 +99,7 @@ export function CallMenu({ deal, className = "crm-act", children }: { deal: CrmD
     setOpen(false);
     setNote("");
     if (result === "atendeu") return say("Ligação anotada");
-    const again = daysAdd(today, 1);
+    const again = addDays(today, 1);
     if (!(await run({ action: "atividade", dealId: deal.id, kind: "ligacao", title: "Ligar de novo", dueOn: again, dueTime: null }))) say("Ligação anotada. Ficou para ligar de novo amanhã", () => schedule(deal, again));
   }
   return (
@@ -185,7 +185,7 @@ function Now({ deal }: { deal: CrmDeal }) {
   const ideas = suggestions(data.stages.find((stage) => stage.id === deal.stageId)).filter((idea) => !steps.some((step) => step.title === idea.title));
   async function mark(idea: Suggestion) {
     setBusy(idea.title);
-    await run({ action: "atividade", dealId: deal.id, kind: idea.kind, title: idea.title, dueOn: daysAdd(today, idea.inDays), dueTime: null });
+    await run({ action: "atividade", dealId: deal.id, kind: idea.kind, title: idea.title, dueOn: addDays(today, idea.inDays), dueTime: null });
     setBusy("");
   }
   if (deal.status !== "aberto" && !steps.length) return null;
@@ -207,7 +207,7 @@ function Now({ deal }: { deal: CrmDeal }) {
       {deal.status === "aberto" ? (
         <div className="crm-ideasnow">
           {steps.length ? null : <p>Nada marcado. Escolha o próximo passo:</p>}
-          {ideas.slice(0, steps.length ? 2 : 3).map((idea) => <button type="button" key={idea.title} disabled={Boolean(busy)} onClick={() => void mark(idea)}><KindMark kind={idea.kind} size={26} /><span>{idea.title}<small>{dayWord(daysAdd(today, idea.inDays), today)}</small></span><Plus size={15} /></button>)}
+          {ideas.slice(0, steps.length ? 2 : 3).map((idea) => <button type="button" key={idea.title} disabled={Boolean(busy)} onClick={() => void mark(idea)}><KindMark kind={idea.kind} size={26} /><span>{idea.title}<small>{dayWord(addDays(today, idea.inDays), today)}</small></span><Plus size={15} /></button>)}
           <button type="button" className="pl-text" onClick={() => schedule(deal)}><CalendarPlus size={15} /> Outro passo</button>
         </div>
       ) : null}

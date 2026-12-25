@@ -1,7 +1,7 @@
 // O CRM da prévia, inteiro no navegador. Pessoas, negócios e números de telefone
 // são inventados: nenhum existe e nada é enviado.
 import { isoDateInSaoPaulo, todayIso } from "@/lib/dates";
-import { daysAdd } from "@/lib/finance/calculations";
+import { addDays } from "@/lib/plan-schedule";
 import { previewOf } from "@/lib/crm/message";
 import { channelInfo } from "@/lib/crm/origin";
 import { normalizePhone } from "@/lib/crm/phone";
@@ -60,8 +60,8 @@ function seed(): State {
     const { paid } = channelInfo(item.channel);
     const origin = item.origin ?? {};
     const form: CrmForm | null = item.form ? { id: `form-${index}`, version: item.version!, state: item.form, step: item.form === "parcial" ? 3 : item.version === "simples" ? 1 : 8, total: item.version === "simples" ? 1 : 8, stepId: null, channel: item.channel, paid, origin, page: item.version === "simples" ? "https://lps.vizantu.pet/" : "https://lp.vizantu.pet/", createdAt, answers: { nome: item.name, whatsapp: contact.phone, email: item.form === "completo" && item.version === "completa" ? contact.email : undefined, negocio: item.business, tipo: item.types ?? [], cidade: item.city, uf: item.uf, funcionarios: item.team, problemas: item.pains ?? [], faturamento: item.revenue, ciente: item.form === "completo" && item.version === "completa" ? "Entendi, quero conversar" : undefined } } : null;
-    const activities: CrmActivity[] = item.step ? [{ id: `passo-${index}`, dealId: id, kind: item.step[0], title: item.step[1], dueOn: item.step[2] < 0 ? isoDateInSaoPaulo(Date.now() + item.step[2] * 86_400_000) : daysAdd(todayIso(), item.step[2]), dueTime: item.step[3] ?? null, doneAt: null }] : [];
-    state.data.deals.push({ id, contactId: contact.id, contact, stageId: stage.id, furthest: stage.position, status: item.status ?? "aberto", service: item.service ?? null, monthCents: item.month ?? 0, onceCents: item.once ?? 0, months: item.service ? 3 : null, ownerId: item.owner === undefined ? "m1" : item.owner, expectedOn: item.closes ? daysAdd(todayIso(), item.closes) : null, chat: null, lostReason: item.reason ?? null, lostNote: null, closedAt, stageSince: past(item.touched ?? item.days), touchedAt: past(item.touched ?? item.closed ?? item.days), seenAt: item.unseen ? null : createdAt, channel: item.channel, paid, origin, projectId: null, createdAt, tagIds: (item.tags ?? []).map((tag) => `tag-${tag}`), form: form && { state: form.state, step: form.step, total: form.total, version: form.version }, activities });
+    const activities: CrmActivity[] = item.step ? [{ id: `passo-${index}`, dealId: id, kind: item.step[0], title: item.step[1], dueOn: item.step[2] < 0 ? isoDateInSaoPaulo(Date.now() + item.step[2] * 86_400_000) : addDays(todayIso(), item.step[2]), dueTime: item.step[3] ?? null, doneAt: null }] : [];
+    state.data.deals.push({ id, contactId: contact.id, contact, stageId: stage.id, furthest: stage.position, status: item.status ?? "aberto", service: item.service ?? null, monthCents: item.month ?? 0, onceCents: item.once ?? 0, months: item.service ? 3 : null, ownerId: item.owner === undefined ? "m1" : item.owner, expectedOn: item.closes ? addDays(todayIso(), item.closes) : null, chat: null, lostReason: item.reason ?? null, lostNote: null, closedAt, stageSince: past(item.touched ?? item.days), touchedAt: past(item.touched ?? item.closed ?? item.days), seenAt: item.unseen ? null : createdAt, channel: item.channel, paid, origin, projectId: null, createdAt, tagIds: (item.tags ?? []).map((tag) => `tag-${tag}`), form: form && { state: form.state, step: form.step, total: form.total, version: form.version }, activities });
     state.forms[id] = form ? [form] : [];
     const event = (kind: string, text: string, createdAt: string, data = {}): CrmEvent => ({ id: uid(), kind, text, data, memberId: kind === "entrou" || kind === "formulario" ? null : "m1", createdAt });
     state.events[id] = [
@@ -75,7 +75,7 @@ function seed(): State {
   });
   addChat(state, "conversa-nova", "5564900000077", "Gil Exemplo", null, [[false, "Olá, vi o anúncio de vocês e quero saber como funciona", 0.02]], 1, { title: "Agenda cheia", sourceId: "000" });
   addChat(state, "conversa-antiga", "5564900000078", "Fornecedor Modelo", null, [[true, "Obrigado, recebido!", 8]], 0);
-  state.data.scheduled = [{ id: "agendada-1", chatId: "conversa-3", text: "Oi, Téo! Conseguiu ver os horários da semana? Tenho uma ideia para as terças.", sendAt: `${daysAdd(todayIso(), 1)}T12:00:00.000Z`, state: "agendada", unlessReply: true, problem: null, memberId: "m1" }];
+  state.data.scheduled = [{ id: "agendada-1", chatId: "conversa-3", text: "Oi, Téo! Conseguiu ver os horários da semana? Tenho uma ideia para as terças.", sendAt: `${addDays(todayIso(), 1)}T12:00:00.000Z`, state: "agendada", unlessReply: true, problem: null, memberId: "m1" }];
   return state;
 }
 const MEDIA: Partial<Record<MessageKind, CrmMessage["media"]>> = { audio: { seconds: 9, voice: true, mime: "audio/mpeg" }, imagem: { mime: "image/svg+xml" }, video: { mime: "video/mp4", seconds: 4 }, documento: { name: "Apresentação Vizantu Pet.pdf", mime: "application/pdf", size: 1_840_000 } };
@@ -98,13 +98,13 @@ export const demoFiles: CrmFiles = {
 /** O que a pessoa anexa na prévia fica só nesta aba do navegador. */
 const sent = new Map<string, string>();
 
-type Lead = { dealId: string; existed: boolean };
+type Lead = { dealId: string; contactId: string; existed: boolean };
 function create(state: State, body: Record<string, unknown>): Lead {
   const { data } = state;
   const input = body.contact as Partial<CrmContact>;
   const phone = normalizePhone(input.phone ?? "");
   const known = phone ? data.deals.find((item) => item.contact.phone === phone && (item.status === "aberto" || body.imported)) : undefined;
-  if (known) return { dealId: known.id, existed: true };
+  if (known) return { dealId: known.id, contactId: known.contactId, existed: true };
   const chat = state.chats.find((item) => item.id === body.chatId);
   const createdAt = body.createdOn ? `${body.createdOn}T12:00:00.000Z` : past(0);
   const contact: CrmContact = { id: uid(), name: input.name!, phone, email: input.email ?? null, instagram: input.instagram ?? null, business: input.business || null, businessTypes: input.businessTypes ?? [], city: input.city ?? null, uf: input.uf ?? null, team: null, revenue: null, pains: [], createdAt };
@@ -117,7 +117,7 @@ function create(state: State, body: Record<string, unknown>): Lead {
   const event = (kind: string, text = "", extra = {}) => (state.events[id] ??= []).push({ id: uid(), kind, text, data: extra, memberId: "m1", createdAt: past(0) });
   event("criou", "", { chat: Boolean(chat), imported: Boolean(body.imported) });
   if (body.note) event("nota", String(body.note));
-  return { dealId: id, existed: false };
+  return { dealId: id, contactId: contact.id, existed: false };
 }
 
 const read = (): State => readDemo<State | null>(KEY, null) ?? seed();

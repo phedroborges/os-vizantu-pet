@@ -119,7 +119,7 @@ function contactPatch(raw: Row): Row {
   return patch;
 }
 
-async function createLead(raw: Row, memberId: string): Promise<{ dealId: string; existed: boolean }> {
+async function createLead(raw: Row, memberId: string): Promise<{ dealId: string; contactId: string; existed: boolean }> {
   const patch = contactPatch((raw.contact ?? {}) as Row);
   if (!patch.name) fail("Escreva o nome.");
   const chat = raw.chatId ? (unwrap(await db().from("crm_chats").select("*").eq("id", id(raw.chatId, "a conversa")).maybeSingle()) as Row | null) : null;
@@ -139,7 +139,7 @@ async function createLead(raw: Row, memberId: string): Promise<{ dealId: string;
   // Planilha não abre negócio novo para quem já ganhou ou perdeu: só completa.
   const before = unwrap(await db().from("crm_deals").select("id, status").eq("contact_id", contactId)) as { id: string; status: string }[];
   const same = before.find((item) => item.status === "aberto") ?? (raw.imported ? before[0] : undefined);
-  if (same) return { dealId: same.id, existed: true };
+  if (same) return { dealId: same.id, contactId, existed: true };
   const stages = await readStages();
   const stage = stages.find((item) => item.id === raw.stageId) ?? stages[0];
   const channel = isChannel(raw.channel) ? raw.channel : chat ? "whatsapp" : "direto";
@@ -155,7 +155,7 @@ async function createLead(raw: Row, memberId: string): Promise<{ dealId: string;
   const tagIds = [...new Set((Array.isArray(raw.tagIds) ? raw.tagIds : []).map((item) => id(item, "a etiqueta")))];
   if (tagIds.length) unwrap(await db().from("crm_deal_tags").insert(tagIds.map((tag_id) => ({ deal_id: deal.id, tag_id }))));
   if (text(raw.note, 4000)) await log(deal.id, "nota", memberId, text(raw.note, 4000)!);
-  return { dealId: deal.id, existed: false };
+  return { dealId: deal.id, contactId, existed: false };
 }
 
 /** A planilha chega aos poucos. Uma linha com problema não derruba as outras. */

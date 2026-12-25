@@ -104,7 +104,8 @@ export async function readXlsx(data: Uint8Array): Promise<string[][]> {
       const letters = /\br="([A-Z]+)/.exec(attributes)?.[1];
       const column = letters ? [...letters].reduce((total, letter) => total * 26 + letter.charCodeAt(0) - 64, 0) - 1 : cells.length;
       if (column > 200) continue;
-      const type = /\bt="(\w+)"/.exec(attributes)?.[1];
+      // Alguns programas escrevem t="n" (número), que é o mesmo que não dizer nada.
+      const type = /\bt="(\w+)"/.exec(attributes)?.[1]?.replace(/^n$/, "");
       const value = plain(/<v[^>]*>([\s\S]*?)<\/v>/.exec(body)?.[1] ?? "");
       const serial = Number(value);
       cells[column] = (type === "s" ? strings[serial] ?? "" : type === "inlineStr" ? plain(/<is>([\s\S]*?)<\/is>/.exec(body)?.[1] ?? "")
@@ -146,6 +147,8 @@ function channelFrom(text: string): Channel | null {
   return exact && isChannel(exact) ? exact : CHANNEL_WORDS.find(([test]) => test.test(name))?.[1] ?? null;
 }
 function dayFrom(text: string): string | null {
+  // O dia do Excel numa célula sem formato de data: dias contados desde 1900.
+  if (/^[2-7]\d{4}$/.test(text)) return new Date((Number(text) - 25569) * 86_400_000).toISOString().slice(0, 10);
   const found = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})\b/.exec(text);
   const iso = found ? `${found[3].length === 2 ? "20" + found[3] : found[3]}-${found[2].padStart(2, "0")}-${found[1].padStart(2, "0")}` : text.slice(0, 10);
   return validDate(iso) ? iso : null;

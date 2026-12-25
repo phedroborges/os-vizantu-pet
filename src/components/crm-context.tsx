@@ -23,7 +23,7 @@ export type CrmTools = {
   /** Conversa do contato, criada se ainda não existe. */
   talkTo: (deal: CrmDeal) => void;
   win: (deal: CrmDeal) => void; lose: (deal: CrmDeal) => void; schedule: (deal: CrmDeal, day?: string, title?: string) => void;
-  register: (from?: { chat?: CrmChat; stageId?: string }) => void; adjust: () => void;
+  register: (from?: { chat?: CrmChat; stageId?: string; talk?: boolean }) => void; adjust: () => void;
   /** Aviso curto no rodapé, com um botão de desfazer quando dá. */
   say: (text: string, undo?: () => void) => void;
 };

@@ -13,7 +13,8 @@ import { flows, forecast, inPeriod, results, timeline, type Door, type Flow } fr
 import { CHANNELS, channelInfo } from "@/lib/crm/origin";
 import type { DealStatus } from "@/lib/crm/types";
 import { currentMonthKey } from "@/lib/dates";
-import { daysAdd, monthAdd } from "@/lib/finance/calculations";
+import { monthAdd } from "@/lib/finance/calculations";
+import { addDays } from "@/lib/plan-schedule";
 
 const percent = (part: number, all: number) => (all ? Math.round((part / all) * 100) : 0);
 const SPANS = [{ id: "mes", label: "Mês" }, { id: "ano", label: "Este ano" }, { id: "tudo", label: "Desde o início" }] as const;
@@ -25,7 +26,7 @@ export function CrmChannels({ showLeads, links }: { showLeads: Pick; links: () =
   const [month, setMonth] = useState(now);
   const [span, setSpan] = useState<(typeof SPANS)[number]["id"]>("mes");
   const [focus, setFocus] = useState("");
-  const period = useMemo(() => span === "tudo" ? { from: null, to: null } : span === "ano" ? { from: `${now.slice(0, 4)}-01-01`, to: null } : { from: `${month}-01`, to: daysAdd(monthAdd(`${month}-01`, 1), -1) }, [span, month, now]);
+  const period = useMemo(() => span === "tudo" ? { from: null, to: null } : span === "ano" ? { from: `${now.slice(0, 4)}-01-01`, to: null } : { from: `${month}-01`, to: addDays(monthAdd(`${month}-01`, 1), -1) }, [span, month, now]);
   const arrived = useMemo(() => data.deals.filter((deal) => inPeriod(deal.createdAt, period)), [data.deals, period]);
   const report = results(data.deals, data.stages, period);
   const next = forecast(data.deals, data.stages);

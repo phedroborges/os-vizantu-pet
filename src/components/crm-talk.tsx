@@ -17,7 +17,7 @@ import { KIND_LABEL } from "@/lib/crm/message";
 import { webmToOgg } from "@/lib/crm/ogg";
 import type { CrmDeal, CrmMessage, CrmReply, CrmScheduled } from "@/lib/crm/types";
 import { isoDateInSaoPaulo } from "@/lib/dates";
-import { daysAdd } from "@/lib/finance/calculations";
+import { addDays } from "@/lib/plan-schedule";
 import { networkError, responseError } from "@/lib/request-error";
 import { jsonBody } from "@/lib/send-request";
 
@@ -419,7 +419,7 @@ function PlanDialog({ name, item, text: start, close, save }: { name: string; it
   const { today } = useCrm();
   const old = item && item.state !== "falhou" ? item.sendAt : null;
   const [text, setText] = useState(item?.text ?? start);
-  const [day, setDay] = useState(old ? isoDateInSaoPaulo(Date.parse(old)) : daysAdd(today, 1));
+  const [day, setDay] = useState(old ? isoDateInSaoPaulo(Date.parse(old)) : addDays(today, 1));
   const [time, setTime] = useState(old ? new Date(old).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" }) : "09:00");
   const [unlessReply, setUnlessReply] = useState(item?.unlessReply ?? true);
   return (

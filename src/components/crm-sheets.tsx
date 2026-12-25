@@ -17,7 +17,7 @@ import { showPhone } from "@/lib/crm/phone";
 import { checkRows, FIELDS, matchColumns, parseTable, readXlsx, template, type Field as SheetField } from "@/lib/crm/sheet";
 import type { CrmDeal, DealStatus } from "@/lib/crm/types";
 import { isoDateInSaoPaulo } from "@/lib/dates";
-import { daysAdd } from "@/lib/finance/calculations";
+import { addDays } from "@/lib/plan-schedule";
 
 function save(name: string, csv: string) {
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -173,7 +173,7 @@ export function ExportDialog({ filter, chosen, close }: { filter: LeadFilter; ch
   const [only, setOnly] = useState(chosen.length > 0);
   const [pick, setPick] = useState<LeadFilter>({ ...EMPTY_FILTER, status: filter.status, stageIds: filter.stageIds, channels: filter.channels, tagIds: filter.tagIds, owners: filter.owners });
   const [span, setSpan] = useState<(typeof SPANS)[number]["id"]>("tudo");
-  const [from, setFrom] = useState(daysAdd(today, -30));
+  const [from, setFrom] = useState(addDays(today, -30));
   const [to, setTo] = useState(today);
   const [groups, setGroups] = useState(["lead", "contato", "negocio", "origem"]);
   // As colunas têm o nome que a importação entende: o arquivo que sai daqui pode voltar.
@@ -184,7 +184,7 @@ export function ExportDialog({ filter, chosen, close }: { filter: LeadFilter; ch
     { id: "origem", label: "Origem", hint: "Canal, campanha, conjunto, anúncio e porta de entrada", cells: [["Origem", (deal) => channelInfo(deal.channel).label], ["Foi anúncio", (deal) => (deal.paid ? "Sim" : "Não")], ["Porta de entrada", (deal) => doorLabel(doorOf(deal))], ["Campanha", (deal) => deal.origin.utm_campaign ?? ""], ["Conjunto ou palavra", (deal) => deal.origin.utm_term ?? ""], ["Anúncio ou lugar", (deal) => deal.origin.utm_content ?? ""]] },
     { id: "rotina", label: "Acompanhamento", hint: "Temperatura, próximo passo e última mensagem", cells: [["Temperatura", (deal) => (deal.status === "aberto" ? heat(deal).level : "")], ["Próximo passo", (deal) => { const step = nextStep(deal); return step ? `${step.title} (${stepWhen(step, today)})` : ""; }], ["Última mensagem em", (deal) => dayOf(deal.chat?.lastAt ?? null)]] },
   ];
-  const period = span === "tudo" ? { from: null, to: null } : span === "ano" ? { from: `${today.slice(0, 4)}-01-01`, to: null } : span === "datas" ? { from, to } : { from: daysAdd(today, -Number(span)), to: null };
+  const period = span === "tudo" ? { from: null, to: null } : span === "ano" ? { from: `${today.slice(0, 4)}-01-01`, to: null } : span === "datas" ? { from, to } : { from: addDays(today, -Number(span)), to: null };
   const list = only ? chosen : pickDeals(data, pick, today).filter((deal) => span === "tudo" || inPeriod(deal.createdAt, period));
   const patch = (next: Partial<LeadFilter>) => setPick({ ...pick, ...next });
   async function submit() {
