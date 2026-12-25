@@ -77,7 +77,7 @@ export async function loadDeal(id: string): Promise<CrmDetail | null> {
   if (!row) return null;
   const contactId = String(row.contact_id);
   const [others, forms, events, chatRow] = await Promise.all([
-    db().from("crm_deals").select("id, funnel, status, service, created_at").eq("contact_id", contactId).neq("id", id).order("created_at", { ascending: false }),
+    db().from("crm_deals").select("id, owner_id, funnel, status, service, created_at").eq("contact_id", contactId).neq("id", id).order("created_at", { ascending: false }),
     db().from("crm_forms").select("*").eq("deal_id", id).order("created_at"),
     db().from("crm_events").select("*").eq("deal_id", id).order("created_at", { ascending: false }).limit(300),
     db().from("crm_chats").select(DEAL_CHAT).eq("contact_id", contactId).order("last_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),

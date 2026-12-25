@@ -1196,7 +1196,7 @@ button.crm-pill:hover {
 .crm-ownerbutton > svg, .crm-ownerpill > svg {
   display: none;
 }
-.crm-ownerbutton:hover {
+button.crm-ownerbutton:hover {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--violet) 22%, transparent);
 }
 .crm-morerows {
@@ -1467,7 +1467,7 @@ button.crm-pill:hover {
   font-size: 12px;
   font-weight: 500;
 }
-.crm-ownerpill:hover {
+button.crm-ownerpill:hover {
   border-color: var(--violet);
   color: var(--accent);
 }

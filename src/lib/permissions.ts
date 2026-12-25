@@ -35,7 +35,8 @@ const TODAS_AS_AREAS: AppArea[] = [
   "ia",
   // Página dedicada do servidor MCP (conexões, ferramentas e simulador).
   "mcp",
-  // Leads, valores e a conversa do WhatsApp da Vizantu: só o dono, por enquanto.
+  // Leads, valores e a conversa do WhatsApp da Vizantu. O dono vê tudo; os outros,
+  // só o que atendem (src/lib/crm/visible.ts).
   "crm",
 ];
 
@@ -48,12 +49,12 @@ export const ROLE_PROFILES: Record<UserRole, RoleProfile> = {
   gestor: {
     // Vê o que o social media vê, mais o painel e os contratos. Membros
     // continua fora: ele gerencia entrega, não o time.
-    areas: ["dashboard", "ranking", "projetos", "tarefas", "notificacoes", "planos", "pesquisas", "contratos", "comunicados", "conhecimento", "configuracoes", "ia"],
+    areas: ["dashboard", "ranking", "projetos", "tarefas", "notificacoes", "planos", "pesquisas", "contratos", "comunicados", "conhecimento", "configuracoes", "ia", "crm"],
     planeja: true, gerenciaEquipe: true, gerenciaMembros: false, veCredenciais: true,
     gerenciaCredenciais: false, veTodosOsProjetos: true, inicio: "/",
   },
   social_media: {
-    areas: ["ranking", "projetos", "tarefas", "notificacoes", "planos", "pesquisas", "conhecimento", "configuracoes", "ia"],
+    areas: ["ranking", "projetos", "tarefas", "notificacoes", "planos", "pesquisas", "conhecimento", "configuracoes", "ia", "crm"],
     // Quem publica precisa da senha do Instagram do cliente, e é quem recebe
     // esses acessos dele: cadastra, altera e apaga, só nos clientes em que
     // trabalha.
@@ -61,7 +62,7 @@ export const ROLE_PROFILES: Record<UserRole, RoleProfile> = {
     gerenciaCredenciais: true, veTodosOsProjetos: false, inicio: "/planos",
   },
   diretor_criativo: {
-    areas: ["ranking", "projetos", "tarefas", "notificacoes", "planos", "meu_financeiro", "conhecimento", "configuracoes", "ia"],
+    areas: ["ranking", "projetos", "tarefas", "notificacoes", "planos", "meu_financeiro", "conhecimento", "configuracoes", "ia", "crm"],
     planeja: false, gerenciaEquipe: false, gerenciaMembros: false, veCredenciais: false,
     gerenciaCredenciais: false, veTodosOsProjetos: false, inicio: "/tarefas",
   },

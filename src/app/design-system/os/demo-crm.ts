@@ -2,6 +2,7 @@
 // são inventados: nenhum existe e nada é enviado.
 import { isoDateInSaoPaulo, todayIso } from "@/lib/dates";
 import { addDays } from "@/lib/plan-schedule";
+import type { Busy } from "@/lib/crm/busy";
 import { funnelLabel } from "@/lib/crm/figures";
 import { previewOf } from "@/lib/crm/message";
 import { channelInfo } from "@/lib/crm/origin";
@@ -20,7 +21,7 @@ let serial = 0;
 const uid = () => `demo-${Date.now().toString(36)}-${++serial}`;
 const past = (days: number, hours = 0) => new Date(Date.now() - days * 86_400_000 - hours * 3_600_000).toISOString();
 
-export const DEMO_MEMBERS: CrmMember[] = [{ id: "m1", name: USUARIO.name, active: true, role: USUARIO.role }, { id: "m2", name: "Bruna Exemplo", active: true, role: USUARIO.role }, { id: "m3", name: "Leo Modelo", active: true, role: USUARIO.role }];
+export const DEMO_MEMBERS: CrmMember[] = [{ id: "m1", name: USUARIO.name, active: true, role: USUARIO.role }, { id: "m2", name: "Bruna Exemplo", active: true, role: "gestor" }, { id: "m3", name: "Leo Modelo", active: true, role: "social_media" }];
 
 const ACQ_STAGES = [
   ["Novo lead", 10, 1, "violet", "entrada"],
@@ -173,6 +174,12 @@ export const crmRequest: SendRequest = async (url, init) => {
   const { pathname, searchParams } = new URL(url, "http://previa");
   const link = (): WhatsappLink => ({ configured: true, online: true, number: "5564900000099", name: "Vizantu (prévia)", receiving: state.receiving, since: past(10), lastAt: past(0), taken: false });
 
+  // Horas ocupadas de mentira. O Leo não conectou a agenda, para ver sem o aviso.
+  if (pathname === "/api/google/agenda/ocupado") {
+    const at = (time: string) => new Date(`${searchParams.get("dia")}T${time}:00-03:00`).toISOString();
+    const connected = searchParams.get("pessoa") !== "m3";
+    return Response.json({ connected, busy: connected ? [{ from: at("09:00"), to: at("10:00") }, { from: at("14:00"), to: at("15:00") }] : [] } satisfies Busy);
+  }
   if (pathname === "/api/crm/whatsapp") { if (post) state.receiving = body.action !== "desligar"; return ok(link()); }
   if (pathname === "/api/crm/conversas") {
     if (!post) return ok({ chats: state.chats.map((chat) => ({ ...chat, scheduled: state.data.scheduled.filter((item) => item.chatId === chat.id).length })), replies: state.replies });
@@ -237,7 +244,7 @@ export const crmRequest: SendRequest = async (url, init) => {
     if (!deal) return fail("Este lead não existe mais.", 404);
     const forms = state.forms[dealId] ?? [];
     const detail: CrmDetail = {
-      deal, forms, others: data.deals.filter((item) => item.contactId === deal.contactId && item.id !== dealId).map(({ id, funnel, status, service, createdAt }) => ({ id, funnel, status, service, createdAt })),
+      deal, forms, others: data.deals.filter((item) => item.contactId === deal.contactId && item.id !== dealId).map(({ id, ownerId, funnel, status, service, createdAt }) => ({ id, ownerId, funnel, status, service, createdAt })),
       consents: forms.map((form) => ({ id: form.id, text: "Autorizo a Vizantu a falar comigo pelo WhatsApp sobre o meu negócio.", policy: null, policyVersion: "exemplo", acceptedAt: form.createdAt, place: "formulario", page: form.page, browser: null, ip: "203.0.113.10", receivedAt: form.createdAt })),
       events: [...(state.events[dealId] ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), chatId: state.chats.find((chat) => chat.contactId === deal.contactId)?.id ?? null,
     };

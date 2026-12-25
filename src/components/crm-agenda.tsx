@@ -4,6 +4,7 @@
 import { CalendarClock, ChevronLeft, ChevronRight, HandCoins, Plus } from "lucide-react";
 import { CompletionMark } from "@/components/project-controls";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { clashAfterMove } from "@/components/crm-busy";
 import { useCrm } from "@/components/crm-context";
 import { KindIcon, KindMark, kindLabel } from "@/components/crm-icons";
 import { clock, dealWorth, LeadPhoto, Owner, stepWhen } from "@/components/crm-parts";
@@ -25,7 +26,7 @@ const VIEWS = [{ id: "tudo", label: "Tudo" }, { id: "passo", label: "Próximos p
 const gone = (date: Date) => date.getTime() < Date.now();
 
 export function CrmAgenda() {
-  const { data, today, me, act, say, peek, talk, schedule, request, reload } = useCrm();
+  const { data, today, me, full, members, act, say, peek, talk, schedule, request, reload } = useCrm();
   const [month, setMonth] = useState(currentMonthKey());
   const [view, setView] = useState<(typeof VIEWS)[number]["id"]>("tudo");
   const [mine, setMine] = useState(false);
@@ -69,6 +70,9 @@ export function CrmAgenda() {
     const { error } = item.type === "venda" ? await act({ action: "editarNegocio", dealId: item.deal!.id, patch: { expectedOn: day } })
       : await act({ action: "atividade", activityId: item.step.id, dealId: item.deal!.id, kind: item.step.kind, title: item.step.title, dueOn: day, dueTime: item.step.dueTime });
     say(error ?? `${item.title} mudou de dia`);
+    if (error || item.type !== "passo") return;
+    const clash = await clashAfterMove({ data, me, members, request }, item.deal!, item.step, day);
+    if (clash) say(`${item.title} mudou de dia. ${clash}`);
   }
   const grab = (item: Item) => ({ draggable: true, onDragStart: (event: React.DragEvent) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", item.id); setDrag(item); }, onDragEnd: () => { setDrag(null); setDrop(""); } });
 
@@ -76,7 +80,7 @@ export function CrmAgenda() {
     <div className="os-tasks crm-agenda">
       <div className="crm-tools">
         <div className="os-segment" role="group" aria-label="Mostrar">{VIEWS.map((item) => <button type="button" key={item.id} aria-pressed={view === item.id} onClick={() => setView(item.id)}>{item.label}</button>)}</div>
-        <button type="button" className="pc-select crm-mine" aria-pressed={mine} data-on={mine} onClick={() => setMine(!mine)}>Só os meus</button>
+        {full ? <button type="button" className="pc-select crm-mine" aria-pressed={mine} data-on={mine} onClick={() => setMine(!mine)}>Só os meus</button> : null}
       </div>
       {late.length ? (
         <section className="crm-late" aria-label="Atrasados">

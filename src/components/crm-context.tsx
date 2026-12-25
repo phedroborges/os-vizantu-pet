@@ -14,7 +14,7 @@ export type CrmFiles = { photo: (chatId: string) => string; media: (messageId: s
 export const serverFiles: CrmFiles = { photo: (id) => `/api/crm/foto/${id}`, media: (id, download) => `/api/crm/midia/${id}${download ? "?baixar=1" : ""}` };
 
 export type CrmTools = {
-  data: CrmData; act: Act; request: SendRequest; reload: () => Promise<void>; members: CrmMember[]; me: string; base: string; today: string; files: CrmFiles; link: WhatsappLink | null;
+  data: CrmData; act: Act; request: SendRequest; reload: () => Promise<void>; members: CrmMember[]; me: string; /** É o dono: vê todos os leads e ajusta o CRM. */ full: boolean; base: string; today: string; files: CrmFiles; link: WhatsappLink | null;
   /** A barra lateral com o lead. */
   peek: (dealId: string) => void;
   /** A mesma barra, já nas tarefas do lead. */

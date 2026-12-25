@@ -37,7 +37,7 @@ export function GoogleAgenda({ ask, preview, result }: { ask: Ask; preview: bool
     : <a className="os-new" href="/api/google/connect?para=agenda">{label}</a>;
   const on = Boolean(data?.connectedAt);
   const count = data?.count ?? 0;
-  const detail = !on ? "Os próximos passos, as mensagens agendadas e as vendas previstas dos seus leads aparecem no seu Google Agenda. As tarefas dos projetos ficam de fora."
+  const detail = !on ? "Os próximos passos, as mensagens agendadas e as vendas previstas dos seus leads aparecem no seu Google Agenda; as tarefas dos projetos, não. Da sua agenda principal, o sistema só vê quais horas estão ocupadas, nunca o compromisso."
     : [data?.email, count === 1 ? "1 compromisso" : `${count} compromissos`, data?.syncedAt ? `atualizada ${formatDateTime(data.syncedAt)}` : ""].filter(Boolean).join(" · ");
   return (
     <section className="pl-surface st-block">
@@ -48,7 +48,7 @@ export function GoogleAgenda({ ask, preview, result }: { ask: Ask; preview: bool
           {on ? <button type="button" className="pc-manage" onClick={() => void disconnect()}>Desconectar</button> : null}
         </div>
       </header>
-      {on && !data?.problem ? <p className="st-note">O que muda no CRM muda lá em até um minuto. Para remarcar, use a Agenda do CRM.</p> : null}
+      {on && !data?.problem ? <p className="st-note">O que muda no CRM muda lá em até um minuto. Para remarcar, use a Agenda do CRM. Da sua agenda principal, o sistema só vê quais horas estão ocupadas, nunca o compromisso.</p> : null}
       {data && !data.ready ? <p className="st-note">Falta o cadastro do sistema no Google.</p> : null}
       {problem || data?.problem ? <p className="st-problem" role="alert">{problem || data?.problem}</p> : null}
       {ConfirmDialog}

@@ -11,7 +11,7 @@ import type { CrmDeal, CrmFunnel } from "@/lib/crm/types";
 
 const ORDER = ["novo", "responder", "atrasado", "hoje", "parado", "sem-passo", null];
 export function CrmBoard({ funnel, filter, setFilter, move, current }: { funnel: CrmFunnel; filter: LeadFilter; setFilter: (filter: LeadFilter) => void; move: (deal: CrmDeal, stageId: string) => void; current: string }) {
-  const { data, today, win, lose, adjust, register } = useCrm();
+  const { data, today, win, lose, adjust, register, full } = useCrm();
   const [drag, setDrag] = useState<CrmDeal | null>(null);
   const [target, setTarget] = useState("");
   const rail = useRef<HTMLDivElement>(null);
@@ -29,7 +29,7 @@ export function CrmBoard({ funnel, filter, setFilter, move, current }: { funnel:
       <FilterBar filter={filter} setFilter={setFilter}>
         <button type="button" className="crm-icon crm-scroll" aria-label="Etapa anterior" onClick={() => scroll(-1)}><ChevronLeft size={17} /></button>
         <button type="button" className="crm-icon crm-scroll" aria-label="Próxima etapa" onClick={() => scroll(1)}><ChevronRight size={17} /></button>
-        <button type="button" className="pc-select" onClick={adjust}><Settings2 size={15} /> Etapas</button>
+        {full ? <button type="button" className="pc-select" onClick={adjust}><Settings2 size={15} /> Etapas</button> : null}
       </FilterBar>
       <Found filter={board} count={shown.length} clear={() => setFilter({ ...board, query: "", attention: false, channels: [], tagIds: [], owners: [] })} />
       <div className="crm-board">

@@ -52,7 +52,7 @@ export type CrmData = {
   /** Mensagens agendadas que ainda não saíram, de todas as conversas. */
   scheduled: CrmScheduled[];
 };
-export type CrmDetail = { deal: CrmDeal; others: { id: string; funnel: CrmFunnel; status: DealStatus; service: string | null; createdAt: string }[]; forms: CrmForm[]; consents: CrmConsent[]; events: CrmEvent[]; chatId: string | null };
+export type CrmDetail = { deal: CrmDeal; others: { id: string; ownerId: string | null; funnel: CrmFunnel; status: DealStatus; service: string | null; createdAt: string }[]; forms: CrmForm[]; consents: CrmConsent[]; events: CrmEvent[]; chatId: string | null };
 
 export type MessageKind = "texto" | "imagem" | "video" | "audio" | "documento" | "figurinha" | "contato" | "local" | "outro" | "apagada" | "nota";
 export type MessageMedia = { mime?: string; name?: string; seconds?: number; voice?: boolean; size?: number };

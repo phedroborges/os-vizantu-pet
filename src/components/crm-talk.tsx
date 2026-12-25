@@ -456,7 +456,7 @@ function PlanDialog({ name, group, item, text: start, close, save }: { name: str
   );
 }
 function RepliesDialog({ replies, text, close, changed }: { replies: CrmReply[]; text: string; close: () => void; changed: () => void }) {
-  const { act } = useCrm();
+  const { act, full } = useCrm();
   const [item, setItem] = useState<Partial<CrmReply>>(text.trim() || !replies.length ? { text: text.startsWith("/") ? "" : text } : {});
   const [open, setOpen] = useState(Boolean(text.trim()) || !replies.length);
   async function submit() {
@@ -478,7 +478,7 @@ function RepliesDialog({ replies, text, close, changed }: { replies: CrmReply[];
         </div>
       ) : (
         <ul className="crm-replylist">
-          {replies.map((reply) => <li key={reply.id}><span><b>{reply.title}</b><small>{reply.text}</small></span><button type="button" className="crm-icon" aria-label={`Mudar ${reply.title}`} title="Mudar" onClick={() => { setItem(reply); setOpen(true); }}><Pencil size={15} /></button><button type="button" className="crm-icon" aria-label={`Apagar ${reply.title}`} title="Apagar" onClick={async () => { await act({ action: "apagarResposta", replyId: reply.id }); changed(); }}><Trash2 size={15} /></button></li>)}
+          {replies.map((reply) => <li key={reply.id}><span><b>{reply.title}</b><small>{reply.text}</small></span>{full ? <><button type="button" className="crm-icon" aria-label={`Mudar ${reply.title}`} title="Mudar" onClick={() => { setItem(reply); setOpen(true); }}><Pencil size={15} /></button><button type="button" className="crm-icon" aria-label={`Apagar ${reply.title}`} title="Apagar" onClick={async () => { await act({ action: "apagarResposta", replyId: reply.id }); changed(); }}><Trash2 size={15} /></button></> : null}</li>)}
           <li><button type="button" className="pl-text" onClick={() => { setItem({}); setOpen(true); }}><Plus size={15} /> Nova resposta</button></li>
         </ul>
       )}

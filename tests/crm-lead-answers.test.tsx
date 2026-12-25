@@ -25,7 +25,7 @@ const save = vi.fn<(body: Record<string, unknown>) => Promise<{ error?: string }
 async function open(forms: CrmForm[], events: CrmEvent[]) {
   const detail: CrmDetail = { deal, others: [], forms, consents: [], events, chatId: null };
   const request = vi.fn(async () => new Response(JSON.stringify(detail)));
-  await act(async () => root.render(<CrmProvider value={{ data, act: save, request, reload: vi.fn(), members: [], me: "m1", base: "", today: "2026-12-25", files: serverFiles, link: null, peek: vi.fn(), tasks: vi.fn(), open: vi.fn(), talk: vi.fn(), talkTo: vi.fn(), win: vi.fn(), lose: vi.fn(), schedule: vi.fn(), register: vi.fn(), adjust: vi.fn(), say: vi.fn() }}><LeadPage dealId="lead-1" move={vi.fn()} back={vi.fn()} /></CrmProvider>));
+  await act(async () => root.render(<CrmProvider value={{ data, act: save, request, reload: vi.fn(), members: [], me: "m1", full: true, base: "", today: "2026-12-25", files: serverFiles, link: null, peek: vi.fn(), tasks: vi.fn(), open: vi.fn(), talk: vi.fn(), talkTo: vi.fn(), win: vi.fn(), lose: vi.fn(), schedule: vi.fn(), register: vi.fn(), adjust: vi.fn(), say: vi.fn() }}><LeadPage dealId="lead-1" move={vi.fn()} back={vi.fn()} /></CrmProvider>));
   return [...container.querySelectorAll<HTMLElement>(".crm-history li")];
 }
 

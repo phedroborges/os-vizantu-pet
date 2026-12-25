@@ -7,8 +7,9 @@ export type GoogleUse = "drive" | "agenda" | "entrar";
 const SCOPE: Record<GoogleUse, string> = {
   // Só leitura: o sistema não consegue apagar nem mudar arquivo.
   drive: "https://www.googleapis.com/auth/drive.readonly",
-  // Só as agendas que o próprio sistema criou. As outras da pessoa ele nem vê.
-  agenda: "https://www.googleapis.com/auth/calendar.app.created",
+  // Escreve só nas agendas que o próprio sistema criou. Das outras vê apenas as
+  // horas ocupadas, nunca o nome nem os detalhes do compromisso.
+  agenda: "https://www.googleapis.com/auth/calendar.app.created https://www.googleapis.com/auth/calendar.freebusy",
   entrar: "",
 };
 const TOKEN = "https://oauth2.googleapis.com/token";
@@ -50,7 +51,8 @@ export async function finishGoogle(use: GoogleUse, code: string, verifier: strin
   if (!response.ok) throw new GoogleError("O Google não aceitou a conexão.", 502);
   const answer = await response.json() as { refresh_token?: string; scope?: string; id_token?: string };
   // No Google dá para continuar desmarcando a permissão.
-  if (use !== "entrar" && (!answer.refresh_token || !answer.scope?.split(" ").includes(SCOPE[use]))) throw new GoogleError("Faltou marcar a permissão.", 403);
+  const given = answer.scope?.split(" ") ?? [];
+  if (use !== "entrar" && (!answer.refresh_token || !SCOPE[use].split(" ").every((scope) => given.includes(scope)))) throw new GoogleError("Faltou marcar a permissão.", 403);
   // Veio direto do Google, por conexão segura: não precisa conferir a assinatura.
   const person = JSON.parse(Buffer.from(answer.id_token?.split(".")[1] ?? "e30", "base64url").toString("utf8")) as { email?: string; email_verified?: boolean; hd?: string };
   // Conta Google feita com e-mail de outro provedor pode ter trocado de dono. Só

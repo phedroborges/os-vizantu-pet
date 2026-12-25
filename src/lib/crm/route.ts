@@ -5,7 +5,8 @@ import type { CurrentUser } from "../current-user";
 import { rolesQueVeem } from "../permissions";
 import { CrmInputError } from "./storage";
 
-/** O CRM tem valor de venda e conversa de WhatsApp: só quem vê a área entra. */
+/** O CRM tem valor de venda e conversa de WhatsApp: só quem vê a área entra, e
+ * cada rota ainda confere em access.ts se o que foi pedido é de quem pediu. */
 export async function crmRoute(action: string, run: (user: CurrentUser) => Promise<unknown>): Promise<Response> {
   const user = await requireUser(rolesQueVeem("crm"));
   if (isResponse(user)) return user;

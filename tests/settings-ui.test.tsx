@@ -32,7 +32,7 @@ describe("abas", () => {
   it("a equipe não vê Membros nem Conexões, nem pelo endereço", async () => {
     canEdit = false;
     await mount("membros", "social_media");
-    expect([...container.querySelectorAll(".os-tabs button")].map((tab) => tab.textContent)).toEqual(["Meu perfil", "Base de conhecimento"]);
+    expect([...container.querySelectorAll(".os-tabs button")].map((tab) => tab.textContent)).toEqual(["Meu perfil", "Base de conhecimento", "Integrações"]);
     expect(container.textContent).toContain("Seus dados");
   });
 });

@@ -22,7 +22,7 @@ const PAGE = 60;
 const HEAT = { quente: 0, morno: 1, frio: 2 };
 
 export function CrmLeads({ filter, setFilter, current }: { filter: LeadFilter; setFilter: (filter: LeadFilter) => void; current: string }) {
-  const { data, today, act, peek, talkTo, say, register } = useCrm();
+  const { data, today, act, peek, talkTo, say, register, full } = useCrm();
   const [sort, setSort] = useState<{ by: Sort; down: boolean }>({ by: "chegou", down: true });
   const [chosen, setChosen] = useState<string[]>([]);
   const [limit, setLimit] = useState(PAGE);
@@ -58,7 +58,7 @@ export function CrmLeads({ filter, setFilter, current }: { filter: LeadFilter; s
           <div className="os-segment" role="group" aria-label="Situação">{STATUS.map((item) => <button type="button" key={item.id} aria-pressed={filter.status === item.id} onClick={() => { setFilter({ ...filter, status: item.id, attention: false }); setLimit(PAGE); }}>{item.label} <small>{item.id === "todos" ? data.deals.filter((deal) => filter.funnel === "todos" || deal.funnel === filter.funnel).length : data.deals.filter((deal) => deal.status === item.id && (filter.funnel === "todos" || deal.funnel === filter.funnel)).length}</small></button>)}</div>
           <div className="os-segment" role="group" aria-label="Funil">{FUNNEL_OPTS.map((item) => <button type="button" key={item.id} aria-pressed={filter.funnel === item.id} onClick={() => { setFilter({ ...filter, funnel: item.id, stageIds: [] }); setLimit(PAGE); }}>{item.label}</button>)}</div>
         </div>
-        <div><button type="button" className="pc-manage" onClick={() => setSheet("importar")}><FileUp size={16} /> Importar</button><button type="button" className="pc-manage" disabled={!data.deals.length} onClick={() => setSheet("exportar")}><Download size={16} /> Exportar</button></div>
+        <div>{full ? <button type="button" className="pc-manage" onClick={() => setSheet("importar")}><FileUp size={16} /> Importar</button> : null}<button type="button" className="pc-manage" disabled={!data.deals.length} onClick={() => setSheet("exportar")}><Download size={16} /> Exportar</button></div>
       </div>
       <FilterBar filter={filter} setFilter={setFilter} before={<ManyChoice title="Etapa" all="Etapa" icon={<Flag size={15} />} value={filter.stageIds} change={(stageIds) => setFilter({ ...filter, stageIds })} options={stageOptions(data.stages, filter.funnel === "todos" ? undefined : filter.funnel)} />} />
       <Found filter={filter} count={list.length} clear={() => setFilter({ ...EMPTY_FILTER, status: filter.status })} />
@@ -94,17 +94,17 @@ export function CrmLeads({ filter, setFilter, current }: { filter: LeadFilter; s
           {list.length > limit ? <button type="button" className="pl-text crm-morerows" onClick={() => setLimit(limit + PAGE)}>Mostrar mais {Math.min(PAGE, list.length - limit)}</button> : null}
         </div>
       ) : data.deals.length ? <div className="rl-empty"><ContactRound size={28} /><h2>{filter.status === "ganho" ? "Nenhum cliente aqui ainda" : "Nenhum lead aqui"}</h2><p>Mude a situação ou limpe o filtro.</p></div>
-        : <div className="rl-empty"><ContactRound size={30} /><h2>Comece pela lista que você já tem</h2><p>Importe uma planilha ou cadastre o primeiro lead. Quem preencher o formulário do site entra sozinho.</p><div className="pl-actions"><button type="button" className="os-new" onClick={() => setSheet("importar")}><FileUp size={16} /> Importar planilha</button><button type="button" className="pc-manage" onClick={() => register()}>Cadastrar lead</button></div></div>}
+        : <div className="rl-empty"><ContactRound size={30} /><h2>{full ? "Comece pela lista que você já tem" : "Nenhum lead com você ainda"}</h2><p>{full ? "Importe uma planilha ou cadastre o primeiro lead. Quem preencher o formulário do site entra sozinho." : "Aqui aparecem os leads em que você é responsável."}</p><div className="pl-actions">{full ? <button type="button" className="os-new" onClick={() => setSheet("importar")}><FileUp size={16} /> Importar planilha</button> : null}<button type="button" className="pc-manage" onClick={() => register()}>Cadastrar lead</button></div></div>}
 
       {marked.length ? (
         <div className="crm-bulk" role="toolbar" aria-label="Ações para os marcados">
           <strong>{plural(marked.length, "marcado", "marcados")}</strong>
           <StageChoice funnel={marked.every((deal) => deal.funnel === marked[0].funnel) ? marked[0].funnel : undefined} value="" buttonClass="crm-bulkitem" choose={(stageId) => void bulk({ action: "mover", stageId }, "Etapa mudada")}><StageIcon icon="etapa" size={16} /><span>Etapa</span></StageChoice>
-          <OwnerChoice value={null} buttonClass="crm-bulkitem" choose={(ownerId) => void bulk({ action: "responsavel", ownerId }, "Responsável definido")}><UserRound size={16} /><span>Responsável</span></OwnerChoice>
+          {full ? <OwnerChoice value={null} buttonClass="crm-bulkitem" choose={(ownerId) => void bulk({ action: "responsavel", ownerId }, "Responsável definido")}><UserRound size={16} /><span>Responsável</span></OwnerChoice> : null}
           <TagMenu className="crm-bulkitem" selected={data.tags.filter((tag) => marked.every((deal) => deal.tagIds.includes(tag.id))).map((tag) => tag.id)} toggle={async (tagId, on) => { const { error } = await act({ action: "lote", dealIds: marked.slice(0, 200).map((deal) => deal.id), each: { action: "etiquetar", tagId, on } }); if (error) say(error); }}><Tag size={16} /><span>Etiqueta</span></TagMenu>
           <button type="button" className="crm-bulkitem" onClick={() => setSheet("exportar")}><Download size={16} /><span>Exportar</span></button>
           {marked.some((deal) => deal.status === "aberto") && reasons.length ? <SingleChoice title="Por que não fecharam" value="" buttonClass="crm-bulkitem" options={() => reasons.map((item) => ({ id: item, label: item }))} choose={(reason) => void bulk({ action: "perder", reason }, "Marcados como perdidos")}><ThumbsDown size={16} /><span>Não fechou</span></SingleChoice> : null}
-          <button type="button" className="crm-bulkitem" data-danger disabled={busy} onClick={async () => { if (await confirm({ title: `Apagar ${plural(marked.length, "lead", "leads")}?`, message: "Somem as fichas, as anotações e os próximos passos. As conversas do WhatsApp e os registros de autorização continuam guardados.", confirmLabel: "Apagar", danger: true })) await bulk({ action: "apagar" }, "Leads apagados"); }}><Trash2 size={16} /><span>Apagar</span></button>
+          {full ? <button type="button" className="crm-bulkitem" data-danger disabled={busy} onClick={async () => { if (await confirm({ title: `Apagar ${plural(marked.length, "lead", "leads")}?`, message: "Somem as fichas, as anotações e os próximos passos. As conversas do WhatsApp e os registros de autorização continuam guardados.", confirmLabel: "Apagar", danger: true })) await bulk({ action: "apagar" }, "Leads apagados"); }}><Trash2 size={16} /><span>Apagar</span></button> : null}
           <button type="button" className="crm-icon" aria-label="Desmarcar todos" onClick={() => setChosen([])}><X size={17} /></button>
         </div>
       ) : null}

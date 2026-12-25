@@ -32,15 +32,15 @@ export function SearchBox({ value, change, label, placeholder }: { value: string
   return <label className="pl-search"><Search size={16} /><input type="search" aria-label={label} placeholder={placeholder} value={value} onChange={(event) => change(event.target.value)} />{value ? <button type="button" aria-label="Limpar busca" onClick={() => change("")}><X size={14} /></button> : null}</label>;
 }
 export function FilterBar({ filter, setFilter, before, children }: { filter: LeadFilter; setFilter: (filter: LeadFilter) => void; before?: ReactNode; children?: ReactNode }) {
-  const { data, members, me } = useCrm();
+  const { data, members, me, full } = useCrm();
   const patch = (next: Partial<LeadFilter>) => setFilter({ ...filter, ...next });
   const mine = filter.owners.length === 1 && filter.owners[0] === me;
   return (
     <div className="crm-tools">
       <SearchBox value={filter.query} change={(query) => patch({ query })} label="Buscar lead" placeholder="Buscar nome, negócio, número…" />
       {before}
-      <button type="button" className="pc-select crm-mine" aria-pressed={mine} data-on={mine} onClick={() => patch({ owners: mine ? [] : [me] })}>Só os meus</button>
-      <ManyChoice title="Responsável" all="Responsável" icon={<UserRound size={15} />} value={filter.owners} change={(owners) => patch({ owners })} options={ownerFilterOptions(members)} />
+      {full ? <button type="button" className="pc-select crm-mine" aria-pressed={mine} data-on={mine} onClick={() => patch({ owners: mine ? [] : [me] })}>Só os meus</button> : null}
+      {full ? <ManyChoice title="Responsável" all="Responsável" icon={<UserRound size={15} />} value={filter.owners} change={(owners) => patch({ owners })} options={ownerFilterOptions(members)} /> : null}
       <ManyChoice title="Etiquetas" all="Etiqueta" icon={<Tag size={15} />} value={filter.tagIds} change={(tagIds) => patch({ tagIds })} options={tagOptions(data.tags)} />
       <ManyChoice title="Origem" all="Origem" icon={<Waypoints size={15} />} value={filter.channels} change={(channels) => patch({ channels })} options={channelOptions([...new Set(data.deals.map((deal) => deal.channel))])} />
       <span className="crm-toolend">{children}</span>

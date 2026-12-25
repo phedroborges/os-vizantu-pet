@@ -1,6 +1,7 @@
 "use client";
 import { CalendarDays, Clock } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
+import { TakenHours } from "@/components/crm-busy";
 import { useCrm } from "@/components/crm-context";
 import { ChannelMark, KindIcon, kindColor } from "@/components/crm-icons";
 import { ChannelChoice, dayWord, Field, LeadPhoto, MoneyInput, moneyText, OwnerChoice, Picks, SERVICES, ServiceChoice, StageChoice, TagChips, TagMenu } from "@/components/crm-parts";
@@ -47,7 +48,7 @@ export function Shell({ title, intro, action, busyLabel = "Salvando…", close, 
 
 const QUICK = ["indicacao", "whatsapp", "instagram", "prospeccao", "evento"];
 export function NewLead({ chat, stageId: startStage, funnel = "aquisicao", close, done }: { chat?: CrmChat; stageId?: string; funnel?: CrmFunnel; close: () => void; done: (dealId: string, chat?: CrmChat, contactId?: string) => void }) {
-  const { data, act, me, peek } = useCrm();
+  const { data, act, me, full, peek } = useCrm();
   const list = funnelStages(data.stages, funnel);
   const [name, setName] = useState(chat?.name ?? "");
   const [phone, setPhone] = useState(showPhone(chat?.phone));
@@ -84,7 +85,7 @@ export function NewLead({ chat, stageId: startStage, funnel = "aquisicao", close
             <ChannelChoice value={channel} choose={setChannel} buttonClass={QUICK.includes(channel) ? "crm-other" : "crm-other is-on"}>{QUICK.includes(channel) ? <span>Outra</span> : <><ChannelMark id={channel} size={20} /><span>{channelInfo(channel).short}</span></>}</ChannelChoice></div>
         )}</Field>
         <Field label="Etapa">{() => <StageChoice funnel={funnel} value={stageId} choose={setStageId} />}</Field>
-        <Field label="Responsável">{() => <OwnerChoice value={ownerId} choose={setOwnerId} />}</Field>
+        {full ? <Field label="Responsável">{() => <OwnerChoice value={ownerId} choose={setOwnerId} />}</Field> : null}
         <Field label="Serviço de interesse" wide>{() => <ServiceChoice value={service} choose={(next) => { setService(next); const price = SERVICES.find((item) => item.label === next)?.month; if (!month && price) setMonth(moneyText(Number(price) * 100)); }} />}</Field>
         <Field label="Valor por mês">{(id) => <MoneyInput id={id} value={month} change={setMonth} />}</Field>
         <Field label="Valor avulso">{(id) => <MoneyInput id={id} value={once} change={setOnce} />}</Field>
@@ -213,7 +214,7 @@ export function ActivityDialog({ deal, activity, day: startDay, title: startTitl
         <Field label="Tipo" wide>{() => <Picks label="Tipo" value={kind} choose={(next) => { if (fits.includes(title)) setTitle(""); setKind(next); }} options={ACTIVITIES.map((item) => ({ ...item, icon: <KindIcon kind={item.id} size={15} />, look: kindColor(item.id) }))} />}</Field>
         <Field label="O que fazer" wide>{(id) => <>{fits.length ? <Picks label="Sugestões" value={title} choose={setTitle} options={fits.map((item) => ({ id: item, label: item }))} /> : null}<input id={id} className="vz-input" maxLength={160} placeholder={PLAIN[kind] ? "Ou escreva outro" : "Ex.: preparar a proposta"} value={title} onChange={(event) => setTitle(event.target.value)} /></>}</Field>
         <Field label="Dia" wide>{() => <DayPick title="Dia" value={day} choose={setDay} days={nextDays(today)} />}</Field>
-        <Field label="Horário" wide>{() => <HourPick value={time} choose={setTime} empty="Sem hora" />}</Field>
+        <Field label="Horário" wide>{() => <><HourPick value={time} choose={setTime} empty="Sem hora" /><TakenHours deal={deal} day={day} time={time} kind={kind} stepId={activity?.id} /></>}</Field>
       </div>
     </Shell>
   );

@@ -151,7 +151,7 @@ function Note({ deal, event }: { deal: CrmDeal; event: CrmEvent }) {
   );
 }
 function Actions({ deal, detail, inChat }: { deal: CrmDeal; detail: CrmDetail | null; inChat?: boolean }) {
-  const { talkTo, schedule, win, lose, base, members } = useCrm();
+  const { talkTo, schedule, win, lose, base, members, full } = useCrm();
   const [noting, setNoting] = useState(false);
   const notes = useRef<HTMLDivElement>(null);
   const notesId = useId();
@@ -172,7 +172,7 @@ function Actions({ deal, detail, inChat }: { deal: CrmDeal; detail: CrmDetail | 
           : <><button type="button" className="crm-act" data-look="green" onClick={() => win(deal)}><i><Trophy size={18} /></i>Vendeu</button><button type="button" className="crm-act" data-look="red" onClick={() => lose(deal)}><i><ThumbsDown size={18} /></i>Não fechou</button></>
       ) : <button type="button" className="crm-act" onClick={() => void run({ action: "reabrir", dealId: deal.id })}><i><RotateCcw size={18} /></i>Reabrir</button>}
       {deal.status !== "ganho" && deal.funnel !== "recorrencia" ? null : deal.projectId ? <Link className="crm-act" data-look="violet" href={`${base}/projetos/${deal.projectId}`}><i><Folder size={18} /></i>Projeto</Link>
-        : <button type="button" className="crm-act" data-look="violet" disabled={busy} onClick={async () => { setBusy(true); await run({ action: "projeto", dealId: deal.id }); setBusy(false); }}><i><Folder size={18} /></i>Criar projeto</button>}
+        : !full ? null : <button type="button" className="crm-act" data-look="violet" disabled={busy} onClick={async () => { setBusy(true); await run({ action: "projeto", dealId: deal.id }); setBusy(false); }}><i><Folder size={18} /></i>Criar projeto</button>}
     </div>
     <div className="crm-jot" id={notesId} ref={notes} data-open={noting} inert={!noting}>
       <div>
@@ -426,6 +426,7 @@ function Tabs({ tabs, tab, choose, unread }: { tabs: Tab[]; tab: Tab; choose: (t
 function Remove({ deal, gone }: { deal: CrmDeal; gone: () => void }) {
   const run = useRun();
   const { confirm, ConfirmDialog } = useConfirm();
+  if (!useCrm().full) return null;
   return <><button type="button" className="pl-text crm-remove" data-danger onClick={async () => {
     if (!(await confirm({ title: `Apagar ${contactTitle(deal.contact)}?`, message: "Somem a ficha, as anotações e os próximos passos. A conversa do WhatsApp e o registro da autorização continuam guardados. Se só não fechou, use Não fechou.", confirmLabel: "Apagar lead", danger: true }))) return;
     if (!(await run({ action: "apagar", dealId: deal.id }))) gone();

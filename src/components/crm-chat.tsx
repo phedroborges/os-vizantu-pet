@@ -54,7 +54,7 @@ type View = (typeof VIEWS)[number]["id"] | (typeof GROUP_VIEWS)[number]["id"];
 export const dealOf = (deals: CrmDeal[], contactId: string | null) => (contactId ? deals.filter((deal) => deal.contactId === contactId).sort((a, b) => Number(b.status === "aberto") - Number(a.status === "aberto") || b.createdAt.localeCompare(a.createdAt))[0] : undefined);
 
 export function CrmChats({ changeLink, openId, choose, move }: { changeLink: (body: Record<string, unknown>) => Promise<string | undefined>; openId: string; choose: (id: string) => void; move: (deal: CrmDeal, stageId: string) => void }) {
-  const { data, link, request, reload, today, files, members, register, talkTo, say } = useCrm();
+  const { data, link, request, reload, today, files, members, full, register, talkTo, say } = useCrm();
   const [chats, setChats] = useState<CrmChat[] | null>(null);
   const [replies, setReplies] = useState<CrmReply[]>([]);
   const [problem, setProblem] = useState("");
@@ -127,7 +127,7 @@ export function CrmChats({ changeLink, openId, choose, move }: { changeLink: (bo
 
   return (
     <>
-      {link ? <LinkBar link={link} change={changeLink} /> : null}
+      {link && full ? <LinkBar link={link} change={changeLink} /> : null}
       {problem ? <div className="rl-alert" role="alert"><span>{problem}</span><button type="button" onClick={() => void load()}>Tentar de novo</button></div> : null}
       <section className="crm-talk" data-open={Boolean(open)} data-side={Boolean(open && side)}>
         <aside className="crm-list">
@@ -137,14 +137,14 @@ export function CrmChats({ changeLink, openId, choose, move }: { changeLink: (bo
               <PopoverContent align="end" sideOffset={7} className="choice-popup !p-0 !gap-0"><MenuTitle title="Nova conversa" close={() => setStarting(false)} />{callable.length ? <ChoiceList title="Lead" options={callable.map((item) => ({ id: item.id, label: contactTitle(item.contact), hint: showPhone(item.contact.phone), icon: <Avatar name={contactTitle(item.contact)} imageUrl={item.chat ? files.photo(item.chat.id) : null} size={32} /> }))} selected={[]} choose={(id) => { setStarting(false); talkTo(callable.find((item) => item.id === id)!); }} /> : null}<div className="choice-foot"><button type="button" onClick={() => { setStarting(false); register({ talk: true }); }}>Falar com um número novo</button></div></PopoverContent>
             </Popover>}
           </header>
-          <div className="os-segment crm-sections" role="group" aria-label="Conversas com">
+          {full ? <div className="os-segment crm-sections" role="group" aria-label="Conversas com">
             {[false, true].map((wanted) => { const count = unreadIn(wanted); return <button type="button" key={String(wanted)} aria-pressed={groups === wanted} onClick={() => { setSection({ groups: wanted, at: openId }); setPicked("todas"); }}>{wanted ? <UsersRound size={15} /> : <UserRound size={15} />}{wanted ? "Grupos" : "Pessoas"}{count ? <b>{count}<span className="sr-only"> com mensagem não lida</span></b> : null}</button>; })}
-          </div>
+          </div> : null}
           <SearchBox value={query} change={setQuery} label={groups ? "Buscar grupo" : "Buscar conversa"} placeholder={groups ? "Buscar grupo ou cliente" : "Buscar nome ou número"} />
           <div className="crm-views" role="group" aria-label="Mostrar">
             {views.map((item) => { const count = item.id === "todas" || item.id === "arquivadas" ? 0 : inside.filter((chat) => fits(chat, item.id)).length; return <button type="button" key={item.id} aria-pressed={view === item.id} onClick={() => setPicked(item.id)}>{item.label}{count ? ` ${count}` : ""}</button>; })}
             {groups ? null : <><ManyChoice title="Etiquetas" all="Etiqueta" value={tagIds} change={setTagIds} options={tagOptions(data.tags)} buttonClass="crm-viewpick"><Tag size={13} />{tagIds.length ? tagIds.length : ""}<span className="sr-only">Filtrar por etiqueta</span></ManyChoice>
-            <ManyChoice title="Responsável" all="Responsável" value={owners} change={setOwners} options={ownerFilterOptions(members)} buttonClass="crm-viewpick"><UserRound size={13} />{owners.length ? owners.length : ""}<span className="sr-only">Filtrar por responsável</span></ManyChoice></>}
+            {full ? <ManyChoice title="Responsável" all="Responsável" value={owners} change={setOwners} options={ownerFilterOptions(members)} buttonClass="crm-viewpick"><UserRound size={13} />{owners.length ? owners.length : ""}<span className="sr-only">Filtrar por responsável</span></ManyChoice> : null}</>}
           </div>
           {chats === null && !problem ? <VzLoading label="Abrindo conversas…" /> : null}
           <ul>

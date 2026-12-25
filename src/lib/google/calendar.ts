@@ -1,14 +1,17 @@
 import { createHash } from "node:crypto";
 import { decryptSecret, encryptSecret } from "../crypto-secrets";
 import { calendarEvents, type CalendarEvent } from "../crm/calendar";
+import { dayRange, type Busy } from "../crm/busy";
 import { loadCrm } from "../crm/storage";
+import { visibleCrm } from "../crm/visible";
 import { rolesQueVeem } from "../permissions";
 import { getSupabase } from "../supabase-client";
 import type { UserRole } from "../types";
 import { appUrl, GoogleError, googleReady, renewPass, revokeGoogle, type GoogleGrant } from "./oauth";
 
 // Leva a agenda do CRM para o Google Agenda da pessoa, num sentido só: o que muda
-// aqui muda lá. Fica numa agenda criada pelo sistema, a única que ele enxerga.
+// aqui muda lá. Fica numa agenda criada pelo sistema. Das outras ele só sabe as
+// horas ocupadas, para avisar antes de marcar em cima.
 
 type Sent = Record<string, string>;
 type Row = { member_id: string; email: string; refresh_token: string; calendar_id: string; events: Sent; problem: string | null; connected_at: string; synced_at: string | null };
@@ -94,13 +97,37 @@ export const removeCalendar = (memberId: string) => inTurn(memberId, async () =>
   await release(row);
 });
 
-async function passOf(row: Row): Promise<string | "caiu"> {
+async function passOf(row: Row, keep = true): Promise<string | "caiu"> {
   const known = passes.get(row.member_id);
   if (known && known.until > Date.now()) return known.value;
   const pass = await renewPass(decryptSecret(row.refresh_token));
   if (pass === "caiu") return "caiu";
-  passes.set(row.member_id, pass);
+  if (keep) passes.set(row.member_id, pass);
   return pass.value;
+}
+
+/** As horas ocupadas da pessoa num dia. Só lê, então não espera a vez dela: por isso
+ * também não guarda o passe, que poderia ser de uma conta que ela acabou de trocar. */
+export async function busyTimes(memberId: string, day: string): Promise<Busy> {
+  const row = await readCalendar(memberId);
+  if (!row) return { connected: false, busy: [] };
+  try {
+    const pass = await passOf(row, false);
+    if (pass === "caiu") return { connected: true, busy: [], reconnect: true };
+    const { from, to } = dayRange(day);
+    const answer = await call(pass, "freeBusy", "POST", { timeMin: from, timeMax: to, timeZone: "America/Sao_Paulo", items: [{ id: "primary" }] });
+    // Quem conectou antes desta permissão existir precisa conectar de novo.
+    if (answer.status === 403 && /insufficient/i.test(await answer.text())) return { connected: true, busy: [], reconnect: true };
+    if (!answer.ok) throw refused(answer);
+    const { calendars } = await answer.json() as { calendars?: Record<string, { busy?: { start: string; end: string }[]; errors?: { reason?: string }[] }> };
+    const mine = Object.values(calendars ?? {})[0];
+    if (!mine || mine.errors?.length) throw new GoogleError(`O Google não leu a agenda (${mine?.errors?.[0]?.reason ?? "vazio"}).`, 502);
+    return { connected: true, busy: (mine.busy ?? []).map(({ start, end }) => ({ from: new Date(start).toISOString(), to: new Date(end).toISOString() })) };
+  } catch (failure) {
+    // O Google falhou: quem está marcando segue, sabendo que não deu para conferir.
+    console.error("[google] horas ocupadas:", failure instanceof Error ? failure.message : "erro");
+    return { connected: true, busy: [], failed: true };
+  }
 }
 
 const versionOf = (event: CalendarEvent) => createHash("sha1").update(JSON.stringify(event)).digest("base64url");
@@ -165,7 +192,10 @@ async function syncOne(memberId: string, role: UserRole) {
   };
   const pass = await passOf(row);
   if (pass === "caiu") return save({ problem: LOST });
-  const events = calendarEvents(await loadCrm(), { id: memberId, owner: role === "dono" }, appUrl());
+  const [crm, members] = await Promise.all([loadCrm(), getSupabase().from("members").select("id, name")]);
+  if (members.error) throw new Error(members.error.message);
+  const names = new Map((members.data as { id: string; name: string }[]).map((member) => [member.id, member.name]));
+  const events = calendarEvents(visibleCrm(crm, { id: memberId, role }), memberId, names, appUrl());
   const { sent, problem, done } = await sendChanges(pass, row.calendar_id, row.events, events, (now) => save({ events: now }));
   await save({ events: sent, problem, ...(done ? { synced_at: new Date().toISOString() } : {}) });
 }

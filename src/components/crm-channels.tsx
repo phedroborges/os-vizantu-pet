@@ -22,7 +22,7 @@ const SPANS = [{ id: "mes", label: "Mês" }, { id: "ano", label: "Este ano" }, {
 type Pick = (patch: Partial<LeadFilter>) => void;
 
 export function CrmChannels({ showLeads, links }: { showLeads: Pick; links: () => void }) {
-  const { data, today, adjust } = useCrm();
+  const { data, today, adjust, full } = useCrm();
   const now = currentMonthKey();
   const [month, setMonth] = useState(now);
   const [span, setSpan] = useState<(typeof SPANS)[number]["id"]>("mes");
@@ -53,7 +53,7 @@ export function CrmChannels({ showLeads, links }: { showLeads: Pick; links: () =
           <h2>Vendido {span === "mes" ? `em ${shortMonth(month)}` : span === "ano" ? "este ano" : "até hoje"}</h2>
           <p className="fn-big"><Tally>{reais(sold)}</Tally></p>
           <p className="fn-move">{report.won.count ? worth(report.won) : "Nenhuma venda no período"}</p>
-          {span !== "mes" || funnel !== "aquisicao" ? null : goal ? <div className="crm-goal"><i role="progressbar" aria-label="Meta do mês" aria-valuemin={0} aria-valuemax={100} aria-valuenow={part}><b style={{ width: `${part}%` }} /></i><small><Target size={13} />{sold >= goal ? `Meta de ${reais(goal)} batida` : `${percent(sold, goal)}% da meta de ${reais(goal)}`}</small></div> : <button type="button" className="pl-text" onClick={adjust}><Target size={15} /> Definir meta do mês</button>}
+          {span !== "mes" || funnel !== "aquisicao" ? null : goal ? <div className="crm-goal"><i role="progressbar" aria-label="Meta do mês" aria-valuemin={0} aria-valuemax={100} aria-valuenow={part}><b style={{ width: `${part}%` }} /></i><small><Target size={13} />{sold >= goal ? `Meta de ${reais(goal)} batida` : `${percent(sold, goal)}% da meta de ${reais(goal)}`}</small></div> : full ? <button type="button" className="pl-text" onClick={adjust}><Target size={15} /> Definir meta do mês</button> : null}
         </div>
         <dl className="crm-kpis">{kpis.map(([Icon, look, label, value]) => <div key={label}><span className="crm-mark" data-look={look}><Icon size={17} /></span><dt>{label}</dt><dd><Tally>{value}</Tally></dd></div>)}</dl>
       </section>

@@ -48,6 +48,7 @@ export function CrmView({ initial, start = {}, members, me, base = "", request =
   const [toast, setToast] = useState<{ text: string; undo?: () => void; actionLabel?: string } | null>(null);
   const [link, setLink] = useState<WhatsappLink | null>(null);
   const today = todayIso();
+  const full = members.find((member) => member.id === me)?.role === "dono";
 
   // Onde a pessoa está fica no endereço: recarregar e voltar funcionam.
   const go = useCallback((next: Partial<Place>) => {
@@ -144,11 +145,11 @@ export function CrmView({ initial, start = {}, members, me, base = "", request =
   }, [inChats, talk, say, talkWith, request, reload]);
 
   const tools = useMemo<CrmTools>(() => ({
-    data, act, request, reload, members, me, base, today, files, link, say, talk, talkTo: (deal) => void talkTo(deal),
+    data, act, request, reload, members, me, full, base, today, files, link, say, talk, talkTo: (deal) => void talkTo(deal),
     peek: (lead) => { setAim(0); go({ lead }); }, tasks: (lead) => { setAim((n) => n + 1); go({ lead }); }, open: (lead) => go({ lead, page: true }),
     win: (deal) => setDialog({ kind: "ganhar", deal }), lose: (deal) => setDialog({ kind: "perder", deal }), schedule: (deal, day, title) => setDialog({ kind: "agendar", deal, day, title }),
     register: (from) => setDialog({ kind: "novo", ...from }), adjust: () => setDialog({ kind: "funil" }),
-  }), [data, act, request, reload, members, me, base, today, files, link, say, talk, talkTo, go]);
+  }), [data, act, request, reload, members, me, full, base, today, files, link, say, talk, talkTo, go]);
 
   const activeStages = funnelStages(data.stages, at.funnel);
   const funnelDeals = data.deals.filter((deal) => deal.funnel === at.funnel);
@@ -191,7 +192,7 @@ export function CrmView({ initial, start = {}, members, me, base = "", request =
                   <button type="button" onClick={() => { setFilter({ ...EMPTY_FILTER, status: "ganho", funnel: at.funnel }); go({ tab: "leads" }); }}><span><Trophy size={15} /> {at.funnel === "recorrencia" ? "Recompras no mês" : "Vendido no mês"}</span><strong><Tally>{reais(won.month + won.once)}</Tally></strong><small>{won.count ? worth(won) : "Nenhuma venda ainda"}</small></button>
                 </section>
                 {data.deals.length ? <CrmBoard funnel={at.funnel} filter={filter} setFilter={setFilter} move={(deal, stageId) => void move(deal, stageId)} current={at.lead} /> : (
-                  <div className="rl-empty pl-surface"><Kanban size={30} /><h2>O funil está pronto</h2><p>Quem preencher o formulário do site cai aqui sozinho. Se já tem uma lista de leads, importe a planilha.</p><div className="pl-actions"><button type="button" className="os-new" onClick={() => go({ tab: "leads" })}>Ir para Leads</button><button type="button" className="pc-manage" onClick={() => setDialog({ kind: "funil" })}>Ajustar funil</button></div></div>
+                  <div className="rl-empty pl-surface"><Kanban size={30} /><h2>O funil está pronto</h2><p>{full ? "Quem preencher o formulário do site cai aqui sozinho. Se já tem uma lista de leads, importe a planilha." : "Aqui aparecem os leads em que você é responsável."}</p>{full ? <div className="pl-actions"><button type="button" className="os-new" onClick={() => go({ tab: "leads" })}>Ir para Leads</button><button type="button" className="pc-manage" onClick={() => setDialog({ kind: "funil" })}>Ajustar funil</button></div> : null}</div>
                 )}
               </>
             ) : at.tab === "leads" ? <CrmLeads filter={filter} setFilter={setFilter} current={at.lead} />

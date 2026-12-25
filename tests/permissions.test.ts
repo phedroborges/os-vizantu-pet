@@ -45,10 +45,14 @@ describe("o que cada cargo enxerga", () => {
     }
   });
 
+  it("todo mundo da equipe entra no CRM, menos o login da IA", () => {
+    expect(rolesQueVeem("crm")).toEqual(["dono", "gestor", "social_media", "diretor_criativo"]);
+  });
+
   it("membros e conexões de IA não saem do dono, e a base é de toda a equipe", () => {
     expect(rolesQueVeem("membros")).toEqual(["dono"]);
     for (const cargo of CARGOS) {
-      expect(abasDeConfiguracoes(cargo), cargo).toEqual(cargo === "dono" ? ["perfil", "membros", "conhecimento", "ias", "integracoes"] : ["perfil", "conhecimento"]);
+      expect(abasDeConfiguracoes(cargo), cargo).toEqual(cargo === "dono" ? ["perfil", "membros", "conhecimento", "ias", "integracoes"] : cargo === "agente" ? ["perfil", "conhecimento"] : ["perfil", "conhecimento", "integracoes"]);
       for (const area of ["membros", "conhecimento"] as AppArea[]) expect(apareceNoMenu(cargo, area), area).toBe(false);
       expect(apareceNoMenu(cargo, "configuracoes"), cargo).toBe(true);
     }

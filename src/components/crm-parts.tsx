@@ -131,7 +131,7 @@ export function IconPick<T extends string>({ value, options, choose, draw, color
 type TagDraft = { tagId?: string; name: string; color: LookColor; icon: TagIconId };
 /** Marca, cria, muda e apaga etiquetas sem sair do lugar. */
 export function TagMenu({ selected, toggle, children, className = "crm-tagadd" }: { selected: string[]; toggle: (tagId: string, on: boolean) => unknown; children?: ReactNode; className?: string }) {
-  const { data: { tags }, act } = useCrm();
+  const { data: { tags }, act, full } = useCrm();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [draft, setDraft] = useState<TagDraft | null>(null);
@@ -181,7 +181,7 @@ export function TagMenu({ selected, toggle, children, className = "crm-tagadd" }
               <ul>
                 {shown.map((tag) => {
                   const on = selected.includes(tag.id);
-                  return <li key={tag.id}><button type="button" aria-pressed={on} onClick={() => void toggle(tag.id, !on)}><CompletionMark done={on} filled /><TagPill tag={tag} /></button><button type="button" className="crm-icon" aria-label={`Mudar a etiqueta ${tag.name}`} title="Mudar" onClick={() => setDraft({ tagId: tag.id, name: tag.name, color: tag.color, icon: tag.icon })}><Pencil size={14} /></button></li>;
+                  return <li key={tag.id}><button type="button" aria-pressed={on} onClick={() => void toggle(tag.id, !on)}><CompletionMark done={on} filled /><TagPill tag={tag} /></button>{full ? <button type="button" className="crm-icon" aria-label={`Mudar a etiqueta ${tag.name}`} title="Mudar" onClick={() => setDraft({ tagId: tag.id, name: tag.name, color: tag.color, icon: tag.icon })}><Pencil size={14} /></button> : null}</li>;
                 })}
               </ul>
             ) : null}
@@ -205,7 +205,7 @@ export function DealTags({ deal, max }: { deal: CrmDeal; max?: number }) {
 
 const ownerOptions = (members: ReturnType<typeof useCrm>["members"], value?: string | null): TaskOption[] => [
   { id: "", label: "Sem responsável", icon: <i><UserRound size={16} /></i> },
-  ...members.filter((member) => member.active || member.id === value).map((member) => ({ id: member.id, label: member.name, icon: <Avatar name={member.name} imageUrl={member.avatarUrl} size={30} /> })),
+  ...members.filter((member) => (member.active && member.role !== "agente") || member.id === value).map((member) => ({ id: member.id, label: member.name, icon: <Avatar name={member.name} imageUrl={member.avatarUrl} size={30} /> })),
 ];
 export function OwnerChoice({ value, choose, buttonClass = "pc-select", children }: { value: string | null; choose: (id: string | null) => void; buttonClass?: string; children?: ReactNode }) {
   const { members } = useCrm();
@@ -217,7 +217,9 @@ export function OwnerChoice({ value, choose, buttonClass = "pc-select", children
   );
 }
 export function DealOwner({ deal, buttonClass, children }: { deal: CrmDeal; buttonClass?: string; children?: ReactNode }) {
-  const { act, say } = useCrm();
+  const { act, say, full } = useCrm();
+  // Quem atende é o dono que decide.
+  if (!full) return <span className={buttonClass}>{children}</span>;
   return <OwnerChoice value={deal.ownerId} buttonClass={buttonClass} choose={async (ownerId) => { const { error } = await act({ action: "responsavel", dealId: deal.id, ownerId }); if (error) say(error); }}>{children}</OwnerChoice>;
 }
 export const channelOptions = (ids: string[] = Object.keys(CHANNELS)): TaskOption[] => ids.map((id) => ({ id, label: channelInfo(id).label, group: channelInfo(id).paid ? "Anúncio" : "Sem anúncio", icon: <ChannelMark id={id} size={28} /> })).sort((a, b) => a.group.localeCompare(b.group));
