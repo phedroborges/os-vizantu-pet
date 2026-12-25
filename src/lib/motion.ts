@@ -81,7 +81,7 @@ export function leaveGhost(node: HTMLElement) {
     for (const [item, top] of scrolled) item.scrollTop = top;
     const box = ghost.dataset.slot === "dialog-content-ghost";
     ghost
-      .animate(box ? { opacity: [1, 0], transform: ["none", "translateY(14px) scale(0.97)"] } : { opacity: [1, 0] }, { duration: 170, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "forwards" })
+      .animate(ghost.dataset.side ? { transform: ["none", "translateX(100%)"] } : box ? { opacity: [1, 0], transform: ["none", "translateY(14px) scale(0.97)"] } : { opacity: [1, 0] }, ghost.dataset.side ? { duration: 240, easing: "cubic-bezier(0.32, 0.72, 0, 1)", fill: "forwards" } : { duration: 170, easing: "cubic-bezier(0.23, 1, 0.32, 1)", fill: "forwards" })
       .finished.catch(() => undefined)
       .finally(() => ghost.remove());
   });

@@ -1689,6 +1689,78 @@
     font-size: 14px;
   }
 }
+.os-task-detail .task-opening {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 28px;
+  text-align: center;
+}
+.os-task-detail .task-panel-swap svg {
+  animation: vz-fade 0.2s ease;
+}
+@media (max-width: 800px) {
+  .os-task-detail .task-modal-head .task-panel-swap {
+    display: none;
+  }
+}
+/* Na barra lateral, como a ficha do lead: uma coluna só. */
+.os-task-detail[data-slot="dialog-content"][data-side] {
+  inset: 0 0 0 auto;
+  z-index: 40;
+  width: min(560px, 100vw) !important;
+  height: 100dvh;
+  max-height: none;
+  translate: 0 0;
+  border-left: 1px solid var(--rule);
+  border-radius: 0;
+  background: var(--vz-panel);
+  box-shadow: -18px 0 50px #0a04231c;
+}
+.os-task-detail[data-side] .task-modal-head {
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 0;
+  padding: 16px 20px 14px;
+}
+.os-task-detail[data-side] .meta-title-input {
+  flex: 1 0 calc(100% - 92px);
+  margin-right: 44px;
+  font-size: 21px;
+}
+.os-task-detail[data-side] .task-save-status {
+  margin-right: auto;
+}
+.os-task-detail[data-side] [data-slot="dialog-close"] {
+  top: 18px;
+  right: 16px;
+}
+.os-task-detail[data-side] .task-gaps {
+  padding: 12px 20px 0;
+}
+.os-task-detail[data-side] .task-modal-split,
+.os-task-detail[data-side] .task-modal-split[data-activity="true"] {
+  display: block;
+  overflow: auto;
+  padding: 10px 0 20px;
+}
+.os-task-detail[data-side] :is(.task-modal-pane-meta, .task-modal-pane-desc) {
+  padding: 6px 22px;
+  border: 0;
+  overflow: visible;
+}
+.os-task-detail[data-side] .task-modal-split[data-activity="true"] :is(.task-modal-pane-meta, .task-modal-pane-desc) {
+  display: none;
+}
+.os-task-detail[data-side] .task-activity-pane {
+  position: static;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  box-shadow: none;
+}
 .date-choice .os-pick {
   --display: OsDisplay, sans-serif;
   padding: 10px 16px 12px;

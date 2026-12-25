@@ -71,7 +71,7 @@ function ChatDock({ deal, folded, leaving, show, close, fold }: { deal: CrmDeal;
           <span>{shut}</span>
         </header>
       ) : (
-        <LeadChat deal={deal} chatId={deal.chat!.id} opened={() => undefined} small
+        <LeadChat deal={deal} chatId={deal.chat!.id} small
           head={<button type="button" className="crm-chatwho" title="Ver ficha do lead" onClick={() => { show(); if (window.matchMedia("(max-width: 860px)").matches) fold(true); }}>{who}</button>}
           tail={<><button type="button" className="crm-icon" aria-label="Minimizar" title="Minimizar" onClick={() => fold(true)}><Minus size={17} /></button><button type="button" className="crm-icon" aria-label="Abrir em Conversas" title="Abrir em Conversas" onClick={() => talk(deal.chat!.id)}><Maximize2 size={15} /></button>{shut}</>} />
       )}

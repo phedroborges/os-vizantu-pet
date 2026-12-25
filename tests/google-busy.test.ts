@@ -9,34 +9,44 @@ const at = (time: string, day = DAY) => new Date(`${day}T${time}:00-03:00`).toIS
 const span = (from: string, to: string) => ({ from: at(from), to: at(to) });
 const ME = "11111111-1111-4111-8111-111111111111", OTHER = "21111111-1111-4111-8111-111111111111", NOBODY = "31111111-1111-4111-8111-111111111111";
 
-let role = "dono", inCrm = true;
+let role = "dono", inCrm = true, allowed = true;
 vi.mock("@/lib/authz", () => ({ requireUser: async () => (inCrm ? { id: ME, role } : NextResponse.json({}, { status: 403 })), isResponse: (value: unknown) => value instanceof NextResponse }));
 vi.mock("@/lib/crypto-secrets", () => ({ decryptSecret: (value: string) => value, encryptSecret: (value: string) => value }));
-vi.mock("@/lib/supabase-client", () => ({ getSupabase: () => ({ from: () => ({ select: () => ({ eq: (_: string, id: string) => ({ maybeSingle: async () => ({ data: id === NOBODY ? null : { member_id: id, refresh_token: "permissao", events: {} }, error: null }) }) }) }) }) }));
+vi.mock("@/lib/supabase-client", () => ({ getSupabase: () => ({ from: () => ({ select: () => ({ eq: (_: string, id: string) => ({ maybeSingle: async () => ({ data: id === NOBODY ? null : { member_id: id, refresh_token: "permissao", events: {}, reads_events: allowed }, error: null }) }) }) }) }) }));
 
+const meeting = (from: string, to: string, more = {}) => ({ id: `e${from}`, start: { dateTime: `${DAY}T${from}:00-03:00` }, end: { dateTime: `${DAY}T${to}:00-03:00` }, ...more });
 let google: () => Response = () => new Response(null, { status: 500 });
 let token: () => Response = () => Response.json({ access_token: "passe", expires_in: 3600 });
 const asked = vi.fn();
 beforeEach(() => {
-  role = "dono"; inCrm = true; asked.mockClear();
+  role = "dono"; inCrm = true; allowed = true; asked.mockClear();
   token = () => Response.json({ access_token: "passe", expires_in: 3600 });
-  google = () => Response.json({ calendars: { primary: { busy: [{ start: "2026-12-28T14:00:00-03:00", end: "2026-12-28T15:00:00-03:00" }] } } });
+  google = () => Response.json({ items: [meeting("14:00", "15:00")] });
   vi.stubEnv("GOOGLE_OAUTH_CLIENT_ID", "id"); vi.stubEnv("GOOGLE_OAUTH_CLIENT_SECRET", "segredo");
-  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => { if (url.includes("oauth2")) return token(); asked(url, JSON.parse(String(init.body))); return google(); });
+  vi.stubGlobal("fetch", async (url: string) => { if (url.includes("oauth2")) return token(); asked(url); return google(); });
 });
-const busyTimes = async (id = ME) => (await import("@/lib/google/calendar")).busyTimes(id, DAY);
+const busyTimes = async (id = ME, except = "") => (await import("@/lib/google/events")).busyTimes(id, DAY, except);
 
 it("pede só as horas ocupadas do dia de Brasília", async () => {
   expect(await busyTimes()).toEqual({ connected: true, busy: [span("14:00", "15:00")] });
-  expect(asked).toHaveBeenCalledWith("https://www.googleapis.com/calendar/v3/freeBusy", { timeMin: "2026-12-28T03:00:00.000Z", timeMax: "2026-12-29T03:00:00.000Z", timeZone: "America/Sao_Paulo", items: [{ id: "primary" }] });
+  const url = new URL(asked.mock.calls[0][0]);
+  expect([url.pathname, url.searchParams.get("timeMin"), url.searchParams.get("timeMax")]).toEqual(["/calendar/v3/calendars/primary/events", "2026-12-28T03:00:00.000Z", "2026-12-29T03:00:00.000Z"]);
+  // A reunião que está sendo mudada não bate com ela mesma.
+  expect((await busyTimes(ME, "e14:00")).busy).toEqual([]);
+});
+it("livre, cancelado e recusado não ocupam; o dia inteiro ocupa", async () => {
+  google = () => Response.json({ items: [meeting("08:00", "09:00", { transparency: "transparent" }), meeting("09:00", "10:00", { status: "cancelled" }), meeting("10:00", "11:00", { attendees: [{ self: true, responseStatus: "declined" }] }), { id: "dia", start: { date: DAY }, end: { date: "2026-12-29" } }] });
+  expect((await busyTimes()).busy).toEqual([dayRange(DAY)]);
 });
 it("sem conexão não chama o Google", async () => {
   expect(await busyTimes(NOBODY)).toEqual({ connected: false, busy: [] });
   expect(asked).not.toHaveBeenCalled();
 });
 it("sem a permissão nova, ou com a conexão caída, pede para conectar de novo", async () => {
-  google = () => Response.json({ error: { code: 403, message: "Request had insufficient authentication scopes.", errors: [{ reason: "insufficientPermissions" }] } }, { status: 403 });
+  allowed = false;
   expect(await busyTimes()).toEqual({ connected: true, busy: [], reconnect: true });
+  expect(asked).not.toHaveBeenCalled();
+  allowed = true;
   token = () => Response.json({ error: "invalid_grant" }, { status: 400 });
   expect(await busyTimes()).toEqual({ connected: true, busy: [], reconnect: true });
 });
@@ -46,7 +56,6 @@ it("falha do Google não vira erro nem pedido de conexão", async () => {
   for (const answer of [
     () => new Response(null, { status: 503 }),
     () => Response.json({ error: { errors: [{ reason: "rateLimitExceeded" }] } }, { status: 403 }),
-    () => Response.json({ calendars: { primary: { errors: [{ reason: "internalError" }], busy: [] } } }),
     () => { throw new Error("tempo"); },
   ]) { google = answer; expect(await busyTimes()).toEqual(failed); }
   token = () => new Response(null, { status: 500 });

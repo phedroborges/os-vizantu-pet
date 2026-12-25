@@ -18,9 +18,13 @@ export type CrmContact = {
 };
 
 /** O que veio no endereço quando a pessoa entrou no site. */
-export type Origin = Partial<Record<"utm_source" | "utm_medium" | "utm_campaign" | "utm_content" | "utm_term" | "fbclid" | "gclid" | "ttclid" | "referrer" | "pagina_entrada", string>>;
+export type Origin = Partial<Record<"utm_source" | "utm_medium" | "utm_campaign" | "utm_content" | "utm_term" | "fbclid" | "gclid" | "ttclid" | "referrer" | "pagina_entrada" | /** O aplicativo em que o site foi aberto. */ "app", string>>;
 
-export type CrmActivity = { id: string; dealId: string; kind: ActivityKind; title: string; dueOn: string; dueTime: string | null; doneAt: string | null };
+export type CrmActivity = {
+  id: string; dealId: string; kind: ActivityKind; title: string; dueOn: string; dueTime: string | null; doneAt: string | null;
+  /** Só a reunião: quanto dura, quem foi convidado e o evento dela no Google. */
+  minutes?: number | null; guests?: string[]; meetUrl?: string | null; googleEventId?: string | null; googleMemberId?: string | null;
+};
 
 export type FormState = "parcial" | "completo" | "desistiu";
 export type CrmForm = {

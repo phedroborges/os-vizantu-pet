@@ -54,7 +54,7 @@ type View = (typeof VIEWS)[number]["id"] | (typeof GROUP_VIEWS)[number]["id"];
 export const dealOf = (deals: CrmDeal[], contactId: string | null) => (contactId ? deals.filter((deal) => deal.contactId === contactId).sort((a, b) => Number(b.status === "aberto") - Number(a.status === "aberto") || b.createdAt.localeCompare(a.createdAt))[0] : undefined);
 
 export function CrmChats({ changeLink, openId, choose, move }: { changeLink: (body: Record<string, unknown>) => Promise<string | undefined>; openId: string; choose: (id: string) => void; move: (deal: CrmDeal, stageId: string) => void }) {
-  const { data, link, request, reload, today, files, members, full, register, talkTo, say } = useCrm();
+  const { data, link, request, reload, today, files, members, full, register, enroll, talkTo, say } = useCrm();
   const [chats, setChats] = useState<CrmChat[] | null>(null);
   const [replies, setReplies] = useState<CrmReply[]>([]);
   const [problem, setProblem] = useState("");
@@ -121,7 +121,7 @@ export function CrmChats({ changeLink, openId, choose, move }: { changeLink: (bo
     ...(chat.isGroup ? [] : [{ label: chat.pinned ? "Desafixar" : "Fixar no topo", Icon: chat.pinned ? PinOff : Pin, run: () => pin(chat) }]),
     ...(chat.unread ? [] : [{ label: "Marcar como não lida", Icon: MailOpen, run: () => { if (chat.id === openId) choose(""); void change(chat, { action: "naoLida" }); } }]),
     { label: chat.archived ? "Tirar do arquivo" : "Arquivar", Icon: chat.archived ? ArchiveRestore : Archive, run: () => { if (chat.id === openId) choose(""); void change(chat, { action: "arquivar", archived: !chat.archived }, chat.isGroup ? (chat.archived ? "Grupo de volta à lista" : "Grupo arquivado") : chat.archived ? "Conversa de volta à lista" : "Conversa arquivada"); } },
-    ...(chat.isGroup || deals.get(chat.id) ? [] : [{ label: "Colocar no funil", Icon: UserPlus, run: () => register({ chat }) }]),
+    ...(chat.isGroup || deals.get(chat.id) ? [] : [{ label: "Colocar no funil", Icon: UserPlus, run: () => { choose(chat.id); setSide(true); void enroll(chat); } }]),
   ];
   const callable = data.deals.filter((item, index, all) => item.contact.phone && all.findIndex((other) => other.contactId === item.contactId) === index);
 
@@ -203,14 +203,15 @@ function GroupSide({ chat, name, close }: { chat: CrmChat; name: string; close: 
 }
 /** Quem escreveu e ainda não está no CRM. */
 function Stranger({ chat, name, close }: { chat: CrmChat; name: string; close: () => void }) {
-  const { register, files } = useCrm();
+  const { enroll, files } = useCrm();
+  const [busy, setBusy] = useState(false);
   return (
     <div className="crm-stranger">
       <button type="button" className="crm-icon" aria-label="Fechar painel" onClick={close}><X size={18} /></button>
       <Avatar name={name} imageUrl={files.photo(chat.id)} size={96} />
       <h2>{name}</h2><p>{showPhone(chat.phone)}</p>
       {chat.ad ? <div className="crm-adcard"><ChannelMark id="meta_ads" size={32} /><span><small>Chegou por um anúncio</small><b>{chat.ad.title || chat.ad.body || "Anúncio da Meta"}</b></span></div> : null}
-      <button type="button" className="os-new" onClick={() => register({ chat })}><UserPlus size={16} /> Colocar no funil</button>
+      <button type="button" className="os-new" disabled={busy} onClick={async () => { setBusy(true); await enroll(chat); setBusy(false); }}><UserPlus size={16} /> {busy ? "Colocando…" : "Colocar no funil"}</button>
       <small><MessageCircle size={13} /> Ainda não é um lead. Se for fornecedor ou amigo, deixe como está.</small>
     </div>
   );

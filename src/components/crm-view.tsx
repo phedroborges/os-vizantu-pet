@@ -1,6 +1,6 @@
 "use client";
 import { CalendarDays, ContactRound, Kanban, Link2, MessagesSquare, Plus, Sparkles, TrendingUp, Trophy, Waypoints, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CrmAgenda } from "@/components/crm-agenda";
 import { CrmBoard } from "@/components/crm-board";
 import { CrmChannels } from "@/components/crm-channels";
@@ -18,8 +18,9 @@ import { CrmLinks } from "@/components/crm-links";
 import { worth } from "@/components/crm-parts";
 import { reais } from "@/components/finance-month";
 import { celebrateFrom } from "@/lib/celebrate";
-import { attention, forecast, funnelLabel, funnelStages, inPeriod, openActivities, sum } from "@/lib/crm/figures";
+import { attention, forecast, funnelLabel, funnelStages, inPeriod, nextStage, openActivities, sum } from "@/lib/crm/figures";
 import { CRM_FUNNELS, type CrmChat, type CrmData, type CrmDeal, type CrmFunnel, type WhatsappLink } from "@/lib/crm/types";
+import { normalizePhone, showPhone } from "@/lib/crm/phone";
 import { currentMonthKey, todayIso } from "@/lib/dates";
 import { networkError, responseError } from "@/lib/request-error";
 import { jsonBody, sendRequest, type SendRequest } from "@/lib/send-request";
@@ -35,7 +36,7 @@ const tabOf = (id: string | null | undefined): CrmTab => (id === "resultados" ? 
 const funnelOf = (id: string | null | undefined): CrmFunnel => (id === "recorrencia" ? "recorrencia" : "aquisicao");
 export type CrmStart = { aba?: string; funil?: string; lead?: string; ficha?: string; conversa?: string };
 type Place = { tab: CrmTab; funnel: CrmFunnel; lead: string; page: boolean; chat: string };
-type Dialog = { kind: "novo"; chat?: CrmChat; stageId?: string; funnel?: CrmFunnel; talk?: boolean } | { kind: "ganhar" | "perder"; deal: CrmDeal } | { kind: "agendar"; deal: CrmDeal; day?: string; title?: string } | { kind: "funil" } | null;
+type Dialog = { kind: "novo"; stageId?: string; funnel?: CrmFunnel; talk?: boolean } | { kind: "ganhar" | "perder"; deal: CrmDeal } | { kind: "agendar"; deal: CrmDeal; day?: string; title?: string } | { kind: "funil" } | null;
 
 export function CrmView({ initial, start = {}, members, me, base = "", request = sendRequest, files = serverFiles }: { initial: CrmData; start?: CrmStart; members: CrmMember[]; me: string; base?: string; request?: SendRequest; files?: CrmFiles }) {
   const [data, setData] = useState(initial);
@@ -144,12 +145,29 @@ export function CrmView({ initial, start = {}, members, me, base = "", request =
     setDocks((current) => withDock(current, deal.id));
   }, [inChats, talk, say, talkWith, request, reload]);
 
+  const enrolling = useRef(new Set<string>());
+  const enroll = useCallback(async (chat: CrmChat) => {
+    if (enrolling.current.has(chat.id)) return;
+    enrolling.current.add(chat.id);
+    const number = normalizePhone(chat.phone ?? ""), phone = number ? showPhone(number) : "";
+    // Já escreveu: entra na etapa seguinte à de quem acabou de chegar.
+    const first = funnelStages(data.stages, "aquisicao")[0];
+    const stageId = first && (nextStage(data.stages, first) ?? first).id;
+    const name = chat.name?.trim() || phone || showPhone(chat.phone) || "Sem nome";
+    const { error, dealId, existed } = await act({ action: "criar", chatId: chat.id, contact: { name, phone }, channel: chat.ad ? "meta_ads" : "whatsapp", stageId, ownerId: data.settings.defaultOwnerId ?? me });
+    enrolling.current.delete(chat.id);
+    if (error) return say(error);
+    // Na aba Conversas a barra do lead aparece ao lado da conversa, sozinha.
+    if (!inChats) go({ lead: String(dealId) });
+    say(existed ? `${name} já estava no funil` : `${name} entrou no funil`, existed || !full ? undefined : () => void act({ action: "apagar", dealId }));
+  }, [act, data.stages, data.settings.defaultOwnerId, me, full, inChats, go, say]);
+
   const tools = useMemo<CrmTools>(() => ({
     data, act, request, reload, members, me, full, base, today, files, link, say, talk, talkTo: (deal) => void talkTo(deal),
     peek: (lead) => { setAim(0); go({ lead }); }, tasks: (lead) => { setAim((n) => n + 1); go({ lead }); }, open: (lead) => go({ lead, page: true }),
     win: (deal) => setDialog({ kind: "ganhar", deal }), lose: (deal) => setDialog({ kind: "perder", deal }), schedule: (deal, day, title) => setDialog({ kind: "agendar", deal, day, title }),
-    register: (from) => setDialog({ kind: "novo", ...from }), adjust: () => setDialog({ kind: "funil" }),
-  }), [data, act, request, reload, members, me, full, base, today, files, link, say, talk, talkTo, go]);
+    enroll, register: (from) => setDialog({ kind: "novo", ...from }), adjust: () => setDialog({ kind: "funil" }),
+  }), [data, act, request, reload, members, me, full, base, today, files, link, say, talk, talkTo, enroll, go]);
 
   const activeStages = funnelStages(data.stages, at.funnel);
   const funnelDeals = data.deals.filter((deal) => deal.funnel === at.funnel);
@@ -202,7 +220,7 @@ export function CrmView({ initial, start = {}, members, me, base = "", request =
         )}
         {drawn ? <LeadDrawer deal={drawn} leaving={leaving} aim={aim} move={move} close={() => go({ tab: at.tab, funnel: at.funnel, chat: at.chat })} /> : null}
         <ChatDocks docks={inChats ? NO_DOCKS : docks} change={setDocks} beside={Boolean(peeked)} show={(lead) => go(at.page ? { lead, page: true } : { lead })} />
-        {dialog?.kind === "novo" ? <NewLead chat={dialog.chat} stageId={dialog.stageId} funnel={dialog.funnel ?? at.funnel} close={close} done={(id, chat, contactId) => { close(); if (dialog.talk && contactId) void talkWith(contactId); else go(chat ? { tab: "conversas", chat: chat.id } : { lead: id }); }} /> : null}
+        {dialog?.kind === "novo" ? <NewLead stageId={dialog.stageId} funnel={dialog.funnel ?? at.funnel} close={close} done={(id, contactId) => { close(); if (dialog.talk && contactId) void talkWith(contactId); else go({ lead: id }); }} /> : null}
         {dialog?.kind === "ganhar" ? <WinDialog deal={dialog.deal} close={close} done={(nextDeal) => {
           const deal = dialog.deal;
           close();

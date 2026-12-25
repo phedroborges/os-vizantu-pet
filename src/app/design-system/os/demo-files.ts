@@ -68,7 +68,7 @@ export function googleRequest(method: string, body: { links?: Record<string, str
 export function agendaRequest(method: string) {
   const on = readDemo<boolean>("demo-google-agenda", false);
   const now = new Date().toISOString();
-  if (method === "GET") return Response.json({ ready: true, ...(on ? { email: "voce@exemplo.test", connectedAt: now, syncedAt: now, count: 7 } : {}) } satisfies AgendaState);
+  if (method === "GET") return Response.json({ ready: true, ...(on ? { email: "voce@exemplo.test", connectedAt: now, syncedAt: now, count: 7, meetings: true } : {}) } satisfies AgendaState);
   writeDemo("demo-google-agenda", method === "POST");
   return Response.json({ ok: true });
 }

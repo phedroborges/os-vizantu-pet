@@ -13,7 +13,9 @@ import {
   ImagePlus,
   Link2,
   Loader2,
+  Maximize2,
   Package,
+  PanelRight,
   Pencil,
   Plus,
   Share2,
@@ -23,7 +25,8 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useTaskPanel } from "@/lib/use-task-panel";
 import { ProjectSelect } from "./project-choice";
 import { MetaRow } from "@/components/meta-row";
 import { TagPicker } from "@/components/tag-picker";
@@ -91,6 +94,8 @@ const NO_ASSIGNEE = "none";
 const NO_CAPTACAO = "none";
 const NO_PROJECT = "none";
 const AUTOSAVE_DEBOUNCE_MS = 700;
+/** O que dá para mudar pela lista, sem abrir a tarefa. */
+const LIST_FIELDS = ["projectId", "name", "dueDate", "assigneeId", "assigneeSource", "driveLink", "formatTagIds", "channelTagIds", "status"] as const;
 const ACTIVITY_LABELS: Record<string, string> = {
   created: "Criação",
   name: "Título",
@@ -176,8 +181,9 @@ export function TaskModal({
   canDelete = true,
   preview = false,
   currentUserId,
+  listed,
   onClose,
-  onSaved,
+  onSaved: tellList,
   onDeleted,
   onDuplicated,
   onTagCreated,
@@ -197,6 +203,8 @@ export function TaskModal({
   canDelete?: boolean;
   preview?: boolean;
   currentUserId: string;
+  /** A mesma tarefa, como está na lista agora. */
+  listed?: Task;
   onClose: () => void;
   onSaved: (task: Task) => void;
   onDeleted: (id: string) => void;
@@ -227,6 +235,27 @@ export function TaskModal({
   // O timer lê o histórico daqui: a faixa muda no clique, antes de o servidor responder.
   const [history, setHistory] = useState(task?.statusHistory ?? []);
   const { confirm, ConfirmDialog } = useConfirm();
+  const { side, swap } = useTaskPanel(preview);
+
+  // Com a tarefa na lateral dá para mexer nela também pela lista. O que mudou lá
+  // entra aqui, menos no campo que a pessoa está editando.
+  const [seen, setSeen] = useState(listed);
+  const [own, setOwn] = useState<Task>();
+  if (listed && listed !== seen) {
+    setSeen(listed);
+    if (seen && listed !== own) {
+      const was = draftFromTask(seen, defaultProjectId, currentUserId), now = draftFromTask(listed, defaultProjectId, currentUserId);
+      const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+      const changed = LIST_FIELDS.filter((key) => !same(was[key], now[key]) && same(draft[key], was[key]));
+      if (changed.length) setDraft({ ...draft, ...Object.fromEntries(changed.map((key) => [key, now[key]])) });
+      if (!same(seen.statusHistory, listed.statusHistory)) setHistory(listed.statusHistory);
+    }
+  }
+
+  function onSaved(saved: Task) {
+    setOwn(saved);
+    tellList(saved);
+  }
 
   // Refs (não state) pra evitar corrida entre o autosave debounced e uma
   // criação/atualização ainda em andamento — persist() sempre lê o valor
@@ -627,11 +656,6 @@ export function TaskModal({
 
   return (
     <>
-      <Dialog open onOpenChange={(open) => !open && onClose()}>
-        <DialogContent
-          className="os-task-detail flex flex-col gap-0 overflow-hidden p-0"
-          showCloseButton
-        >
           <DialogHeader className="modal-head task-modal-head">
             {currentProject && (
               <Avatar
@@ -679,6 +703,9 @@ export function TaskModal({
                 {linkCopied ? <Check size={17} /> : <Share2 size={17} />}
               </button>
             ) : null}
+            <button type="button" className="crm-icon task-panel-swap" onClick={swap} title={side ? "Abrir na tela grande" : "Abrir na lateral"} aria-label={side ? "Abrir na tela grande" : "Abrir na lateral"}>
+              {side ? <Maximize2 size={17} key="tela" /> : <PanelRight size={17} key="lateral" />}
+            </button>
             {isEditing && (
               <button
                 className="activity-toggle"
@@ -995,8 +1022,6 @@ export function TaskModal({
               onRestored={applyRestored}
             />
           ) : null}
-        </DialogContent>
-      </Dialog>
       {ConfirmDialog}
     </>
   );

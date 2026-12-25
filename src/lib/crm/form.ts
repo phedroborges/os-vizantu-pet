@@ -1,6 +1,6 @@
 // O que chega do formulário do site. O endereço é público, então nada aqui é
 // confiável: só passa o que tem o formato combinado, no tamanho combinado.
-import { channelOf, cleanOrigin } from "./origin";
+import { appOf, channelOf, cleanOrigin, siteChannel } from "./origin";
 import { normalizePhone, phoneKey } from "./phone";
 
 /** De onde o formulário pode ser enviado. */
@@ -35,7 +35,9 @@ export function readForm(raw: unknown, ip?: string, now = Date.now()): { input: 
   const consentText = text(accepted.texto, 1500);
   if (accepted.aceito !== true || !consentText) return { error: "Faltou a autorização." };
   const at = Date.parse(String(accepted.aceito_em));
-  const origin = cleanOrigin(body.origem);
+  const app = appOf(text(accepted.navegador, 400));
+  const origin = { ...cleanOrigin(body.origem), ...(app ? { app } : {}) };
+  const { channel, paid } = channelOf(origin);
   const step = whole(body.etapa, 1);
   const contact: FormInput["contact"] = {
     name, phone, phone_key: phoneKey(phone), email: text(data.email, 160)?.toLowerCase(), business: text(data.negocio, 120), types: list(data.tipo),
@@ -47,7 +49,7 @@ export function readForm(raw: unknown, ip?: string, now = Date.now()): { input: 
       answers: Object.fromEntries(Object.entries({ nome: contact.name, whatsapp: contact.phone, email: contact.email, negocio: contact.business, tipo: contact.types, cidade: contact.city, uf: contact.uf, funcionarios: contact.team, problemas: contact.pains, faturamento: contact.revenue, ciente: text(data.ciente, 80) }).filter(([, value]) => value && value.length)),
       // O relógio é do aparelho da pessoa: hora sem sentido vira a do servidor, que não muda entre as etapas.
       consent: { text: consentText, policy: text(accepted.politica, 200), policy_version: text(accepted.politica_versao, 40), accepted_at: new Date(Number.isFinite(at) && Math.abs(now - at) < 400 * 86_400_000 ? at : 0).toISOString(), timezone: text(accepted.fuso, 60), place: text(accepted.onde, 80), page: text(accepted.pagina, 500), browser: text(accepted.navegador, 400) },
-      ...channelOf(origin), origin, page: text(body.pagina, 500), ip,
+      channel: siteChannel(channel), paid, origin, page: text(body.pagina, 500), ip,
     },
   };
 }

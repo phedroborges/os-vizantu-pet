@@ -40,7 +40,7 @@ describe("preferências de exibição por pessoa", () => {
   it("chave desconhecida no corpo do PATCH não entra", () => {
     const next = mergePreferences(defaultPreferences(), { statusColors: { finalizado: "#000000" }, admin: true });
     expect(next).toEqual(defaultPreferences());
-    expect(Object.keys(next).sort()).toEqual(["calendarCardFields", "dateFormat", "showFinalized", "taskColumnWidths", "taskColumns", "taskFilters", "taskView"]);
+    expect(Object.keys(next).sort()).toEqual(["calendarCardFields", "dateFormat", "showFinalized", "taskColumnWidths", "taskColumns", "taskFilters", "taskPanel", "taskView"]);
   });
 
   // A largura de coluna já foi perdida em silêncio uma vez: mergePreferences

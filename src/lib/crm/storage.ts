@@ -9,7 +9,7 @@ import { ACTIVITIES, contactTitle, funnelLabel, isReactivation } from "./figures
 import type { FormInput } from "./form";
 import { isColor, isStageIcon, isTagIcon } from "./looks";
 import { historyMessages, isGroupJid, KIND_LABEL, previewOf, readAccountMessage, readMessage, readReceipt, type MediaSource, type MessageChange, type MessageInput } from "./message";
-import { adOrigin, channelInfo, isChannel } from "./origin";
+import { adOrigin, channelInfo, isChannel, siteChannel } from "./origin";
 import { normalizePhone, phoneKey, showPhone } from "./phone";
 import type { CrmActivity, CrmAd, CrmChat, CrmConsent, CrmContact, CrmData, CrmDeal, CrmDetail, CrmEvent, CrmForm, CrmFunnel, CrmMessage, CrmReply, CrmScheduled, CrmStage, CrmTag, MessageKind, Quoted, WhatsappLink } from "./types";
 
@@ -50,7 +50,9 @@ const DEAL_CHAT = "id, contact_id, unread, last_at, last_text, last_mine, photo_
 function toDeal(row: Row, chat?: Row): CrmDeal {
   const { contact, tags, forms, activities, ...rest } = row as Row & { contact: Row; tags: { tag_id: string }[]; forms: (Row & { created_at: string })[]; activities: Row[] };
   const form = [...forms].sort((a, b) => b.created_at.localeCompare(a.created_at)).sort((a, b) => Number(b.state === "completo") - Number(a.state === "completo"))[0];
-  return { ...camel<CrmDeal>(rest), funnel: funnelOf(rest.funnel), contact: camel<CrmContact>(contact), tagIds: tags.map((tag) => tag.tag_id), chat: chat ? camel<NonNullable<CrmDeal["chat"]>>(chat) : null, form: form ? camel<NonNullable<CrmDeal["form"]>>(form) : null, activities: activities.map((item) => camel<CrmActivity>(item)) };
+  const deal = camel<CrmDeal>(rest);
+  // Vale também para quem entrou antes desta regra.
+  return { ...deal, channel: form ? siteChannel(deal.channel) : deal.channel, funnel: funnelOf(rest.funnel), contact: camel<CrmContact>(contact), tagIds: tags.map((tag) => tag.tag_id), chat: chat ? camel<NonNullable<CrmDeal["chat"]>>(chat) : null, form: form ? camel<NonNullable<CrmDeal["form"]>>(form) : null, activities: activities.map((item) => camel<CrmActivity>(item)) };
 }
 
 const SCHEDULED = "id, chat_id, text, send_at, state, unless_reply, problem, member_id";
@@ -83,7 +85,7 @@ export async function loadDeal(id: string): Promise<CrmDetail | null> {
     db().from("crm_chats").select(DEAL_CHAT).eq("contact_id", contactId).order("last_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
   ]);
   const deal = toDeal(row, (unwrap(chatRow) as Row | null) ?? undefined);
-  const read = list<CrmForm>(forms);
+  const read = list<CrmForm>(forms).map((form) => ({ ...form, channel: siteChannel(form.channel) }));
   const consents = read.length ? list<CrmConsent>(await db().from("crm_consents").select("*").in("form_id", read.map((form) => form.id)).order("received_at", { ascending: false })) : [];
   return { deal, others: list<CrmDetail["others"][number]>(others).map((item) => ({ ...item, funnel: funnelOf(item.funnel) })), forms: read, consents, events: list<CrmEvent>(events), chatId: deal.chat?.id ?? null };
 }
@@ -269,7 +271,7 @@ function activityValues(raw: Row): Row {
 }
 
 /** Tudo o que muda o CRM passa por aqui. Devolve o que a tela precisa saber. */
-export async function mutateCrm(body: Row, memberId: string): Promise<Row> {
+export async function mutateCrm(body: Row, memberId: string, /** Colunas que o servidor calculou, nunca o que veio da tela. */ extra: Row = {}): Promise<Row> {
   const stamp = now();
   switch (body.action) {
     case "criar": return createLead({ ...body, imported: undefined }, memberId);
@@ -427,7 +429,7 @@ export async function mutateCrm(body: Row, memberId: string): Promise<Row> {
       return {};
     }
     case "atividade": {
-      const values = activityValues(body);
+      const values = { ...activityValues(body), ...extra };
       if (body.activityId) unwrap(await db().from("crm_activities").update(values).eq("id", id(body.activityId, "a atividade")));
       else {
         const dealId = id(body.dealId);

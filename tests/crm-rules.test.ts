@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { attention, centsFrom, flows, forecast, funnelStages, nextStage, heat, HEAT_RULES, results, stalledDays, suggestions, timeline, toCsv } from "@/lib/crm/figures";
 import { limiter, readForm } from "@/lib/crm/form";
 import { historyMessages, readAccountMessage, readMessage, readReceipt } from "@/lib/crm/message";
-import { adOrigin, buildLink, channelOf, cleanOrigin, LINKS, slug } from "@/lib/crm/origin";
+import { adOrigin, appOf, buildLink, cameStraight, channelOf, cleanOrigin, LINKS, originLines, siteChannel, slug } from "@/lib/crm/origin";
 import { normalizePhone, phoneKey, showPhone } from "@/lib/crm/phone";
 import { callerIp, publicOrigin } from "@/lib/crm/site";
 import type { CrmDeal, CrmStage } from "@/lib/crm/types";
@@ -24,6 +24,21 @@ describe("origem", () => {
     expect(channel({ referrer: "https://blogdopet.com.br/a" })).toBe("outro");
     expect(channel({ referrer: "https://lp.vizantu.pet/" })).toBe("direto");
     expect(channel({})).toBe("direto");
+  });
+  it("reconhece sem UTM: código do Google, aplicativo e e-mail", () => {
+    expect(channel({ pagina_entrada: "https://lp.vizantu.pet/?gad_source=1&gbraid=x" })).toBe("google_ads");
+    expect(channel({ referrer: "android-app://com.google.android.googlequicksearchbox/" })).toBe("google");
+    expect(channel({ referrer: "https://mail.google.com/" })).toBe("email");
+    expect(channelOf({ app: "Instagram" }).channel).toBe("instagram");
+    expect(channelOf({ app: "Instagram", utm_source: "vizantu.pet", utm_medium: "organico" }).channel).toBe("instagram");
+    expect(channelOf({ app: "Instagram", utm_source: "ig", utm_medium: "paid_social" }).channel).toBe("meta_ads");
+    expect(channelOf({ app: "Facebook", referrer: "https://vizantu.pet/" }).channel).toBe("facebook");
+    expect([appOf("Mozilla/5.0 (iPhone) Instagram 300.0"), appOf("Mozilla/5.0 [FBAN/FBIOS;FBAV/400]"), appOf("trill_1 BytedanceWebview/d8a21c6"), appOf("Mozilla/5.0 Chrome/140 Safari/537.36"), appOf()]).toEqual(["Instagram", "Facebook", "TikTok", undefined, undefined]);
+  });
+  it("sem nenhuma pista só é \"sem origem\" quem não passou pelo site", () => {
+    expect([siteChannel("direto"), siteChannel("meta_ads")]).toEqual(["site", "meta_ads"]);
+    expect([cameStraight({ pagina_entrada: "https://lp.vizantu.pet/" }), cameStraight({ referrer: "https://lp.vizantu.pet/" }), cameStraight({ utm_source: "ig" }), cameStraight({ referrer: "https://www.google.com/" })]).toEqual([true, true, false, false]);
+    expect(originLines({ pagina_entrada: "https://lp.vizantu.pet/?a=1" }, false)).toEqual([{ label: "Página de entrada", value: "lp.vizantu.pet" }]);
   });
   it("todo link pronto volta para o canal certo", () => {
     const expected: Record<string, string> = { meta: "meta_ads", google: "google_ads", tiktok: "tiktok_ads", instagram: "instagram", "tiktok-bio": "tiktok", whatsapp: "whatsapp", email: "email", indicacao: "indicacao", evento: "evento" };
@@ -59,6 +74,11 @@ describe("formulário", () => {
     expect(readForm({ ...body, consentimento: undefined })).toEqual({ error: "Faltou a autorização." });
     expect(readForm({ ...body, dados: { nome: "Ana", whatsapp: "12" } })).toHaveProperty("error");
     for (const odd of [null, [], "x", { ...body, evento: "outro" }, { ...body, lead_id: "x; drop" }]) expect(readForm(odd)).toHaveProperty("error");
+  });
+  it("quem preenche o formulário nunca fica sem origem", () => {
+    const read = (extra: object) => { const answer = readForm({ ...body, origem: { referrer: "", pagina_entrada: "https://lp.vizantu.pet/" }, ...extra }, undefined, now); if (!("input" in answer)) throw new Error(); return answer.input; };
+    expect(read({})).toMatchObject({ channel: "site", paid: false, origin: { pagina_entrada: "https://lp.vizantu.pet/" } });
+    expect(read({ consentimento: { ...body.consentimento, navegador: "Mozilla/5.0 (iPhone) Instagram 300.0" } })).toMatchObject({ channel: "instagram", origin: { app: "Instagram" } });
   });
   it("corta o que passa do tamanho e ignora campo desconhecido", () => {
     const read = readForm({ ...body, dados: { ...body.dados, nome: "a".repeat(500), uf: "goiás", senha: "x" } }, undefined, now);

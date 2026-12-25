@@ -7,9 +7,8 @@ export type GoogleUse = "drive" | "agenda" | "entrar";
 const SCOPE: Record<GoogleUse, string> = {
   // Só leitura: o sistema não consegue apagar nem mudar arquivo.
   drive: "https://www.googleapis.com/auth/drive.readonly",
-  // Escreve só nas agendas que o próprio sistema criou. Das outras vê apenas as
-  // horas ocupadas, nunca o nome nem os detalhes do compromisso.
-  agenda: "https://www.googleapis.com/auth/calendar.app.created https://www.googleapis.com/auth/calendar.freebusy",
+  // Cria a agenda do CRM, e vê e cria eventos nas agendas da própria pessoa.
+  agenda: "https://www.googleapis.com/auth/calendar.app.created https://www.googleapis.com/auth/calendar.events.owned",
   entrar: "",
 };
 const TOKEN = "https://oauth2.googleapis.com/token";

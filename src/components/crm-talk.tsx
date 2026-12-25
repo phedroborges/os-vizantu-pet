@@ -1,6 +1,6 @@
 "use client";
 // Uma conversa aberta: as mensagens, o campo de escrever e tudo o que sai dele.
-import { ArrowDown, ArrowUp, CalendarClock, Camera, ChevronLeft, FileText, History, Images, MessageCircle, MessageSquareText, Mic, Paperclip, Pencil, Plus, Search, SendHorizontal, Smile, StickyNote, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarClock, Camera, ChevronLeft, FileText, History, Images, MessageSquareText, Mic, Paperclip, Pencil, Plus, Search, SendHorizontal, Smile, StickyNote, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useCrm } from "@/components/crm-context";
@@ -517,30 +517,11 @@ function Finder({ kind, url, close, jump, view, writer }: { kind: "busca" | "arq
   );
 }
 
-/** A mesma conversa, dentro da ficha do lead. */
-export function LeadChat({ deal, chatId, opened, ...rest }: { deal: CrmDeal; chatId: string | null; opened: () => void; head?: ReactNode; tail?: ReactNode; small?: boolean }) {
-  const { request, link, reload } = useCrm();
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState("");
+/** A mesma conversa, na janelinha do lead. */
+export function LeadChat({ deal, chatId, ...rest }: { deal: CrmDeal; chatId: string; head?: ReactNode; tail?: ReactNode; small?: boolean }) {
+  const { request, reload } = useCrm();
   const [replies, setReplies] = useState<CrmReply[]>([]);
   const load = useCallback(() => { request("/api/crm/conversas").then(async (response) => { if (response.ok) setReplies((await response.json()).replies); }).catch(() => undefined); }, [request]);
-  useEffect(() => { if (chatId) load(); }, [chatId, load]);
-  async function start() {
-    setBusy(true);
-    try {
-      const response = await request("/api/crm/conversas", jsonBody("POST", { contactId: deal.contactId }));
-      if (response.ok) opened();
-      else setProblem(await responseError(response, "abrir a conversa"));
-    } catch { setProblem(networkError("abrir a conversa")); }
-    setBusy(false);
-  }
-  if (chatId) return <ChatPane key={chatId} chatId={chatId} name={contactTitle(deal.contact)} deal={deal} unread={deal.chat?.unread} replies={replies} changed={() => { load(); void reload().catch(() => undefined); }} {...rest} />;
-  return (
-    <div className="crm-pick">
-      <MessageCircle size={30} />
-      <p>{deal.contact.phone ? `Ainda não há conversa com ${deal.contact.name} por aqui.` : "Este lead está sem WhatsApp. Preencha o número no Resumo."}</p>
-      {problem ? <p role="alert">{problem}</p> : null}
-      {deal.contact.phone ? <div className="pl-actions">{link?.configured ? <button type="button" className="os-new" disabled={busy} onClick={() => void start()}>Começar conversa</button> : null}<a className="pc-manage" href={`https://wa.me/${deal.contact.phone}`} target="_blank" rel="noopener noreferrer">Abrir no WhatsApp</a></div> : null}
-    </div>
-  );
+  useEffect(() => load(), [load]);
+  return <ChatPane key={chatId} chatId={chatId} name={contactTitle(deal.contact)} deal={deal} unread={deal.chat?.unread} replies={replies} changed={() => { load(); void reload().catch(() => undefined); }} {...rest} />;
 }

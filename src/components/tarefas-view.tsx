@@ -30,6 +30,7 @@ import { BulkBar } from "./bulk-bar";
 import { useConfirm } from "./confirm-dialog";
 import { batchMessage, countTasks, runBatch } from "@/lib/run-batch";
 import { usePreferences } from "@/lib/use-preferences";
+import { useTaskPanel } from "@/lib/use-task-panel";
 import { useScreenRefresh } from "@/lib/use-live-refresh";
 import { mergeFreshTasks } from "@/lib/merge-fresh-tasks";
 import { migrateLocalPreferences } from "@/lib/migrate-local-preferences";
@@ -243,6 +244,7 @@ export function TarefasView({
   }, [preview, projectQuery, inPlan, setTasks]);
   useScreenRefresh(inPlan ? null : refreshTasks);
   const [toast, setToast] = useState("");
+  const { side } = useTaskPanel(preview);
   const [createdId, setCreatedId] = useState<string>();
   const dismissTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(dismissTimer.current), []);
@@ -1129,8 +1131,8 @@ export function TarefasView({
           categoryTags={planScope?.categoryTags}
           allowDeleteAndDuplicate={planScope?.canCreate ?? true}
           fixedProject={fixedProject}
-          key={selectedTask.id}
           task={selectedTask}
+          listed={tasks.find((task) => task.id === selectedTask.id)}
           projects={initialProjects}
           members={initialMembers}
           formatTags={formatTags}
@@ -1148,7 +1150,7 @@ export function TarefasView({
           onTagCreated={handleTagCreated}
         />
       ) : null}
-      {toast && !selectedTask ? (
+      {toast && (!selectedTask || side) ? (
         <div className="toast task-toast" role="status">
           {toast}
           {createdId && (

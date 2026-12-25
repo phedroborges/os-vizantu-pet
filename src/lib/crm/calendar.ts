@@ -1,4 +1,5 @@
 import { brl } from "@/lib/finance/calculations";
+import { stepMinutes } from "./busy";
 import { ACTIVITIES, contactTitle, openActivities } from "./figures";
 import type { CrmData } from "./types";
 
@@ -26,10 +27,11 @@ export function calendarEvents(data: Pick<CrmData, "deals" | "scheduled">, membe
   const link = (dealId: string) => `Abrir no CRM: ${site}/crm?lead=${dealId}`;
   const events = data.deals.flatMap((deal): CalendarEvent[] => {
     const who = contactTitle(deal.contact);
-    const steps = openActivities(deal).map((step): CalendarEvent => ({
+    // A reunião com convite já está na agenda principal de quem marcou e de quem atende.
+    const steps = openActivities(deal).filter((step) => !step.googleEventId || (step.googleMemberId !== memberId && other(deal.ownerId))).map((step): CalendarEvent => ({
       id: plainId(step.id), status: "confirmed", summary: `${step.title} · ${who}${by(deal.ownerId)}`, transparency: step.dueTime && !other(deal.ownerId) ? "opaque" : "transparent",
       description: [ACTIVITIES.find((item) => item.id === step.kind)?.label, deal.contact.phone, link(deal.id)].filter(Boolean).join("\n"),
-      ...(step.dueTime ? timed(Date.parse(`${step.dueOn}T${step.dueTime.slice(0, 5)}:00-03:00`), step.kind === "reuniao" ? 60 : 30) : allDay(step.dueOn)),
+      ...(step.dueTime ? timed(Date.parse(`${step.dueOn}T${step.dueTime.slice(0, 5)}:00-03:00`), stepMinutes(step.kind, step.minutes)) : allDay(step.dueOn)),
       reminders: step.dueTime && !other(deal.ownerId) ? { useDefault: false, overrides: [{ method: "popup", minutes: 10 }] } : quiet,
     }));
     const worth = deal.monthCents || deal.onceCents;

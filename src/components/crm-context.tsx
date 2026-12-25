@@ -25,7 +25,9 @@ export type CrmTools = {
   /** Conversa do contato, criada se ainda não existe. */
   talkTo: (deal: CrmDeal) => void;
   win: (deal: CrmDeal) => void; lose: (deal: CrmDeal) => void; schedule: (deal: CrmDeal, day?: string, title?: string) => void;
-  register: (from?: { chat?: CrmChat; stageId?: string; funnel?: CrmFunnel; talk?: boolean }) => void; adjust: () => void;
+  /** Coloca quem escreveu no funil, na hora. Os dados são preenchidos na barra lateral. */
+  enroll: (chat: CrmChat) => Promise<void>;
+  register: (from?: { stageId?: string; funnel?: CrmFunnel; talk?: boolean }) => void; adjust: () => void;
   /** Aviso curto no rodapé, com um botão de desfazer quando dá. */
   say: (text: string, undo?: () => void) => void;
 };

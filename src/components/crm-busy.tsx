@@ -7,8 +7,9 @@ import { clashText, takenOn, takenText, type Busy } from "@/lib/crm/busy";
 import type { ActivityKind, CrmActivity, CrmDeal } from "@/lib/crm/types";
 import type { SendRequest } from "@/lib/send-request";
 
-async function askBusy(request: SendRequest, person: string, day: string): Promise<Busy> {
-  const response = await request(`/api/google/agenda/ocupado?${new URLSearchParams({ dia: day, pessoa: person })}`).catch(() => null);
+/** `except` é o evento da própria reunião que está sendo mudada: ela não bate com ela mesma. */
+async function askBusy(request: SendRequest, person: string, day: string, except?: string | null): Promise<Busy> {
+  const response = await request(`/api/google/agenda/ocupado?${new URLSearchParams({ dia: day, pessoa: person, ...(except ? { exceto: except } : {}) })}`).catch(() => null);
   return (response?.ok && (await response.json().catch(() => null))) || { connected: false, busy: [] };
 }
 const nameOf = ({ members, me }: Pick<CrmTools, "members" | "me">, person: string) =>
@@ -18,24 +19,25 @@ const nameOf = ({ members, me }: Pick<CrmTools, "members" | "me">, person: strin
 export async function clashAfterMove({ data, me, members, request }: Pick<CrmTools, "data" | "me" | "members" | "request">, deal: CrmDeal, step: CrmActivity, day: string): Promise<string> {
   if (!step.dueTime) return "";
   const person = deal.ownerId ?? me;
-  const found = await askBusy(request, person, day);
-  return found.connected ? clashText(day, step.dueTime, step.kind, takenOn(day, found.busy, data.deals, { id: person, me }, step.id), nameOf({ members, me }, person)) : "";
+  const found = await askBusy(request, person, day, step.googleEventId);
+  return found.connected ? clashText(day, step.dueTime, step.kind, takenOn(day, found.busy, data.deals, { id: person, me }, step.id), nameOf({ members, me }, person), step.minutes) : "";
 }
 
-export function TakenHours({ deal, day, time, kind, stepId }: { deal: CrmDeal; day: string; time: string; kind: ActivityKind; stepId?: string }) {
+export function TakenHours({ deal, day, time, kind, step, minutes }: { /** Sem lead, vale a agenda de quem está usando. */ deal?: CrmDeal; day: string; time: string; kind: ActivityKind; /** O passo que está sendo mudado. */ step?: CrmActivity; minutes?: number }) {
   const { data, request, members, me } = useCrm();
-  const person = deal.ownerId ?? me;
+  const person = deal?.ownerId ?? me;
+  const except = step?.googleEventId;
   const key = `${person} ${day}`;
   const [answer, setAnswer] = useState<Busy & { key: string }>();
   useEffect(() => {
     let current = true;
-    void askBusy(request, person, day).then((busy) => { if (current) setAnswer({ ...busy, key }); });
+    void askBusy(request, person, day, except).then((busy) => { if (current) setAnswer({ ...busy, key }); });
     return () => { current = false; };
-  }, [request, person, day, key]);
+  }, [request, person, day, except, key]);
   if (answer?.key !== key || !answer.connected) return null;
   const name = nameOf({ members, me }, person);
-  const taken = takenOn(day, answer.busy, data.deals, { id: person, me }, stepId);
-  const clash = clashText(day, time, kind, taken, name);
+  const taken = takenOn(day, answer.busy, data.deals, { id: person, me }, step?.id);
+  const clash = clashText(day, time, kind, taken, name, minutes);
   return (
     <>
       {taken.length ? <small className="vz-hint">Horários ocupados{name ? ` de ${name}` : ""}: {takenText(day, taken)}</small> : null}

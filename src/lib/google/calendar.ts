@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { decryptSecret, encryptSecret } from "../crypto-secrets";
 import { calendarEvents, type CalendarEvent } from "../crm/calendar";
-import { dayRange, type Busy } from "../crm/busy";
 import { loadCrm } from "../crm/storage";
 import { visibleCrm } from "../crm/visible";
 import { rolesQueVeem } from "../permissions";
@@ -10,11 +9,12 @@ import type { UserRole } from "../types";
 import { appUrl, GoogleError, googleReady, renewPass, revokeGoogle, type GoogleGrant } from "./oauth";
 
 // Leva a agenda do CRM para o Google Agenda da pessoa, num sentido só: o que muda
-// aqui muda lá. Fica numa agenda criada pelo sistema. Das outras ele só sabe as
-// horas ocupadas, para avisar antes de marcar em cima.
+// aqui muda lá. Fica numa agenda criada pelo sistema. Os eventos da agenda da
+// própria pessoa e as reuniões com convite ficam em events.ts.
 
 type Sent = Record<string, string>;
-type Row = { member_id: string; email: string; refresh_token: string; calendar_id: string; events: Sent; problem: string | null; connected_at: string; synced_at: string | null };
+type Row = CalendarRow;
+export type CalendarRow = { member_id: string; email: string; refresh_token: string; calendar_id: string; events: Sent; problem: string | null; connected_at: string; synced_at: string | null; /** Deu a permissão de ver e criar eventos. */ reads_events: boolean };
 const table = () => getSupabase().from("google_calendars");
 const memory = globalThis as { calendarPasses?: Map<string, { value: string; until: number }>; calendarTurns?: Map<string, Promise<unknown>> };
 const passes = (memory.calendarPasses ??= new Map());
@@ -22,22 +22,22 @@ const turns = (memory.calendarTurns ??= new Map());
 const LOST = "A conexão com o Google caiu. Conecte de novo.";
 const GONE = "A agenda foi apagada no Google. Conecte de novo para criar outra.";
 
-async function call(pass: string, path: string, method = "GET", body?: unknown) {
+export async function call(pass: string, path: string, method = "GET", body?: unknown) {
   return fetch(`https://www.googleapis.com/calendar/v3/${path}`, {
     method, cache: "no-store", signal: AbortSignal.timeout(10_000),
     headers: { Authorization: `Bearer ${pass}`, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined,
   });
 }
-const refused = (response: Response) => new GoogleError(`O Google Agenda recusou o pedido (${response.status}).`, 502);
+export const refused = (response: Response) => new GoogleError(`O Google Agenda recusou o pedido (${response.status}).`, 502);
 
-async function readCalendar(memberId: string): Promise<Row | null> {
+export async function readCalendar(memberId: string): Promise<Row | null> {
   const { data, error } = await table().select("*").eq("member_id", memberId).maybeSingle();
   if (error) throw new Error(error.message);
   return data as Row | null;
 }
 export async function calendarState(memberId: string) {
   const row = await readCalendar(memberId);
-  return { ready: googleReady(), ...(row ? { email: row.email, connectedAt: row.connected_at, syncedAt: row.synced_at ?? undefined, problem: row.problem ?? undefined, count: Object.keys(row.events).length } : {}) };
+  return { ready: googleReady(), ...(row ? { email: row.email, connectedAt: row.connected_at, syncedAt: row.synced_at ?? undefined, problem: row.problem ?? undefined, count: Object.keys(row.events).length, meetings: row.reads_events && !row.problem } : {}) };
 }
 
 /** Um de cada vez por pessoa: conectar, desligar e mandar mudanças mexem na mesma linha. */
@@ -46,7 +46,7 @@ function inTurn<T>(memberId: string, work: () => Promise<T>): Promise<T> {
   turns.set(memberId, next.catch(() => undefined));
   return next;
 }
-const gone = (response: Response) => response.status === 404 || response.status === 410;
+export const gone = (response: Response) => response.status === 404 || response.status === 410;
 const calendarOf = (row: Pick<Row, "calendar_id">) => `calendars/${encodeURIComponent(row.calendar_id)}`;
 /** Tira a permissão no Google, se nenhuma outra ligação usa a mesma conta. */
 async function release(row: Row) {
@@ -67,7 +67,7 @@ export async function saveCalendar(memberId: string, { email, refreshToken }: Go
       if (!made.ok) throw refused(made);
       calendarId = ((await made.json()) as { id: string }).id;
     }
-    const { error } = await table().upsert({ member_id: memberId, email, refresh_token: encryptSecret(refreshToken), calendar_id: calendarId, events: known?.ok ? before!.events : {}, problem: null, connected_at: new Date().toISOString(), synced_at: null });
+    const { error } = await table().upsert({ member_id: memberId, email, refresh_token: encryptSecret(refreshToken), calendar_id: calendarId, events: known?.ok ? before!.events : {}, problem: null, connected_at: new Date().toISOString(), synced_at: null, reads_events: true });
     if (error) throw new Error(error.message);
     // Trocou de conta: a agenda antiga não pode ficar para trás na outra.
     if (before && before.email !== email) {
@@ -97,37 +97,13 @@ export const removeCalendar = (memberId: string) => inTurn(memberId, async () =>
   await release(row);
 });
 
-async function passOf(row: Row, keep = true): Promise<string | "caiu"> {
+export async function passOf(row: Row, keep = true): Promise<string | "caiu"> {
   const known = passes.get(row.member_id);
   if (known && known.until > Date.now()) return known.value;
   const pass = await renewPass(decryptSecret(row.refresh_token));
   if (pass === "caiu") return "caiu";
   if (keep) passes.set(row.member_id, pass);
   return pass.value;
-}
-
-/** As horas ocupadas da pessoa num dia. Só lê, então não espera a vez dela: por isso
- * também não guarda o passe, que poderia ser de uma conta que ela acabou de trocar. */
-export async function busyTimes(memberId: string, day: string): Promise<Busy> {
-  const row = await readCalendar(memberId);
-  if (!row) return { connected: false, busy: [] };
-  try {
-    const pass = await passOf(row, false);
-    if (pass === "caiu") return { connected: true, busy: [], reconnect: true };
-    const { from, to } = dayRange(day);
-    const answer = await call(pass, "freeBusy", "POST", { timeMin: from, timeMax: to, timeZone: "America/Sao_Paulo", items: [{ id: "primary" }] });
-    // Quem conectou antes desta permissão existir precisa conectar de novo.
-    if (answer.status === 403 && /insufficient/i.test(await answer.text())) return { connected: true, busy: [], reconnect: true };
-    if (!answer.ok) throw refused(answer);
-    const { calendars } = await answer.json() as { calendars?: Record<string, { busy?: { start: string; end: string }[]; errors?: { reason?: string }[] }> };
-    const mine = Object.values(calendars ?? {})[0];
-    if (!mine || mine.errors?.length) throw new GoogleError(`O Google não leu a agenda (${mine?.errors?.[0]?.reason ?? "vazio"}).`, 502);
-    return { connected: true, busy: (mine.busy ?? []).map(({ start, end }) => ({ from: new Date(start).toISOString(), to: new Date(end).toISOString() })) };
-  } catch (failure) {
-    // O Google falhou: quem está marcando segue, sabendo que não deu para conferir.
-    console.error("[google] horas ocupadas:", failure instanceof Error ? failure.message : "erro");
-    return { connected: true, busy: [], failed: true };
-  }
 }
 
 const versionOf = (event: CalendarEvent) => createHash("sha1").update(JSON.stringify(event)).digest("base64url");

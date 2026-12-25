@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { apiFailure } from "../api-error";
 import { isResponse, requireUser } from "../authz";
 import type { CurrentUser } from "../current-user";
+import { GoogleError } from "../google/oauth";
 import { rolesQueVeem } from "../permissions";
 import { CrmInputError } from "./storage";
 
@@ -15,6 +16,7 @@ export async function crmRoute(action: string, run: (user: CurrentUser) => Promi
     return result instanceof Response ? result : NextResponse.json(result, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     if (error instanceof CrmInputError) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error instanceof GoogleError) return NextResponse.json({ error: error.message }, { status: error.status });
     return apiFailure(error, action);
   }
 }

@@ -1,0 +1,127 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import { addTag, daysOf, dropTag, hasTag, readEvent, readGuests } from "@/lib/crm/agenda";
+
+// Os eventos do Google na Agenda: o que cada um vê, a etiqueta da equipe e a reunião
+// com link e convite.
+const OWNER = "11111111-1111-4111-8111-111111111111", BIA = "21111111-1111-4111-8111-111111111111";
+type Row = Record<string, unknown>;
+let tables: Record<string, Row[]> = {};
+const saved = vi.fn();
+vi.mock("@/lib/crypto-secrets", () => ({ decryptSecret: (value: string) => value, encryptSecret: (value: string) => value }));
+vi.mock("@/lib/crm/storage", () => ({ CrmInputError: class extends Error {}, loadCrm: async () => ({}), mutateCrm: saved }));
+// Um banco de mentira que entende só os filtros usados aqui.
+vi.mock("@/lib/supabase-client", () => ({ getSupabase: () => ({ from: (name: string) => {
+  let rows = tables[name] ?? [], patch: Row | null = null;
+  const query = {
+    select: () => query, update: (value: Row) => { patch = value; return query; },
+    eq: (key: string, value: unknown) => { rows = rows.filter((row) => row[key] === value); return query; },
+    is: () => query, not: () => query, maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
+    then: (done: (value: unknown) => void) => { if (patch) rows.forEach((row) => Object.assign(row, patch)); done({ data: rows, error: null }); },
+  };
+  return query;
+} }) }));
+
+let store: Record<string, Row> = {};
+const sent: { method: string; url: URL; body: Row }[] = [];
+const event = (id: string, time: string, more: Row = {}) => ({ id, iCalUID: `${id}@google.com`, summary: id, start: { dateTime: `2026-12-29T${time}:00-03:00` }, end: { dateTime: `2026-12-29T${time.slice(0, 2)}:45:00-03:00` }, ...more });
+beforeEach(() => {
+  vi.resetModules(); (globalThis as { teamEvents?: unknown }).teamEvents = undefined; (globalThis as { calendarPasses?: unknown }).calendarPasses = undefined;
+  sent.length = 0; saved.mockReset().mockResolvedValue({}); store = {};
+  tables = { google_calendars: [{ member_id: OWNER, refresh_token: OWNER, reads_events: true, member: { role: "dono", active: true } }], crm_activities: [], members: [{ id: BIA, email: "Bia@exemplo.test" }], crm_deals: [{ id: "d1", owner_id: OWNER, contact_id: "c1", contact: { name: "Sofia", business: "Creche Feliz", email: null } }], crm_contacts: [{ id: "c1", email: null }] };
+  vi.stubEnv("GOOGLE_OAUTH_CLIENT_ID", "id"); vi.stubEnv("GOOGLE_OAUTH_CLIENT_SECRET", "segredo");
+  vi.stubGlobal("fetch", async (address: string, init: RequestInit = {}) => {
+    const url = new URL(address);
+    if (url.host.startsWith("oauth2")) return Response.json({ access_token: "passe", expires_in: 3600 });
+    const id = decodeURIComponent(url.pathname.split("/events/")[1] ?? ""), method = init.method ?? "GET", body = JSON.parse(String(init.body ?? "{}"));
+    if (method !== "GET") sent.push({ method, url, body });
+    if (method === "GET" && !id) return Response.json({ items: Object.values(store) });
+    if (method === "POST") { store.novo = { id: "novo", hangoutLink: "https://meet.google.com/abc", ...body }; return Response.json(store.novo); }
+    if (!store[id]) return new Response(null, { status: 404 });
+    if (method === "PATCH") Object.assign(store[id], body);
+    if (method === "DELETE") { delete store[id]; return new Response(null, { status: 204 }); }
+    return Response.json(store[id]);
+  });
+});
+const events = () => import("@/lib/google/events");
+const meeting = () => import("@/lib/crm/meeting");
+
+it("a etiqueta vale no título ou na descrição, e some do nome", () => {
+  expect([hasTag({ summary: "Café #Vizantu" }), hasTag({ description: "<b>#vizantu</b>" }), hasTag({ summary: "Vizantu | Alinhamento" }), hasTag({ summary: "#vizantupet" })]).toEqual([true, true, false, false]);
+  expect([dropTag("Café #vizantu com visão"), dropTag(addTag("Pauta")), dropTag(addTag())]).toEqual(["Café com visão", "Pauta", ""]);
+});
+it("o de vários dias aparece em cada dia; recusado e aniversário não aparecem", () => {
+  const trip = readEvent({ id: "v", start: { date: "2026-12-30" }, end: { date: "2027-01-02" } })!;
+  expect([trip.title, daysOf(trip)]).toEqual(["Sem título", ["2026-12-30", "2026-12-31", "2027-01-01"]]);
+  // 23h de Brasília já é outro dia em Londres.
+  expect(daysOf(readEvent({ id: "n", start: { dateTime: "2026-12-30T02:00:00Z" }, end: { dateTime: "2026-12-30T03:30:00Z" } })!)).toEqual(["2026-12-29"]);
+  expect(readEvent({ ...event("a", "09:00"), attendees: [{ self: true, responseStatus: "declined" }] })).toBeNull();
+  expect(readEvent({ ...event("a", "09:00"), eventType: "birthday" })).toBeNull();
+});
+it("lê os e-mails escritos de qualquer jeito", () => {
+  expect(readGuests("Ana@x.com, bia@x.com;\nana@x.com")).toEqual({ guests: ["ana@x.com", "bia@x.com"], wrong: undefined });
+  expect(readGuests("ana@").wrong).toBe("ana@");
+});
+it("a equipe só vê o marcado, sem convidados nem link do Google; o dono vê tudo", async () => {
+  store = { barbeiro: event("barbeiro", "09:00"), cafe: event("cafe", "10:00", { description: "#vizantu", htmlLink: "https://google", hangoutLink: "https://meet", attendees: [{ email: "cliente@x.com" }] }) };
+  const { agendaOf } = await events();
+  expect(await agendaOf(OWNER, "2026-12")).toMatchObject({ connected: true, events: [{ id: "barbeiro", mine: true, team: false }, { id: "cafe", team: true, guests: [{ email: "cliente@x.com" }] }] });
+  const team = await agendaOf(BIA, "2026-12");
+  expect(team.connected).toBe(false);
+  expect(team.events).toEqual([expect.objectContaining({ id: "cafe", meet: "https://meet", guests: [], mine: false })]);
+  expect(JSON.stringify(team)).not.toMatch(/barbeiro|cliente@x|https:\/\/google/);
+});
+it("marcar para a equipe vale também para a vez que mudou de hora, e desmarcar limpa", async () => {
+  store = { serie: event("serie", "10:00"), serie_2: event("serie_2", "11:00", { recurringEventId: "serie", description: "Pauta" }), outro: event("outro", "12:00") };
+  const { shareWithTeam } = await events();
+  await shareWithTeam(OWNER, "serie", true);
+  expect([store.serie, store.serie_2, store.outro].map(hasTag)).toEqual([true, true, false]);
+  await shareWithTeam(OWNER, "serie", false);
+  expect([store.serie_2.description, hasTag(store.serie)]).toEqual(["Pauta", false]);
+  expect(sent.every(({ url }) => url.searchParams.get("sendUpdates") === "none")).toBe(true);
+});
+it("reunião da semana sai com link, convite e etiqueta", async () => {
+  const { createMeeting } = await events();
+  expect(await createMeeting(OWNER, { title: "Café com visão", day: "2026-12-30", time: "09:00", minutes: 45, guests: ["ana@x.com"], weekly: true, team: true })).toEqual({ id: "novo", meet: "https://meet.google.com/abc" });
+  expect([sent[0].url.searchParams.get("conferenceDataVersion"), sent[0].url.searchParams.get("sendUpdates")]).toEqual(["1", "all"]);
+  expect(sent[0].body).toMatchObject({ summary: "Café com visão", description: "#vizantu", recurrence: ["RRULE:FREQ=WEEKLY;BYDAY=WE"], start: { dateTime: "2026-12-30T12:00:00.000Z" }, end: { dateTime: "2026-12-30T12:45:00.000Z" }, attendees: [{ email: "ana@x.com" }] });
+});
+
+const step = { action: "atividade", dealId: "d1", kind: "reuniao", title: "Apresentação", dueOn: "2026-12-30", dueTime: "14:00" };
+it("reunião com o lead cria o evento, guarda o link e completa o e-mail que faltava", async () => {
+  tables.crm_deals[0].owner_id = BIA;
+  const { saveStep } = await meeting();
+  expect(await saveStep({ ...step, meeting: { minutes: 30, guests: ["Sofia@x.com"], invite: true } }, OWNER)).toEqual({ meetUrl: "https://meet.google.com/abc" });
+  // Quem atende entra como convidado, e o cliente não recebe nada interno.
+  expect(sent[0].body).toMatchObject({ summary: "Apresentação · Creche Feliz", attendees: [{ email: "sofia@x.com" }, { email: "bia@exemplo.test" }] });
+  expect(sent[0].body.description).toBeUndefined();
+  expect(saved).toHaveBeenCalledWith(expect.anything(), OWNER, { minutes: 30, guests: ["sofia@x.com"], meet_url: "https://meet.google.com/abc", google_event_id: "novo", google_member_id: OWNER });
+  expect(tables.crm_contacts[0].email).toBe("sofia@x.com");
+});
+it("arrastar muda o evento e guarda as respostas; tirar o convite cancela", async () => {
+  tables.crm_activities = [{ id: "a1", deal_id: "d1", minutes: 45, guests: ["sofia@x.com"], google_event_id: "reuniao", google_member_id: OWNER }];
+  store = { reuniao: event("reuniao", "09:00", { attendees: [{ email: "sofia@x.com", responseStatus: "accepted" }, { email: "socio@x.com" }] }) };
+  const { saveStep } = await meeting();
+  await saveStep({ ...step, activityId: "a1" }, OWNER);
+  expect(sent[0]).toMatchObject({ method: "PATCH", body: { start: { dateTime: "2026-12-30T17:00:00.000Z" }, end: { dateTime: "2026-12-30T17:45:00.000Z" }, attendees: [{ email: "sofia@x.com", responseStatus: "accepted" }, { email: "socio@x.com" }] } });
+  await saveStep({ ...step, activityId: "a1", kind: "ligacao" }, OWNER);
+  expect(sent.at(-1)!.method).toBe("DELETE");
+  expect(saved.mock.calls.at(-1)![2]).toMatchObject({ google_event_id: null, guests: [] });
+});
+it("se o CRM não salva, o convite recém-criado é cancelado; sem Google nada é salvo", async () => {
+  saved.mockRejectedValue(new Error("banco"));
+  const { saveStep } = await meeting(), invite = { ...step, meeting: { minutes: 60, guests: [], invite: true } };
+  await expect(saveStep(invite, OWNER)).rejects.toThrow("banco");
+  expect(sent.map(({ method }) => method)).toEqual(["POST", "DELETE"]);
+  saved.mockClear();
+  await expect(saveStep(invite, BIA)).rejects.toThrow("Conecte o Google Agenda");
+  await expect(saveStep({ ...invite, meeting: { ...invite.meeting, guests: ["ana@"] } }, OWNER)).rejects.toThrow("Confira o e-mail");
+  expect(saved).not.toHaveBeenCalled();
+});
+it("mudou a hora lá no Google, o próximo passo acompanha", async () => {
+  tables.crm_activities = [{ id: "a1", due_on: "2026-12-28", due_time: "14:00", minutes: 45, meet_url: null, google_event_id: "reuniao", google_member_id: OWNER }];
+  store = { reuniao: event("reuniao", "09:00") };
+  const { agendaOf } = await events();
+  expect((await agendaOf(OWNER, "2026-12")).moved).toBe(true);
+  expect(tables.crm_activities[0]).toMatchObject({ due_on: "2026-12-29", due_time: "09:00" });
+  expect((await agendaOf(OWNER, "2026-12")).moved).toBeUndefined();
+});

@@ -1399,6 +1399,8 @@ button.crm-ownerbutton:hover {
   flex: 1;
   min-height: 0;
   display: grid;
+  /* As abas rolam de lado: sem isto a linha delas fica com altura zero. */
+  grid-auto-rows: max-content;
   align-content: start;
   gap: 18px;
   padding: 16px 20px 26px;
@@ -1415,13 +1417,6 @@ button.crm-ownerbutton:hover {
 }
 .crm-panelbody > .os-tabs button {
   padding-block: 9px 12px;
-}
-.crm-panelbody[data-tab="conversa"] {
-  grid-template-rows: auto auto auto auto minmax(380px, 1fr);
-  padding-bottom: 0;
-}
-.crm-panelbody[data-tab="conversa"] > .crm-chat {
-  margin: -18px -20px 0;
 }
 .crm-identity {
   display: flex;
@@ -1761,7 +1756,7 @@ button.crm-ownerpill:hover {
 }
 
 /* O que fazer agora */
-.crm-page :is(.crm-now, .crm-facts) h3 {
+.crm-page :is(.crm-now, .crm-facts, .crm-recent) h3 {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -2079,9 +2074,6 @@ label.crm-fact {
 .crm-sheet > .pl-surface > :is(.crm-history, .crm-path) {
   padding: 20px 22px 24px;
 }
-.crm-sheet .crm-chat {
-  height: max(480px, calc(100dvh - 210px));
-}
 
 /* Histórico, formulário e origem */
 .crm-history {
@@ -2150,6 +2142,59 @@ label.crm-fact {
 .crm-history li small, .crm-form small, .crm-consent small {
   color: var(--quiet);
   font-size: 11.5px;
+}
+.crm-recent {
+  gap: 10px;
+}
+.crm-recent > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.crm-page .crm-recent > header h3 {
+  margin: 0;
+}
+.crm-cameby {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+}
+.crm-cameby > span:not(.crm-mark) {
+  flex: 1;
+  min-width: 0;
+}
+.crm-cameby small {
+  display: block;
+  overflow: hidden;
+  color: var(--quiet);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.crm-cameby strong {
+  display: block;
+  color: var(--vz-text);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.crm-cameby:hover strong {
+  color: var(--accent);
+}
+.crm-cameby > svg {
+  flex: none;
+  color: var(--quiet);
+}
+.crm-page .crm-recent > ol li p {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.crm-recent > ol > li:last-child {
+  padding-bottom: 0;
 }
 .crm-form {
   margin-top: 10px;
@@ -3612,6 +3657,165 @@ label.crm-fact {
 }
 .crm-agenda .vz-cal__legend {
   flex-wrap: wrap;
+}
+/* Os eventos do Google: uma linha por evento, para caber na altura do dia. */
+.crm-gline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 6px;
+  color: var(--vz-text);
+  font-size: 11.5px;
+  line-height: 1;
+  text-align: left;
+}
+.crm-gline:hover {
+  background: color-mix(in srgb, var(--vz-text) 7%, transparent);
+}
+.crm-gline > i, .crm-gring {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 2px;
+  border: 1.5px solid var(--quiet);
+  border-radius: 50%;
+}
+.crm-gline > svg {
+  flex: none;
+}
+.crm-gline time {
+  flex: none;
+  color: var(--quiet);
+  font-variant-numeric: tabular-nums;
+}
+.crm-gline b {
+  overflow: hidden;
+  font-weight: 500;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.crm-gline[data-team="true"] {
+  background: color-mix(in srgb, var(--violet) 11%, transparent);
+}
+.crm-gline[data-team="true"]:hover {
+  background: color-mix(in srgb, var(--violet) 18%, transparent);
+}
+.crm-gline[data-team="true"] > svg, .crm-gteam svg {
+  color: var(--accent);
+}
+.crm-gteam {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.crm-page .crm-gnotice, .crm-dialog .crm-gnotice {
+  margin: 0;
+  color: var(--quiet);
+  font-size: 13px;
+}
+.crm-gnotice a {
+  color: var(--accent);
+  font-weight: 500;
+}
+.crm-gnotice[role="status"] a {
+  margin-left: 6px;
+}
+.crm-agenda .crm-newmeet {
+  margin-left: auto;
+}
+.crm-switchline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13.5px;
+}
+.crm-switchline small {
+  display: block;
+  color: var(--quiet);
+  font-size: 12px;
+}
+.crm-gevent > p {
+  margin: 0;
+}
+.crm-gevent > ul {
+  display: grid;
+  gap: 8px;
+  max-height: 200px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: 13px;
+}
+.crm-gevent li {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+}
+.crm-gevent li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.crm-gevent li > small {
+  flex: none;
+  color: var(--quiet);
+}
+.crm-gevent li > small[data-answer="sim"] {
+  color: var(--vz-green-ink);
+}
+.crm-gevent li > small[data-answer="nao"] {
+  color: var(--vz-red-ink);
+}
+.crm-gevent > .pl-actions {
+  flex-wrap: wrap;
+}
+.crm-meetlinks {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+/* Copiar só com o ícone: o texto fica para o leitor de tela. */
+.crm-meetlinks .rl-copy {
+  justify-content: center;
+  gap: 0;
+  width: 34px;
+  min-width: 0;
+  height: 34px;
+  min-height: 0;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--quiet);
+  font-size: 0;
+}
+.crm-meetlinks .rl-copy:hover {
+  background: var(--paper);
+  color: var(--accent);
+}
+@container (min-width: 901px) {
+  .os-tasks.crm-agenda .task-calendar .vz-cal__day {
+    grid-template-rows: none;
+    grid-auto-rows: max-content;
+  }
+  .crm-agenda .task-cal-more {
+    height: 22px;
+    padding-block: 0;
+  }
+}
+@container (max-width: 900px) {
+  .crm-agenda :is(.crm-gline, .task-cal-more) {
+    grid-column: 2;
+    height: auto;
+    min-height: 32px;
+  }
+  .crm-agenda .crm-gline {
+    font-size: 13px;
+  }
 }
 .crm-late {
   padding: 14px 16px 16px;
@@ -5367,9 +5571,6 @@ details[open] > summary > svg:last-child {
   .crm-panelbody > .os-tabs {
     margin: 0 -14px;
     padding: 0 14px;
-  }
-  .crm-panelbody[data-tab="conversa"] > .crm-chat {
-    margin-inline: -14px;
   }
   .crm-where {
     grid-template-columns: 1fr 1fr;

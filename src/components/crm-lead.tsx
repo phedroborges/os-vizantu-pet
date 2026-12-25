@@ -3,17 +3,17 @@
 // da conversa e a ficha inteira. As três são montadas com as mesmas peças.
 import {
   ArrowLeft, ArrowRight, AtSign, Banknote, Building2, CalendarClock, CalendarPlus, Check, ChevronRight, CircleDollarSign, ClipboardCheck, Clock, FileSignature, Folder, Globe, HeartCrack, Hash, IdCard, Lightbulb, type LucideIcon, Mail, MapPin,
-  Maximize2, Megaphone, MessageSquareReply, Package, PawPrint, PhoneCall, Phone, PhoneMissed, Plus, Repeat, RotateCcw, ShieldCheck, StickyNote, ThumbsDown, Trash2, Trophy, UserPlus, UserRound, UsersRound, X,
+  Maximize2, Megaphone, MessageSquareReply, Package, PawPrint, PhoneCall, Phone, PhoneMissed, Plus, Repeat, RotateCcw, ShieldCheck, StickyNote, ThumbsDown, Trash2, Trophy, UserPlus, UserRound, UsersRound, Video, X,
 } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
+import { CopyButton } from "@/components/copy-button";
 import { useCrm } from "@/components/crm-context";
 import { ActivityDialog } from "@/components/crm-dialogs";
 import { ChannelMark, DoorMark, KindIcon, KindMark, StageIcon, WhatsappGlyph } from "@/components/crm-icons";
 import { Glance } from "@/components/crm-message";
 import { ago, ChannelChoice, dayWord, DealOwner, DealTags, dealWorth, FactLine, HeatPill, LeadPhoto, ManyFact, MoneyFact, Owner, PickFact, Picks, PlainText, SERVICES, ServiceChoice, servicePrice, stepWhen, TextFact, worth } from "@/components/crm-parts";
-import { LeadChat } from "@/components/crm-talk";
 import { reais } from "@/components/finance-month";
 import { CompletionMark, InlineNotes } from "@/components/project-controls";
 import { MenuTitle, TaskDatePicker } from "@/components/task-options";
@@ -22,7 +22,7 @@ import { VzLoading } from "@/components/vz/loading";
 import { shortDate } from "@/lib/contract-summary";
 import { contactTitle, funnelLabel, funnelStages, isReactivation, nextStage, openActivities, stalledDays, suggestions, type Suggestion } from "@/lib/crm/figures";
 import { BUSINESS_TYPES, MONTHS, PAINS, REVENUES, TEAMS, UFS, withValue } from "@/lib/crm/options";
-import { channelInfo, originLines } from "@/lib/crm/origin";
+import { cameStraight, channelInfo, originLines, siteChannel } from "@/lib/crm/origin";
 import { showPhone } from "@/lib/crm/phone";
 import type { CrmActivity, CrmDeal, CrmDetail, CrmEvent, CrmForm } from "@/lib/crm/types";
 import { formatDateTime, isoDateInSaoPaulo } from "@/lib/dates";
@@ -37,7 +37,6 @@ function useLead(dealId: string) {
   const { data, act, request } = useCrm();
   const [detail, setDetail] = useState<CrmDetail | null>(null);
   const [problem, setProblem] = useState("");
-  const [extra, setExtra] = useState(0);
   const load = useCallback(async () => {
     try {
       const response = await request(`/api/crm/${dealId}`);
@@ -47,7 +46,7 @@ function useLead(dealId: string) {
     } catch { setProblem(networkError("abrir o lead")); }
   }, [request, dealId]);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- busca a ficha ao abrir e quando o CRM muda
-  useEffect(() => { void load(); }, [load, data, extra]);
+  useEffect(() => { void load(); }, [load, data]);
   const deal = data.deals.find((item) => item.id === dealId) ?? detail?.deal;
   const seen = useRef("");
   useEffect(() => {
@@ -55,7 +54,7 @@ function useLead(dealId: string) {
     seen.current = deal.id;
     void act({ action: "visto", dealId: deal.id });
   }, [deal, act]);
-  return { deal, detail, problem, again: () => setExtra((count) => count + 1) };
+  return { deal, detail, problem };
 }
 /** Faz e avisa se der errado. */
 function useRun() {
@@ -211,7 +210,7 @@ function Now({ deal }: { deal: CrmDeal }) {
   const [editing, setEditing] = useState<CrmActivity | null>(null);
   const [busy, setBusy] = useState("");
   const steps = openActivities(deal);
-  const ideas = suggestions(data.stages.find((stage) => stage.id === deal.stageId)).filter((idea) => !steps.some((step) => step.title === idea.title));
+  const ideas = suggestions(data.stages.find((stage) => stage.id === deal.stageId)).filter((idea) => !steps.some((step) => step.title === idea.title || (idea.kind === "reuniao" && step.kind === "reuniao")));
   async function mark(idea: Suggestion) {
     setBusy(idea.title);
     await run({ action: "atividade", dealId: deal.id, kind: idea.kind, title: idea.title, dueOn: addDays(today, idea.inDays), dueTime: null });
@@ -228,6 +227,7 @@ function Now({ deal }: { deal: CrmDeal }) {
             <li key={item.id} data-late={item.dueOn < today}>
               <button type="button" className="crm-check" aria-label={`Concluir ${item.title}`} title="Feito" onClick={() => void run({ action: "concluir", activityId: item.id })}><CompletionMark done={false} filled /></button>
               <button type="button" className="crm-todoname" title="Mudar" onClick={() => setEditing(item)}><strong>{item.title}</strong><small><KindIcon kind={item.kind} size={13} />{stepWhen(item, today)}{item.dueOn < today ? " · atrasado" : ""}</small></button>
+              {item.meetUrl ? <span className="crm-meetlinks"><a className="crm-icon" href={item.meetUrl} target="_blank" rel="noreferrer" aria-label="Entrar no Meet" title="Entrar no Meet"><Video size={16} /></a><CopyButton text={() => item.meetUrl!} compact /></span> : null}
               <button type="button" className="crm-icon" aria-label={`Apagar ${item.title}`} title="Apagar" onClick={() => void run({ action: "apagarAtividade", activityId: item.id })}><Trash2 size={14} /></button>
             </li>
           ))}
@@ -322,7 +322,7 @@ const VERSION: Record<string, string> = { completa: "página completa", simples:
 const CALL_TEXT: Record<string, string> = { atendeu: "Ligação atendida", nao: "Ligou e não atendeu", depois: "Pediu para ligar depois" };
 function eventText({ kind, text, data }: CrmEvent, nameOf: (id: unknown) => string | undefined): string {
   switch (kind) {
-    case "entrou": return data.funnel ? (text || `Entrou na ${funnelLabel(data.funnel === "recorrencia" ? "recorrencia" : "aquisicao")}`) : `${text ? "Preencheu o formulário de novo" : "Chegou pelo formulário"}${VERSION[String(data.version)] ? ` da ${VERSION[String(data.version)]}` : ""} · ${channelInfo(String(data.channel)).label}`;
+    case "entrou": return data.funnel ? (text || `Entrou na ${funnelLabel(data.funnel === "recorrencia" ? "recorrencia" : "aquisicao")}`) : `${text ? "Preencheu o formulário de novo" : "Chegou pelo formulário"}${VERSION[String(data.version)] ? ` da ${VERSION[String(data.version)]}` : ""} · ${channelInfo(siteChannel(String(data.channel))).label}`;
     case "formulario": return "Terminou o formulário";
     case "anuncio": return `${data.again ? "Voltou" : "Chamou no WhatsApp"} por um anúncio da Meta${text ? ` · ${text}` : ""}`;
     case "criou": return data.imported ? "Veio de uma planilha importada" : data.chat ? "Cadastrado pela conversa" : "Cadastrado à mão";
@@ -360,27 +360,40 @@ function Answers({ form }: { form: CrmForm }) {
     </div>
   );
 }
+/** Um acontecimento na linha do tempo. No resumo ele vai sem as respostas e sem edição. */
+function Happened({ deal, event, detail, brief }: { deal: CrmDeal; event: CrmEvent; detail: CrmDetail; brief?: boolean }) {
+  const { members } = useCrm();
+  const nameOf = (id: unknown) => members.find((member) => member.id === id)?.name;
+  const [Icon, look] = EVENT[event.kind] ?? [Clock, "gray"];
+  const form = brief ? undefined : answeredIn(event, detail);
+  return (
+    <li data-kind={event.kind}>
+      <span className="crm-mark" data-look={look} style={{ width: 28, height: 28 }}><Icon size={14} /></span>
+      <div>{event.kind === "nota" && !brief ? <Note deal={deal} event={event} /> : <p>{eventText(event, nameOf)}</p>}<small>{formatDateTime(event.createdAt)}{nameOf(event.memberId) ? ` · ${nameOf(event.memberId)}` : ""}</small>{form ? <Answers form={form} /> : null}</div>
+    </li>
+  );
+}
+/** De onde veio e o que aconteceu por último, sem sair do resumo. */
+function Recent({ deal, detail, show }: { deal: CrmDeal; detail: CrmDetail | null; show: (tab: Tab) => void }) {
+  const page = deal.origin.utm_campaign ?? originLines({ pagina_entrada: deal.origin.pagina_entrada }, false)[0]?.value;
+  return (
+    <section className="crm-history crm-recent">
+      <header><h3>Histórico</h3><button type="button" className="pl-text" onClick={() => show("historico")}>Ver tudo <ChevronRight size={14} /></button></header>
+      <button type="button" className="crm-cameby" title="Ver a origem" onClick={() => show("origem")}><ChannelMark id={deal.channel} size={28} /><span><small>Veio de</small><strong>{channelInfo(deal.channel).label}</strong>{page ? <small>{page}</small> : null}</span><ChevronRight size={15} /></button>
+      {detail ? <ol>{detail.events.slice(0, 3).map((event) => <Happened key={event.id} deal={deal} event={event} detail={detail} brief />)}</ol> : <VzLoading label="Abrindo histórico…" />}
+    </section>
+  );
+}
 const VIEWS = [{ id: "tudo", label: "Tudo" }, { id: "nota", label: "Anotações" }, { id: "contato", label: "Contatos" }] as const;
 function History({ deal, detail }: { deal: CrmDeal; detail: CrmDetail | null }) {
-  const { members } = useCrm();
   const [view, setView] = useState<(typeof VIEWS)[number]["id"]>("tudo");
-  const nameOf = (id: unknown) => members.find((member) => member.id === id)?.name;
   const shown = detail?.events.filter((event) => view === "tudo" || (view === "nota" ? event.kind === "nota" : ["ligacao", "fez", "anuncio", "entrou"].includes(event.kind)));
   return (
     <div className="crm-history">
       <Picks label="Mostrar" value={view} options={VIEWS} choose={setView} />
       {shown ? shown.length ? (
         <ol>
-          {shown.map((event) => {
-            const [Icon, look] = EVENT[event.kind] ?? [Clock, "gray"];
-            const form = answeredIn(event, detail!);
-            return (
-              <li key={event.id} data-kind={event.kind}>
-                <span className="crm-mark" data-look={look} style={{ width: 28, height: 28 }}><Icon size={14} /></span>
-                <div>{event.kind === "nota" ? <Note deal={deal} event={event} /> : <p>{eventText(event, nameOf)}</p>}<small>{formatDateTime(event.createdAt)}{nameOf(event.memberId) ? ` · ${nameOf(event.memberId)}` : ""}</small>{form ? <Answers form={form} /> : null}</div>
-              </li>
-            );
-          })}
+          {shown.map((event) => <Happened key={event.id} deal={deal} event={event} detail={detail!} />)}
         </ol>
       ) : <p className="crm-nothing">Nada aqui ainda.</p> : <VzLoading label="Abrindo histórico…" />}
     </div>
@@ -392,8 +405,9 @@ function History({ deal, detail }: { deal: CrmDeal; detail: CrmDetail | null }) 
 /** O caminho da pessoa até aqui: canal, campanha, anúncio, página e formulário. */
 function Path({ deal, detail }: { deal: CrmDeal; detail: CrmDetail | null }) {
   const run = useRun();
-  const lines = originLines(deal.origin, deal.paid);
   const form = detail?.forms.at(-1);
+  const lines = originLines(deal.origin, deal.paid);
+  if (form && deal.channel === "site" && cameStraight(deal.origin)) lines.unshift({ label: "Como chegou", value: "Digitou o endereço ou abriu um link direto" });
   const consent = detail?.consents[0];
   const other = form && detail!.forms.length > 1 && form.channel !== deal.channel ? form : null;
   const info = channelInfo(deal.channel);
@@ -418,10 +432,10 @@ function Path({ deal, detail }: { deal: CrmDeal; detail: CrmDetail | null }) {
 
 // ---------- As três formas ----------
 
-type Tab = "resumo" | "conversa" | "historico" | "origem";
-const TABS: Record<Tab, string> = { resumo: "Resumo", conversa: "Conversa", historico: "Histórico", origem: "Origem" };
-function Tabs({ tabs, tab, choose, unread }: { tabs: Tab[]; tab: Tab; choose: (tab: Tab) => void; unread?: number }) {
-  return <nav className="os-tabs" aria-label="Ficha do lead">{tabs.map((id) => <button type="button" key={id} aria-current={tab === id ? "page" : undefined} onClick={() => choose(id)}>{TABS[id]}{id === "conversa" && unread ? <b>{unread}<span className="sr-only"> não lidas</span></b> : null}</button>)}</nav>;
+type Tab = "resumo" | "historico" | "origem";
+const TABS: Record<Tab, string> = { resumo: "Resumo", historico: "Histórico", origem: "Origem" };
+function Tabs({ tabs, tab, choose }: { tabs: Tab[]; tab: Tab; choose: (tab: Tab) => void }) {
+  return <nav className="os-tabs" aria-label="Ficha do lead">{tabs.map((id) => <button type="button" key={id} aria-current={tab === id ? "page" : undefined} onClick={() => choose(id)}>{TABS[id]}</button>)}</nav>;
 }
 function Remove({ deal, gone }: { deal: CrmDeal; gone: () => void }) {
   const run = useRun();
@@ -434,7 +448,7 @@ function Remove({ deal, gone }: { deal: CrmDeal; gone: () => void }) {
 }
 /** O miolo da barra lateral e do painel da conversa. */
 function Panel({ dealId, move, inChat, aim = 0, gone, tools }: { dealId: string; move: Move; inChat?: boolean; aim?: number; gone: () => void; tools: ReactNode }) {
-  const { deal, detail, problem, again } = useLead(dealId);
+  const { deal, detail, problem } = useLead(dealId);
   const [tab, setTab] = useState<Tab>("resumo");
   const [aimed, setAimed] = useState(aim);
   if (aimed !== aim) { setAimed(aim); if (aim) setTab("resumo"); }
@@ -448,16 +462,14 @@ function Panel({ dealId, move, inChat, aim = 0, gone, tools }: { dealId: string;
   return (
     <>
       <header className="crm-panelhead"><Identity deal={deal} size={52} /><div className="crm-paneltools">{tools}</div></header>
-      <div className="crm-panelbody" data-tab={tab} ref={body}>
+      <div className="crm-panelbody" ref={body}>
         <Actions deal={deal} detail={detail} inChat={inChat} />
         {problem ? <div className="rl-alert" role="alert"><span>{problem}</span></div> : null}
         <Stages deal={deal} move={move} />
         <DealTags deal={deal} />
-        <Tabs tabs={inChat ? ["resumo", "historico", "origem"] : ["resumo", "conversa", "historico", "origem"]} tab={tab} choose={setTab} unread={deal.chat?.unread} />
-        {tab === "resumo" ? <><Now deal={deal} /><Discover deal={deal} /><Facts deal={deal} detail={detail} /><Remove deal={deal} gone={gone} /></>
-          : tab === "historico" ? <History deal={deal} detail={detail} />
-          : tab === "origem" ? <Path deal={deal} detail={detail} />
-          : detail ? <LeadChat deal={deal} chatId={detail.chatId} opened={again} /> : <VzLoading label="Abrindo conversa…" />}
+        <Tabs tabs={["resumo", "historico", "origem"]} tab={tab} choose={setTab} />
+        {tab === "resumo" ? <><Now deal={deal} /><Recent deal={deal} detail={detail} show={setTab} /><Discover deal={deal} /><Facts deal={deal} detail={detail} /><Remove deal={deal} gone={gone} /></>
+          : tab === "historico" ? <History deal={deal} detail={detail} /> : <Path deal={deal} detail={detail} />}
       </div>
     </>
   );
@@ -497,7 +509,7 @@ export function LeadSide({ dealId, move, close }: { dealId: string; move: Move; 
 
 export function LeadPage({ dealId, move, back }: { dealId: string; move: Move; back: () => void }) {
   const { data, today } = useCrm();
-  const { deal, detail, problem, again } = useLead(dealId);
+  const { deal, detail, problem } = useLead(dealId);
   const [tab, setTab] = useState<Tab>("historico");
   const goBack = <button type="button" className="pc-back" onClick={back}><ArrowLeft size={16} /> Voltar</button>;
   if (!deal) return <>{goBack}{problem ? <div className="rl-alert" role="alert"><span>{problem}</span></div> : <VzLoading label="Abrindo lead…" />}</>;
@@ -518,8 +530,8 @@ export function LeadPage({ dealId, move, back }: { dealId: string; move: Move; b
       <div className="crm-sheet">
         <div><section className="pl-surface"><Now deal={deal} /><Discover deal={deal} /><Facts deal={deal} detail={detail} /><Remove deal={deal} gone={back} /></section></div>
         <section className="pl-surface">
-          <Tabs tabs={["historico", "conversa", "origem"]} tab={tab} choose={setTab} unread={deal.chat?.unread} />
-          {tab === "historico" ? <History deal={deal} detail={detail} /> : tab === "origem" ? <Path deal={deal} detail={detail} /> : detail ? <LeadChat deal={deal} chatId={detail.chatId} opened={again} /> : <VzLoading label="Abrindo conversa…" />}
+          <Tabs tabs={["historico", "origem"]} tab={tab} choose={setTab} />
+          {tab === "historico" ? <History deal={deal} detail={detail} /> : <Path deal={deal} detail={detail} />}
         </section>
       </div>
     </>

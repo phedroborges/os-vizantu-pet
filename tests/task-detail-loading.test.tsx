@@ -11,7 +11,7 @@ const fetchMock = vi.fn();
 const preview = { id: "t1", name: "Reels", preview: true, description: "", comments: [], images: [] } as unknown as Task;
 const full = { ...preview, preview: undefined, description: "Captação, aprovação e ação", comments: [{ text: "Preservar" }] };
 const props = { task: preview, onClose: vi.fn() } as unknown as ComponentProps<typeof TaskDetailLoader>;
-beforeEach(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); vi.stubGlobal("fetch", fetchMock); fetchMock.mockReset(); editor.mockClear(); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
+beforeEach(() => { localStorage.setItem("vz-task-panel", "tela"); vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); vi.stubGlobal("fetch", fetchMock); fetchMock.mockReset(); editor.mockClear(); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 it("só permite editar depois de receber descrição e comentários completos", async () => {
   let finish!: (value: Response) => void;

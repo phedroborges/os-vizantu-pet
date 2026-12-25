@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { TaskModal } from "@/components/task-modal";
+import { TaskDetailLoader as TaskModal } from "@/components/task-detail-loader";
 import type { Task } from "@/lib/types";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));

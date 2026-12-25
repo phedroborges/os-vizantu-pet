@@ -6,6 +6,7 @@ import { VzLoading } from "@/components/vz/loading";
 import { USUARIO } from "../previa/mock";
 import type { SendRequest } from "@/lib/send-request";
 import { seesAll, visibleCrm } from "@/lib/crm/visible";
+import { demoTeamEvents } from "./demo-agenda";
 import { crmRequest, DEMO_MEMBERS, demoCrm, demoFiles } from "./demo-crm";
 
 const subscribe = () => () => {};
@@ -15,6 +16,7 @@ const demoAs = (me: (typeof DEMO_MEMBERS)[number]): SendRequest => async (url, i
   const response = await crmRequest(url, init);
   if (seesAll(me.role) || init?.method === "POST" || !response.ok) return response;
   if (url === "/api/crm") return Response.json(visibleCrm(await response.json(), me));
+  if (url.startsWith("/api/google/agenda/eventos")) return Response.json(demoTeamEvents(await response.json()));
   if (url !== "/api/crm/conversas") return response;
   const all = await response.json();
   const mine = new Set(visibleCrm(demoCrm(), me).deals.flatMap((deal) => (deal.chat ? [deal.chat.id] : [])));

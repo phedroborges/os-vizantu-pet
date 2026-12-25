@@ -14,6 +14,8 @@ import { DEFAULT_DATE_FORMAT, isDateFormatKey, type DateFormatKey } from "./date
 import { TASK_COLUMNS, TASK_LIST_KINDS, TASK_STATUSES, type TaskColumnKey, type TaskListKind, type TaskStatus } from "./types";
 
 export type TaskView = "lista" | "calendario" | "quadro";
+/** Onde a tarefa abre: na tela grande ou na barra lateral. */
+export type TaskPanel = "tela" | "lateral";
 export type TaskFilterStatus = TaskStatus | "atrasada";
 export type SavedTaskFilters = {
   query: string;
@@ -29,6 +31,7 @@ export type CalendarCardField = "formato" | "etapa" | "responsavel" | "canal" | 
 
 export type MemberPreferences = {
   taskView: TaskView;
+  taskPanel: TaskPanel;
   taskColumns: TaskColumnKey[];
   /** Largura em px de cada coluna que a pessoa arrastou. O que não está aqui
       usa a largura padrão da coluna. Mora junto das outras preferências, e não
@@ -47,6 +50,7 @@ const DEFAULT_COLUMNS = TASK_COLUMNS.filter((column) => column.defaultVisible).m
 export function defaultPreferences(): MemberPreferences {
   return {
     taskView: "lista",
+    taskPanel: "tela",
     taskColumns: [...DEFAULT_COLUMNS],
     taskColumnWidths: {},
     dateFormat: DEFAULT_DATE_FORMAT,
@@ -117,6 +121,7 @@ export function normalizePreferences(raw: unknown): MemberPreferences {
 
   return {
     taskView: value.taskView === "quadro" || value.taskView === "calendario" || value.taskView === "lista" ? value.taskView : base.taskView,
+    taskPanel: value.taskPanel === "lateral" ? "lateral" : base.taskPanel,
     taskColumns: value.taskColumns === undefined ? base.taskColumns : normalizeColumns(value.taskColumns),
     taskColumnWidths: normalizeWidths(value.taskColumnWidths),
     dateFormat: isDateFormatKey(value.dateFormat) ? value.dateFormat : base.dateFormat,
@@ -137,6 +142,7 @@ export function mergePreferences(current: MemberPreferences, patch: unknown): Me
   // largura de coluna, que era descartada em silêncio.
   return normalizePreferences({
     taskView: value.taskView ?? current.taskView,
+    taskPanel: value.taskPanel ?? current.taskPanel,
     taskColumns: value.taskColumns ?? current.taskColumns,
     taskColumnWidths: value.taskColumnWidths ?? current.taskColumnWidths,
     dateFormat: value.dateFormat ?? current.dateFormat,

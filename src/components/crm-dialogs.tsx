@@ -3,15 +3,17 @@ import { CalendarDays, Clock } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { TakenHours } from "@/components/crm-busy";
 import { useCrm } from "@/components/crm-context";
+import { InviteSwitch, MeetingFields, useMeetings, wrongGuest } from "@/components/crm-meeting";
 import { ChannelMark, KindIcon, kindColor } from "@/components/crm-icons";
 import { ChannelChoice, dayWord, Field, LeadPhoto, MoneyInput, moneyText, OwnerChoice, Picks, SERVICES, ServiceChoice, StageChoice, TagChips, TagMenu } from "@/components/crm-parts";
 import { TaskDatePicker } from "@/components/task-options";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { ACTIVITIES, centsFrom, contactTitle, funnelStages, nextStage, suggestions } from "@/lib/crm/figures";
+import { readGuests } from "@/lib/crm/agenda";
+import { ACTIVITIES, centsFrom, contactTitle, funnelStages, suggestions } from "@/lib/crm/figures";
 import { MONTHS } from "@/lib/crm/options";
 import { channelInfo } from "@/lib/crm/origin";
 import { normalizePhone, phoneKey, showPhone } from "@/lib/crm/phone";
-import type { CrmActivity, CrmChat, CrmDeal, CrmFunnel } from "@/lib/crm/types";
+import type { CrmActivity, CrmDeal, CrmFunnel } from "@/lib/crm/types";
 import { addDays } from "@/lib/plan-schedule";
 
 export function Shell({ title, intro, action, busyLabel = "Salvando…", close, submit, children, size = 520, foot, off }: { title: ReactNode; intro?: ReactNode; action: string; busyLabel?: string; close: () => void; submit: () => Promise<string | undefined>; children: ReactNode; size?: 520 | 720 | 900; foot?: ReactNode; off?: boolean }) {
@@ -47,14 +49,14 @@ export function Shell({ title, intro, action, busyLabel = "Salvando…", close, 
 }
 
 const QUICK = ["indicacao", "whatsapp", "instagram", "prospeccao", "evento"];
-export function NewLead({ chat, stageId: startStage, funnel = "aquisicao", close, done }: { chat?: CrmChat; stageId?: string; funnel?: CrmFunnel; close: () => void; done: (dealId: string, chat?: CrmChat, contactId?: string) => void }) {
+export function NewLead({ stageId: startStage, funnel = "aquisicao", close, done }: { stageId?: string; funnel?: CrmFunnel; close: () => void; done: (dealId: string, contactId?: string) => void }) {
   const { data, act, me, full, peek } = useCrm();
   const list = funnelStages(data.stages, funnel);
-  const [name, setName] = useState(chat?.name ?? "");
-  const [phone, setPhone] = useState(showPhone(chat?.phone));
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
   const [business, setBusiness] = useState("");
-  const [channel, setChannel] = useState(chat?.ad ? "meta_ads" : chat ? "whatsapp" : "indicacao");
-  const [stageId, setStageId] = useState(startStage ?? (chat && funnel === "aquisicao" && list[0] ? nextStage(data.stages, list[0]) : undefined)?.id ?? list[0]?.id ?? "");
+  const [channel, setChannel] = useState("indicacao");
+  const [stageId, setStageId] = useState(startStage ?? list[0]?.id ?? "");
   const [service, setService] = useState("");
   const [month, setMonth] = useState("");
   const [once, setOnce] = useState("");
@@ -63,18 +65,18 @@ export function NewLead({ chat, stageId: startStage, funnel = "aquisicao", close
   const [tagIds, setTagIds] = useState<string[]>([]);
   const known = SERVICES.find((item) => item.label === service);
   const number = normalizePhone(phone);
-  const twin = number && !chat ? data.deals.find((deal) => deal.contact.phone && phoneKey(deal.contact.phone) === phoneKey(number)) : undefined;
+  const twin = number ? data.deals.find((deal) => deal.contact.phone && phoneKey(deal.contact.phone) === phoneKey(number)) : undefined;
   async function submit() {
     const [monthCents, onceCents] = [centsFrom(month), centsFrom(once)];
     if (!name.trim()) return "Escreva o nome.";
     if (phone.trim() && !number) return "Confira o WhatsApp: DDD e número.";
     if (monthCents === null || onceCents === null) return "Confira o valor.";
-    const result = await act({ action: "criar", chatId: chat?.id, contact: { name, phone, business }, channel, stageId, service, monthCents, onceCents, months: known?.months ? Number(known.months) : null, note, ownerId, tagIds });
+    const result = await act({ action: "criar", contact: { name, phone, business }, channel, stageId, service, monthCents, onceCents, months: known?.months ? Number(known.months) : null, note, ownerId, tagIds });
     if (result.error) return result.error;
-    done(String(result.dealId), chat, number ? String(result.contactId) : undefined);
+    done(String(result.dealId), number ? String(result.contactId) : undefined);
   }
   return (
-    <Shell title={chat ? "Colocar no funil" : "Novo lead"} intro={chat ? "A conversa fica ligada a ele." : undefined} action={chat ? "Colocar no funil" : "Cadastrar"} close={close} submit={submit} size={720}>
+    <Shell title="Novo lead" action="Cadastrar" close={close} submit={submit} size={720}>
       <div className="ct-cells">
         <Field label="Nome">{(id) => <input id={id} className="vz-input" autoFocus maxLength={120} value={name} onChange={(event) => setName(event.target.value)} />}</Field>
         <Field label="WhatsApp">{(id) => <input id={id} className="vz-input" inputMode="tel" placeholder="(64) 90000-0000" value={phone} onChange={(event) => setPhone(event.target.value)} onBlur={() => { if (number) setPhone(showPhone(number)); }} />}</Field>
@@ -195,26 +197,39 @@ export function HourPick({ value, choose, empty }: { value: string; choose: (tim
 
 const PLAIN: Record<CrmActivity["kind"], string> = { whatsapp: "Mandar mensagem", ligacao: "Ligar", reuniao: "Reunião", email: "Mandar e-mail", tarefa: "" };
 export function ActivityDialog({ deal, activity, day: startDay, title: startTitle, close }: { deal: CrmDeal; activity?: CrmActivity; day?: string; title?: string; close: () => void }) {
-  const { act, today, data } = useCrm();
+  const { act, today, data, say } = useCrm();
   const [kind, setKind] = useState(activity?.kind ?? (startTitle ? "tarefa" : "whatsapp"));
   const [title, setTitle] = useState(activity?.title ?? startTitle ?? "");
   const [day, setDay] = useState(activity?.dueOn ?? startDay ?? addDays(today, 1));
   const [time, setTime] = useState(activity?.dueTime ?? "");
+  const meeting = kind === "reuniao", inGoogle = Boolean(activity?.googleEventId);
+  const can = useMeetings(meeting);
+  const [minutes, setMinutes] = useState(activity?.minutes || 60);
+  const [guests, setGuests] = useState(activity?.guests?.length ? activity.guests.join(", ") : inGoogle ? "" : deal.contact.email ?? "");
+  // Quem já tinha salvo com horário e sem o link escolheu assim: não convida sem pedir.
+  const [invite, setInvite] = useState(inGoogle || !activity?.dueTime);
+  // Sem poder mexer no Google daqui, a reunião que já está lá continua lá.
+  const invites = meeting && Boolean(time) && (can ? invite : inGoogle);
   const ideas = [...suggestions(data.stages.find((stage) => stage.id === deal.stageId)), { kind: "whatsapp" as const, title: "Retomar a conversa" }, { kind: "reuniao" as const, title: "Reunião de apresentação" }, { kind: "ligacao" as const, title: "Ligar" }];
   const fits = [...new Set(ideas.filter((item) => item.kind === kind).map((item) => item.title))];
   async function submit() {
     if (!title.trim() && !PLAIN[kind]) return "Escreva o que precisa ser feito.";
-    const result = await act({ action: "atividade", activityId: activity?.id, dealId: deal.id, kind, title: title.trim() || PLAIN[kind], dueOn: day, dueTime: time || null });
+    const wrong = meeting && wrongGuest(guests);
+    if (wrong) return wrong;
+    const list = readGuests(guests).guests;
+    const result = await act({ action: "atividade", activityId: activity?.id, dealId: deal.id, kind, title: title.trim() || PLAIN[kind], dueOn: day, dueTime: time || null, ...(meeting ? { meeting: { minutes, guests: list, invite: invites } } : {}) });
     if (result.error) return result.error;
+    if (invites && !inGoogle) say(list.length ? "Reunião marcada e convite enviado" : "Reunião marcada com link do Meet");
     close();
   }
   return (
-    <Shell title={activity ? "Mudar próximo passo" : "Próximo passo"} intro={contactTitle(deal.contact)} action="Salvar" close={close} submit={submit} size={720}>
+    <Shell title={activity ? "Mudar próximo passo" : "Próximo passo"} intro={contactTitle(deal.contact)} action={invites && !inGoogle && guests.trim() ? "Salvar e convidar" : "Salvar"} close={close} submit={submit} size={720}>
       <div className="ct-cells">
         <Field label="Tipo" wide>{() => <Picks label="Tipo" value={kind} choose={(next) => { if (fits.includes(title)) setTitle(""); setKind(next); }} options={ACTIVITIES.map((item) => ({ ...item, icon: <KindIcon kind={item.id} size={15} />, look: kindColor(item.id) }))} />}</Field>
         <Field label="O que fazer" wide>{(id) => <>{fits.length ? <Picks label="Sugestões" value={title} choose={setTitle} options={fits.map((item) => ({ id: item, label: item }))} /> : null}<input id={id} className="vz-input" maxLength={160} placeholder={PLAIN[kind] ? "Ou escreva outro" : "Ex.: preparar a proposta"} value={title} onChange={(event) => setTitle(event.target.value)} /></>}</Field>
         <Field label="Dia" wide>{() => <DayPick title="Dia" value={day} choose={setDay} days={nextDays(today)} />}</Field>
-        <Field label="Horário" wide>{() => <><HourPick value={time} choose={setTime} empty="Sem hora" /><TakenHours deal={deal} day={day} time={time} kind={kind} stepId={activity?.id} /></>}</Field>
+        <Field label="Horário" wide>{() => <><HourPick value={time} choose={setTime} empty="Sem hora" /><TakenHours deal={deal} day={day} time={time} kind={kind} step={activity} minutes={minutes} /></>}</Field>
+        {meeting ? <MeetingFields minutes={minutes} setMinutes={setMinutes} guests={guests} setGuests={setGuests} can={can} client>{can ? <InviteSwitch time={time} guests={guests} checked={invite} change={setInvite} /> : null}</MeetingFields> : null}
       </div>
     </Shell>
   );

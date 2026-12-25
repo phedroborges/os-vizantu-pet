@@ -64,6 +64,12 @@
 [data-slot="dialog-content"][data-open], .os-dialog[open] {
   animation: vz-pop 0.34s var(--ease-out);
 }
+[data-slot="dialog-content"][data-side][data-open] {
+  animation: vz-from-right 0.42s var(--ease-drawer);
+}
+[data-side] > .task-modal-head, [data-side] > .task-modal-body {
+  animation: vz-fade 0.26s ease;
+}
 [data-slot="dialog-overlay"][data-open], .os-dialog[open]::backdrop {
   animation: vz-fade 0.24s ease;
 }

@@ -117,14 +117,14 @@ it("cada uso pede só a permissão dele", async () => {
   const scope = (use: "agenda" | "entrar") => new URL(startGoogle(use).url).searchParams;
   expect(scope("entrar").get("scope")).toBe("openid email");
   expect(scope("entrar").get("access_type")).toBeNull();
-  expect(scope("agenda").get("scope")).toBe("openid email https://www.googleapis.com/auth/calendar.app.created https://www.googleapis.com/auth/calendar.freebusy");
+  expect(scope("agenda").get("scope")).toBe("openid email https://www.googleapis.com/auth/calendar.app.created https://www.googleapis.com/auth/calendar.events.owned");
 });
 it("sem marcar a permissão na tela do Google, não liga nada", async () => {
   answer = () => Response.json({ refresh_token: "permissao-nova", scope: "openid email", id_token: idToken({}) });
   await expect((await oauth()).finishGoogle("drive", "codigo", "v")).rejects.toThrow("Faltou marcar");
   await expect((await oauth()).finishGoogle("agenda", "codigo", "v")).rejects.toThrow("Faltou marcar");
   // A agenda pede duas: marcar só uma não basta.
-  const both = ["calendar.app.created", "calendar.freebusy"].map((name) => `https://www.googleapis.com/auth/${name}`);
+  const both = ["calendar.app.created", "calendar.events.owned"].map((name) => `https://www.googleapis.com/auth/${name}`);
   for (const only of both) {
     answer = () => Response.json({ refresh_token: "permissao-nova", scope: `openid email ${only}`, id_token: idToken({}) });
     await expect((await oauth()).finishGoogle("agenda", "codigo", "v")).rejects.toThrow("Faltou marcar");

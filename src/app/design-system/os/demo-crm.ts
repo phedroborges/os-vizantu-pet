@@ -2,7 +2,6 @@
 // são inventados: nenhum existe e nada é enviado.
 import { isoDateInSaoPaulo, todayIso } from "@/lib/dates";
 import { addDays } from "@/lib/plan-schedule";
-import type { Busy } from "@/lib/crm/busy";
 import { funnelLabel } from "@/lib/crm/figures";
 import { previewOf } from "@/lib/crm/message";
 import { channelInfo } from "@/lib/crm/origin";
@@ -12,11 +11,12 @@ import type { CrmReply, CrmScheduled } from "@/lib/crm/types";
 import type { CrmFiles, CrmMember } from "@/components/crm-context";
 import type { SendRequest } from "@/lib/send-request";
 import { USUARIO } from "../previa/mock";
+import { demoAgenda, demoMeet } from "./demo-agenda";
 import { DEMO_AUDIO, DEMO_IMAGE, DEMO_VIDEO, demoFace } from "./demo-media";
 import { readDemo, writeDemo } from "./demo-store";
 
 type State = { data: CrmData; forms: Record<string, CrmForm[]>; events: Record<string, CrmEvent[]>; chats: CrmChat[]; messages: Record<string, CrmMessage[]>; replies: CrmReply[]; receiving: boolean };
-const KEY = "demo-crm-6-" + todayIso();
+const KEY = "demo-crm-7-" + todayIso();
 let serial = 0;
 const uid = () => `demo-${Date.now().toString(36)}-${++serial}`;
 const past = (days: number, hours = 0) => new Date(Date.now() - days * 86_400_000 - hours * 3_600_000).toISOString();
@@ -54,7 +54,7 @@ const SEEDS: Seed[] = [
     [true, "Lia, consigo te ligar hoje às 15h30?", 0.05], [false, "Consegue sim, te espero", 0.03, "texto", { answers: 10 }],
   ], unread: 1, owner: "m2", team: "4 a 10", pains: ["Cliente que não volta (recompra)"], closes: 9 },
   { name: "Otto Exemplo", business: "Ração & Cia do Otto", types: ["Pet shop"], city: "Uberlândia", uf: "MG", stage: 3, channel: "meta_ads", origin: META("Loja que vende todo dia", "Donos de pet shop", "Vídeo do balcão"), days: 9, touched: 1, form: "completo", version: "completa", service: "Performance", month: 1990_00, step: ["reuniao", "Reunião de diagnóstico", 1, "10:00"], owner: "m2", chat: [[false, "Boa tarde, vocês atendem Uberlândia?", 3], [true, "Atendemos o Brasil todo, Otto!", 2.9], [false, "👏👏", 2.8]] },
-  { name: "Sofia Teste", business: "Creche Focinho Feliz", types: ["Creche"], city: "Brasília", uf: "DF", stage: 4, channel: "site", origin: { utm_source: "vizantu.pet", utm_medium: "organico", utm_campaign: "marketing-para-creche" }, days: 14, touched: 2, form: "completo", version: "completa", service: "Performance anual", month: 1790_00, tags: [2], step: ["whatsapp", "Perguntar o que achou da proposta", -1], owner: "m3", closes: 3, chat: [[true, "Sofia, te mandei a proposta agora. Qualquer dúvida me chama!", 4], [false, "Recebi, vou olhar com meu sócio", 3.9]] },
+  { name: "Sofia Teste", business: "Creche Focinho Feliz", types: ["Creche"], city: "Brasília", uf: "DF", stage: 4, channel: "site", origin: { pagina_entrada: "https://lp.vizantu.pet/" }, days: 14, touched: 2, form: "completo", version: "completa", service: "Performance anual", month: 1790_00, tags: [2], step: ["whatsapp", "Perguntar o que achou da proposta", -1], owner: "m3", closes: 3, chat: [[true, "Sofia, te mandei a proposta agora. Qualquer dúvida me chama!", 4], [false, "Recebi, vou olhar com meu sócio", 3.9]] },
   { name: "Davi Modelo", business: "Clínica Bicho Bom", types: ["Clínica"], city: "Cuiabá", uf: "MT", stage: 5, channel: "google", days: 20, touched: 1, form: "completo", version: "simples", service: "Performance", month: 1990_00, once: 1500_00, tags: [0], step: ["tarefa", "Enviar o contrato", 2], closes: 5 },
   { name: "Clara Exemplo", business: "Pet da Clara", types: ["Pet shop", "Banho e tosa"], city: "Mineiros", uf: "GO", funnel: "recorrencia", stage: 0, channel: "indicacao", days: 25, touched: 1, service: "Performance com orgânico", month: 2500_00, step: ["whatsapp", "Fazer check-in de pós-venda", 1] },
   { name: "Nina Fictícia", business: "Spa dos Peludos", types: ["Banho e tosa"], city: "Mineiros", uf: "GO", stage: 5, status: "ganho", closed: 2, channel: "meta_ads", origin: META("Agenda cheia", "Donos de banho e tosa", "Vídeo da recepção"), days: 18, form: "completo", version: "completa", service: "Performance", month: 1990_00, tags: [3] },
@@ -85,7 +85,7 @@ function seed(): State {
     const { paid } = channelInfo(item.channel);
     const origin = item.origin ?? {};
     const form: CrmForm | null = item.form ? { id: `form-${index}`, version: item.version!, state: item.form, step: item.form === "parcial" ? 3 : item.version === "simples" ? 1 : 8, total: item.version === "simples" ? 1 : 8, stepId: null, channel: item.channel, paid, origin, page: item.version === "simples" ? "https://lps.vizantu.pet/" : "https://lp.vizantu.pet/", createdAt, answers: { nome: item.name, whatsapp: contact.phone, email: item.form === "completo" && item.version === "completa" ? contact.email : undefined, negocio: item.business, tipo: item.types ?? [], cidade: item.city, uf: item.uf, funcionarios: item.team, problemas: item.pains ?? [], faturamento: item.revenue, ciente: item.form === "completo" && item.version === "completa" ? "Entendi, quero conversar" : undefined } } : null;
-    const activities: CrmActivity[] = item.step ? [{ id: `passo-${index}`, dealId: id, kind: item.step[0], title: item.step[1], dueOn: item.step[2] < 0 ? isoDateInSaoPaulo(Date.now() + item.step[2] * 86_400_000) : addDays(todayIso(), item.step[2]), dueTime: item.step[3] ?? null, doneAt: null }] : [];
+    const activities: CrmActivity[] = item.step ? [{ id: `passo-${index}`, dealId: id, kind: item.step[0], title: item.step[1], dueOn: item.step[2] < 0 ? isoDateInSaoPaulo(Date.now() + item.step[2] * 86_400_000) : addDays(todayIso(), item.step[2]), dueTime: item.step[3] ?? null, doneAt: null, ...(item.step[0] === "reuniao" && item.step[3] ? { minutes: 60, guests: [], googleEventId: `reuniao-${index}`, googleMemberId: "m1", meetUrl: demoMeet(`reuniao-${index}`) } : {}) }] : [];
     state.data.deals.push({ id, contactId: contact.id, contact, funnel, stageId: stage.id, furthest: stage.position, status: item.status ?? "aberto", service: item.service ?? null, monthCents: item.month ?? 0, onceCents: item.once ?? 0, months: item.service ? 3 : null, ownerId: item.owner === undefined ? "m1" : item.owner, expectedOn: item.closes ? addDays(todayIso(), item.closes) : null, chat: null, lostReason: item.reason ?? null, lostNote: null, closedAt, stageSince: past(item.touched ?? item.days), touchedAt: past(item.touched ?? item.closed ?? item.days), seenAt: item.unseen ? null : createdAt, channel: item.channel, paid, origin, projectId: null, createdAt, tagIds: (item.tags ?? []).map((tag) => `tag-${tag}`), form: form && { state: form.state, step: form.step, total: form.total, version: form.version }, activities });
     state.forms[id] = form ? [form] : [];
     const event = (kind: string, text: string, createdAt: string, data = {}): CrmEvent => ({ id: uid(), kind, text, data, memberId: kind === "entrou" || kind === "formulario" ? null : "m1", createdAt });
@@ -142,8 +142,9 @@ function create(state: State, body: Record<string, unknown>): Lead {
   const input = body.contact as Partial<CrmContact>;
   const phone = normalizePhone(input.phone ?? "");
   const known = phone ? data.deals.find((item) => item.contact.phone === phone && (item.status === "aberto" || body.imported)) : undefined;
-  if (known) return { dealId: known.id, contactId: known.contactId, existed: true };
   const chat = state.chats.find((item) => item.id === body.chatId);
+  if (known && chat) chat.contactId = known.contactId;
+  if (known) return { dealId: known.id, contactId: known.contactId, existed: true };
   const createdAt = body.createdOn ? `${body.createdOn}T12:00:00.000Z` : past(0);
   const contact: CrmContact = { id: uid(), name: input.name!, phone, email: input.email ?? null, instagram: input.instagram ?? null, business: input.business || null, businessTypes: input.businessTypes ?? [], city: input.city ?? null, uf: input.uf ?? null, team: null, revenue: null, pains: [], createdAt };
   const id = uid();
@@ -174,12 +175,8 @@ export const crmRequest: SendRequest = async (url, init) => {
   const { pathname, searchParams } = new URL(url, "http://previa");
   const link = (): WhatsappLink => ({ configured: true, online: true, number: "5564900000099", name: "Vizantu (prévia)", receiving: state.receiving, since: past(10), lastAt: past(0), taken: false });
 
-  // Horas ocupadas de mentira. O Leo não conectou a agenda, para ver sem o aviso.
-  if (pathname === "/api/google/agenda/ocupado") {
-    const at = (time: string) => new Date(`${searchParams.get("dia")}T${time}:00-03:00`).toISOString();
-    const connected = searchParams.get("pessoa") !== "m3";
-    return Response.json({ connected, busy: connected ? [{ from: at("09:00"), to: at("10:00") }, { from: at("14:00"), to: at("15:00") }] : [] } satisfies Busy);
-  }
+  const agenda = demoAgenda(pathname, searchParams, post, body);
+  if (agenda) return agenda;
   if (pathname === "/api/crm/whatsapp") { if (post) state.receiving = body.action !== "desligar"; return ok(link()); }
   if (pathname === "/api/crm/conversas") {
     if (!post) return ok({ chats: state.chats.map((chat) => ({ ...chat, scheduled: state.data.scheduled.filter((item) => item.chatId === chat.id).length })), replies: state.replies });
@@ -311,8 +308,12 @@ export const crmRequest: SendRequest = async (url, init) => {
     case "editarNota": for (const id of Object.keys(state.events)) state.events[id] = state.events[id].map((event) => (event.id === body.eventId ? { ...event, text: String(body.text) } : event)); return ok();
     case "apagarNota": for (const id of Object.keys(state.events)) state.events[id] = state.events[id].filter((event) => event.id !== body.eventId); return ok();
     case "atividade": {
-      const values = { kind: body.kind, title: body.title, dueOn: body.dueOn, dueTime: body.dueTime };
       const old = deal!.activities.find((item) => item.id === body.activityId);
+      const values: Omit<CrmActivity, "id" | "dealId" | "doneAt"> = { kind: body.kind, title: body.title, dueOn: body.dueOn, dueTime: body.dueTime };
+      // Como no servidor: sem horário não há evento, e arrastar de dia não muda o convite.
+      const invite = body.kind === "reuniao" && body.dueTime && (body.meeting ? body.meeting.invite : old?.googleEventId);
+      const eventId = invite ? old?.googleEventId ?? uid() : null;
+      Object.assign(values, { minutes: body.kind === "reuniao" ? body.meeting?.minutes ?? old?.minutes ?? 60 : null, guests: body.kind === "reuniao" ? body.meeting?.guests ?? old?.guests ?? [] : [], googleEventId: eventId, googleMemberId: eventId && "m1", meetUrl: eventId && demoMeet(eventId) });
       if (old) Object.assign(old, values); else deal!.activities.push({ id: uid(), dealId: deal!.id, doneAt: null, ...values });
       return ok();
     }

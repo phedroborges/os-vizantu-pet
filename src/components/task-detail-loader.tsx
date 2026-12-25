@@ -6,10 +6,26 @@ import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { VzLoading } from "./vz/loading";
 import { responseError } from "@/lib/request-error";
 import type { Task } from "@/lib/types";
+import { useTaskPanel } from "@/lib/use-task-panel";
+
+type Props = ComponentProps<typeof TaskModal>;
+
+/** A janela da tarefa: tela grande ou barra lateral, do jeito que a pessoa escolheu.
+ * Na lateral a lista continua viva, e clicar em outra tarefa só troca o conteúdo. */
+export function TaskDetailLoader(props: Props) {
+  const { side } = useTaskPanel(!props.task?.id || props.preview);
+  return (
+    <Dialog open modal={!side} disablePointerDismissal={side} onOpenChange={(open) => { if (!open) props.onClose(); }}>
+      <DialogContent className="os-task-detail flex flex-col gap-0 overflow-hidden p-0" overlay={!side} data-side={side || undefined}>
+        <Detail key={props.task?.id} {...props} />
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 // Nunca deixa uma linha resumida entrar no formulário: salvar arrays/descrição
 // vazios por acidente apagaria o conteúdo que a lista não precisou baixar.
-export function TaskDetailLoader(props: ComponentProps<typeof TaskModal>) {
+function Detail(props: Props) {
   const id = props.task?.id;
   const preview = props.task?.preview;
   const fixedId = props.fixedProject?.id;
@@ -36,7 +52,7 @@ export function TaskDetailLoader(props: ComponentProps<typeof TaskModal>) {
   }, [id, preview, attempt, fixedId]);
   if (!preview) return <TaskModal {...props} />;
   if (loaded?.id === id) return <TaskModal {...props} task={loaded} />;
-  return <Dialog open onOpenChange={(open) => { if (!open) props.onClose(); }}><DialogContent className="os-create pl-dialog !max-w-[460px]">
+  return <div className="os-create task-opening">
     <DialogTitle>{props.task?.name || "Tarefa"}</DialogTitle>
     {error ? <>
       <p role="alert">{error}</p>
@@ -45,5 +61,5 @@ export function TaskDetailLoader(props: ComponentProps<typeof TaskModal>) {
         <button type="button" className="os-new" onClick={() => { setError(""); setAttempt((value) => value + 1); }}>Tentar novamente</button>
       </footer>
     </> : <VzLoading label="Abrindo a tarefa…" />}
-  </DialogContent></Dialog>;
+  </div>;
 }

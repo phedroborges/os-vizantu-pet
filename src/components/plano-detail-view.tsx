@@ -542,6 +542,7 @@ export function PlanoDetailView({
       {task && (
         <TaskDetailLoader
           task={task}
+          listed={tasks.find((item) => item.id === task.id)}
           preview={preview}
           fixedProject={project}
           projects={[project]}

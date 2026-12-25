@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TaskModal } from "../src/components/task-modal";
+import { TaskDetailLoader as TaskModal } from "../src/components/task-detail-loader";
 import { DEFAULT_STATUS_COLORS, TASK_STATUSES, type Member, type Project, type StatusColor, type Tag, type Task, type TaskStatus } from "../src/lib/types";
 
 // A TaskModal monta o seletor de etiquetas, que desde o botão de excluir tag

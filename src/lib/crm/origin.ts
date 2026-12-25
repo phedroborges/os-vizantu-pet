@@ -18,7 +18,7 @@ export const CHANNELS = {
   facebook: { label: "Facebook", short: "Facebook", paid: false },
   tiktok: { label: "TikTok", short: "TikTok", paid: false },
   google: { label: "Busca do Google", short: "Busca Google", paid: false },
-  site: { label: "Site vizantu.pet", short: "vizantu.pet", paid: false },
+  site: { label: "Site da Vizantu", short: "Site", paid: false },
   whatsapp: { label: "WhatsApp", short: "WhatsApp", paid: false },
   email: { label: "E-mail", short: "E-mail", paid: false },
   indicacao: { label: "Indicação", short: "Indicação", paid: false },
@@ -53,13 +53,22 @@ const SOURCES: [RegExp, Channel][] = [
   [/vizantu\.pet/, "site"], [/^(whatsapp|wa|wpp|zap)/, "whatsapp"], [/^(e-?mail|newsletter)/, "email"], [/^(indica|parceir)/, "indicacao"], [/^(evento|impresso|cartao|qr|feira)/, "evento"], [/^prospec/, "prospeccao"],
 ];
 const HOSTS: [RegExp, Channel][] = [
+  [/^(mail\.google\.com|com\.google\.android\.gm|outlook\.live\.com|mail\.yahoo\.com)$/, "email"], [/^com\.google\.android\.googlequicksearchbox$/, "google"],
   [/(^|\.)instagram\.com$/, "instagram"], [/(^|\.)(facebook\.com|fb\.com|fb\.me|messenger\.com)$/, "facebook"], [/(^|\.)tiktok\.com$/, "tiktok"],
   [/(^|\.)(google\.[a-z.]+|bing\.com|duckduckgo\.com|yahoo\.com)$/, "google"], [/(^|\.)(whatsapp\.com|wa\.me)$/, "whatsapp"],
 ];
 
+// O navegador de dentro do aplicativo se identifica, mesmo sem código no link.
+const APPS: [RegExp, Channel, string][] = [[/\bInstagram\b/, "instagram", "Instagram"], [/\b(FBAN|FBAV|FB_IAB)\b/, "facebook", "Facebook"], [/musical_ly|BytedanceWebview|TikTok/, "tiktok", "TikTok"]];
+export const appOf = (browser = "") => APPS.find(([rule]) => rule.test(browser))?.[2];
+
 function hostOf(url?: string): string {
   try { return new URL(url ?? "").hostname.replace(/^www\./, ""); } catch { return ""; }
 }
+
+/** Os códigos que o próprio Google Ads põe no endereço, além do gclid. */
+const googleClick = (origin: Origin) => Boolean(origin.gclid) || /[?&](gbraid|wbraid|gad_source|gad_campaignid)=/.test(origin.pagina_entrada ?? "");
+const OURS = /(^|\.)vizantu\.pet$/;
 
 /** O canal de quem chegou. O fbclid sozinho não prova anúncio: o Instagram e o
  * Facebook colocam ele também em link comum. Anúncio é o que o link diz. */
@@ -67,13 +76,16 @@ export function channelOf(origin: Origin): { channel: Channel; paid: boolean } {
   const as = (channel: Channel) => ({ channel, paid: CHANNELS[channel].paid });
   const source = (origin.utm_source ?? "").toLowerCase();
   const medium = (origin.utm_medium ?? "").toLowerCase();
-  if (origin.gclid) return as("google_ads");
+  if (googleClick(origin)) return as("google_ads");
+  const app = APPS.find(([, , name]) => name === origin.app)?.[1];
   if (PAID.test(medium) || (origin.ttclid && !source)) {
     if (origin.ttclid || source.startsWith("tiktok")) return as("tiktok_ads");
     if (META.test(source) || (!source && origin.fbclid)) return as("meta_ads");
     if (/^(google|youtube|adwords)/.test(source)) return as("google_ads");
     return as("outro_ads");
   }
+  // Do aplicativo para o vizantu.pet e de lá para o formulário: veio do aplicativo.
+  if (app && (!source || SOURCES.find(([rule]) => rule.test(source))?.[1] === "site")) return as(app);
   if (source) return as(SOURCES.find(([rule]) => rule.test(source))?.[1] ?? "outro");
   const host = hostOf(origin.referrer);
   // Vir de lp. ou lps. é recarregar a própria página, não é uma origem.
@@ -91,11 +103,16 @@ export function adOrigin(ad: CrmAd): Origin {
   return { utm_source: from.includes("instagram") ? "instagram" : /facebook|fb\.(me|com)/.test(from) ? "facebook" : "meta", utm_medium: "paid_social", ...(name ? { utm_content: name } : {}) };
 }
 
+/** Quem preencheu o formulário esteve no site: sem outra pista, veio dele. */
+export const siteChannel = (channel: string): string => (channel === "direto" ? "site" : channel);
+/** Nenhuma pista além da página: o navegador não disse de onde a pessoa saiu. */
+export const cameStraight = (origin: Origin) => !origin.utm_source && !origin.app && !origin.fbclid && !origin.ttclid && !googleClick(origin) && (!hostOf(origin.referrer) || OURS.test(hostOf(origin.referrer)));
+
 /** As linhas da origem que valem ler, já com nome de gente. */
 export function originLines(origin: Origin, paid: boolean): { label: string; value: string }[] {
   const lines: [string, string | undefined][] = [
     ["Campanha", origin.utm_campaign], [paid ? "Conjunto ou palavra" : "Termo", origin.utm_term], [paid ? "Anúncio" : "Lugar do link", origin.utm_content],
-    ["Fonte e meio", [origin.utm_source, origin.utm_medium].filter(Boolean).join(" / ") || undefined], ["Veio de", hostOf(origin.referrer) || undefined], ["Página de entrada", origin.pagina_entrada?.split("?")[0]],
+    ["Fonte e meio", [origin.utm_source, origin.utm_medium].filter(Boolean).join(" / ") || undefined], ["Abriu pelo app", origin.app], ["Veio de", hostOf(origin.referrer) || undefined], ["Página de entrada", origin.pagina_entrada?.split("?")[0].replace(/^https?:\/\/|\/$/g, "")],
   ];
   return lines.flatMap(([label, value]) => (value ? [{ label, value }] : []));
 }
