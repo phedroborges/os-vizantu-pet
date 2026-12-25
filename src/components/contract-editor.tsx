@@ -17,9 +17,9 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { clientFieldsFor, type ClientField } from "@/lib/client-fields";
 import { applyChange, type ContractPatch } from "@/lib/contract-change";
-import { contractFigures, contractPending, currentFigures, fieldLabel, isLocked, keepsGoing, PARTY_FIELDS, valueChanges, type ValueChange } from "@/lib/contract-client";
+import { contractFigures, contractPending, currentFigures, fieldLabel, isLocked, keepsGoing, PARTY_FIELDS, valueChanges, type ValueChange, contractService } from "@/lib/contract-client";
 import { contractSummary, shortDate } from "@/lib/contract-summary";
-import { contractTemplate, isPetTemplate } from "@/lib/contract-templates";
+import { isPetTemplate } from "@/lib/contract-templates";
 import { currentMonthKey, todayIso } from "@/lib/dates";
 import { contractEntries, money } from "@/lib/finance/calculations";
 import type { SigningResult } from "@/lib/project-setup";
@@ -371,7 +371,7 @@ export function ContractEditor({ contract, project, canEdit, aiEnabled, request,
                 <dl className="ct-facts">
                   {contract.status === "assinado" && valueChanges(contract.fields).length ? <div><dt>Valor hoje</dt><dd>{currentFigures(contract, currentMonthKey()).value}<small>{currentFigures(contract, currentMonthKey()).detail}</small></dd></div> : null}
                   {contract.status === "assinado" && keepsGoing(contract) && contractFigures(contract).end <= todayIso() ? <div><dt>Situação</dt><dd>Mês a mês<small>o prazo assinado foi até {shortDate(contractFigures(contract).end)}; segue valendo até você encerrar</small></dd></div> : null}
-                  <div><dt>Serviço</dt><dd>{contractTemplate(contract.templateId)?.label || contract.title}</dd></div>
+                  <div><dt>Serviço</dt><dd>{contractService(contract)}</dd></div>
                   {summary.items.map((item) => <div key={item.label}><dt>{item.label === "Investimento" && contract.status === "assinado" && valueChanges(contract.fields).length ? "No contrato" : item.label}</dt><dd>{item.value}{item.detail ? <small>{item.detail}</small> : null}</dd></div>)}
                   {summary.guarantee ? <div><dt>Garantia</dt><dd>{summary.guarantee.goal}</dd></div> : null}
                 </dl>

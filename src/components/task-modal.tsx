@@ -29,7 +29,8 @@ import { MetaRow } from "@/components/meta-row";
 import { TagPicker } from "@/components/tag-picker";
 import { CLIENT_ASSIGNEE } from "@/lib/assignee-inheritance";
 import { ProjectChoice, MemberChoice } from "./task-options";
-import { StartTaskButton } from "@/components/start-task-button";
+import { TaskPlayBand } from "@/components/task-play";
+import { actionPayload, pauseCreation, transitionStatusHistory, type TimerAction } from "@/lib/task-timer";
 import { TaskStatusControl } from "@/components/task-status-control";
 import { RichTextField } from "@/components/rich-text-field";
 import { renderScriptView } from "@/components/script-table";
@@ -223,7 +224,8 @@ export function TaskModal({
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const statusRef = useRef<HTMLDivElement>(null);
-  const ready = draft.status === "pronto_para_criacao";
+  // O timer lê o histórico daqui: a faixa muda no clique, antes de o servidor responder.
+  const [history, setHistory] = useState(task?.statusHistory ?? []);
   const { confirm, ConfirmDialog } = useConfirm();
 
   // Refs (não state) pra evitar corrida entre o autosave debounced e uma
@@ -324,6 +326,7 @@ export function TaskModal({
         setLiveTaskId(result.task.id);
       }
       setSaveState("saved");
+      setHistory(result.task.statusHistory);
       onSaved(result.task);
       void loadActivity(result.task.id);
     } catch {
@@ -347,7 +350,8 @@ export function TaskModal({
     const changes = Object.keys(payload)
       .filter((key) => key in ACTIVITY_LABELS && JSON.stringify(before[key] ?? "") !== JSON.stringify(payload[key] ?? ""))
       .map((key): [string, unknown, unknown] => [key, before[key], payload[key]]);
-    const next = { ...task, ...payload, comments: [...task.comments, ...createActivityComments(changes, currentUserId, now, () => crypto.randomUUID())], updatedAt: now } as Task;
+    const statusHistory = payload.status === task.status ? task.statusHistory : transitionStatusHistory(task.statusHistory, payload.status as TaskStatus, now, task.assigneeId ?? null);
+    const next = { ...task, ...payload, statusHistory, comments: [...task.comments, ...createActivityComments(changes, currentUserId, now, () => crypto.randomUUID())], updatedAt: now } as Task;
     onSaved(next);
     return next;
   }
@@ -438,7 +442,28 @@ export function TaskModal({
     // Mesmo marco do lado de fora (ver patchTask em tarefas-view):
     // "Para aprovação" é quando a demanda sai da mão do time.
     if (value === "para_aprovacao" && draft.status !== "para_aprovacao") celebrateFrom(statusRef.current);
+    setHistory(transitionStatusHistory(history, value, new Date().toISOString(), task?.assigneeId ?? null));
     updateField("status", value, { immediate: true });
+  }
+
+  async function runTimer(action: TimerAction) {
+    if (action === "comecar") return changeStatus("em_criacao");
+    const before = history;
+    const next = pauseCreation(before, action === "pausar", new Date().toISOString());
+    setHistory(next);
+    if (preview && task) return onSaved({ ...task, statusHistory: next });
+    const response = await fetch(`/api/tasks/${liveTaskId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(actionPayload(action)),
+    }).catch(() => null);
+    if (!response?.ok) {
+      setHistory(before);
+      return setError(response ? await responseError(response, "salvar o tempo") : networkError("salvar o tempo"));
+    }
+    const saved = (await response.json()).task as Task;
+    setHistory(saved.statusHistory);
+    onSaved(saved);
   }
 
   async function duplicate() {
@@ -492,6 +517,7 @@ export function TaskModal({
     setDraft(draftFromTask(restored, defaultProjectId, currentUserId));
     setSections(parseDescription(restored.description));
     setSaveState("saved");
+    setHistory(restored.statusHistory);
     onSaved(restored);
     if (!preview) void loadActivity(restored.id);
   }
@@ -665,6 +691,13 @@ export function TaskModal({
               </button>
             )}
           </DialogHeader>
+          {isEditing && (
+            <TaskPlayBand
+              task={{ name: draft.name, status: draft.status, statusHistory: history }}
+              canEdit={canEdit}
+              onAction={(action) => void runTimer(action)}
+            />
+          )}
           <div className="modal-body task-modal-body">
             {error ? <div className="form-message">{error}</div> : null}
             {gaps.length ? (
@@ -931,7 +964,7 @@ export function TaskModal({
               ) : null}
             </div>
           </div>
-          {isEditing && canEdit && (allowDeleteAndDuplicate || ready) ? (
+          {isEditing && canEdit && allowDeleteAndDuplicate ? (
             <footer className="tk-foot">
               {allowDeleteAndDuplicate ? (
                 <button type="button" className="pc-manage" onClick={duplicate} disabled={isDuplicating}>
@@ -943,14 +976,9 @@ export function TaskModal({
                   <Trash2 size={16} /> Excluir
                 </button>
               ) : null}
-              {/* Um botão principal por vez: começar, quando a tarefa espera por isso. */}
-              {ready ? (
-                <StartTaskButton main onStart={() => changeStatus("em_criacao")} />
-              ) : (
-                <button type="button" className="os-new" onClick={onClose}>
-                  Fechar
-                </button>
-              )}
+              <button type="button" className="os-new" onClick={onClose}>
+                Fechar
+              </button>
             </footer>
           ) : null}
           {/* Dentro do conteúdo para ser um diálogo ANINHADO: fora dele, o Esc e o

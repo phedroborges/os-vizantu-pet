@@ -3,8 +3,8 @@
 // O projeto existe desde o primeiro passo. `setupStep` guarda onde a pessoa
 // parou, para continuar outro dia, e vira nulo quando o ambiente está pronto.
 
-import { contractFigures } from "./contract-client";
-import { contractTemplate, isPetTemplate } from "./contract-templates";
+import { contractFigures, contractService } from "./contract-client";
+import { isPetTemplate } from "./contract-templates";
 import type { OnboardingPatch } from "./onboarding/checklist";
 import type { TimelineInput, TimelineItem } from "./timeline/model";
 import type { Contract, ProjectProfile, SetupStep } from "./types";
@@ -27,7 +27,7 @@ export const STARTED = "Projeto criado no Vizantu OS";
 
 /** O que o começo do projeto escreve na linha do tempo. */
 export function startTimeline(profile: Partial<ProjectProfile> | null | undefined, contract: Contract | undefined, today: string): TimelineInput[] {
-  const service = contract ? contractTemplate(contract.templateId)?.label || contract.title : "";
+  const service = contract ? contractService(contract) : "";
   const items = [milestone(STARTED, today, service ? `Serviço escolhido: ${service}.` : "", today)];
   const goal = profile?.desejo?.trim();
   if (goal) items.push({ kind: "objetivo", title: goal.split("\n")[0].slice(0, 300), detail: goal.includes("\n") ? goal : "", startsOn: contract?.fields.vigencia_inicio || today, endsOn: null, saidOn: today, status: "vigente", sourceId: null, sourceLabel: "Cadastro do projeto" });

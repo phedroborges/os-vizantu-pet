@@ -1,12 +1,12 @@
 import type { CurrentUser } from "@/lib/current-user";
 import { filterTasksByAccess, filterTasksByListAccess } from "@/lib/authz";
-import { listMembers, listProjects, listStatusColors, listTags, listTasks } from "@/lib/storage";
+import { listMembers, listProjects, listStatusColors, listTags, listTasksWithTimers } from "@/lib/storage";
 
 // Compartilhado entre /tarefas e /tarefas/[id] — mesma busca + filtro por
 // acesso, pra não divergir entre as duas rotas.
 export async function loadTarefasData(user: CurrentUser) {
   const [tasks, projects, members, tags, statusColors] = await Promise.all([
-    listTasks({ all: true, projection: "list", projectIds: user.accessibleProjectIds, listKinds: user.accessibleListKinds }),
+    listTasksWithTimers({ projectIds: user.accessibleProjectIds, listKinds: user.accessibleListKinds }),
     listProjects(),
     listMembers(),
     listTags(),

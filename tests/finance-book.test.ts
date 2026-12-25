@@ -52,6 +52,9 @@ describe("contratos por mês", () => {
     for (const [item, value] of [[contract("a", { status: "encerrado" }), newValue], [contract("a", { paymentStructure: "projeto" }), newValue], [contract("a"), { from: "2026-08", cents: 1 }], [contract("a"), { from: "2026-13", cents: 1 }], [contract("a"), { from: "2026-11", cents: 0 }]] as const) expect(() => changeContract(item, { newValue: value }, "2026-12-24")).toThrow();
     expect(changeContract(contract("a", {}, { valores_novos: "2026-11 150000" }), { status: "rascunho" }, "2026-12-24").patch.fields).not.toHaveProperty("valores_novos");
   });
+  it("contrato feito do zero mostra o serviço pelo nome, não o modelo", () => {
+    expect(contractBook(data([contract("a", { templateId: "branco", title: "Gestão de tráfego · Pet Feliz" })]), ["2026-10"])[0].rows[0].service).toBe("Gestão de tráfego");
+  });
   it("mostra quem entrou e quem saiu", () => {
     const [before, after] = contractBook(data([contract("a", { status: "encerrado" }, { encerrado_em: "2026-12-05" }), contract("b", {}, { vigencia_inicio: "2026-12-01" })]), ["2026-11", "2026-12"]);
     const { joined, left } = bookMoves(before, after);

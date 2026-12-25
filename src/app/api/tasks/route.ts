@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { apiFailure } from "@/lib/api-error";
 import { filterTasksByAccess, filterTasksByListAccess, isResponse, requireUser } from "@/lib/authz";
 import { ROLES_DO_TIME } from "@/lib/permissions";
-import { TaskRuleError, createTask, listTaskCounts, listTasks, notifyTaskAssigned } from "@/lib/storage";
+import { TaskRuleError, createTask, listTaskCounts, listTasks, listTasksWithTimers, notifyTaskAssigned } from "@/lib/storage";
 import { TASK_KINDS, TASK_STATUSES } from "@/lib/types";
 
 export async function GET(request?: NextRequest) {
@@ -18,7 +18,7 @@ export async function GET(request?: NextRequest) {
   // A mesma busca da página de tarefas (ver tarefas-data.ts), pra tela se
   // atualizar em segundo plano sem recarregar.
   if (request?.nextUrl.searchParams.get("view") === "list") {
-    const list = await listTasks({ all: true, projection: "list", projectIds, listKinds: auth.accessibleListKinds });
+    const list = await listTasksWithTimers({ projectIds, listKinds: auth.accessibleListKinds });
     const visible = filterTasksByListAccess(filterTasksByAccess(list, projectIds), auth.accessibleListKinds);
     return NextResponse.json({ tasks: visible }, { headers: { "Cache-Control": "private, no-store" } });
   }

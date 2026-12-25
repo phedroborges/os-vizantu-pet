@@ -4,8 +4,7 @@
 // contrato mensal continua contando depois do prazo, mês a mês, até alguém
 // encerrar: cliente que segue pagando não some da conta. Não é fluxo de caixa: vencimento e pagamento ficam no Asaas.
 
-import { contractFigures, keepsGoing, valueAt } from "../contract-client";
-import { contractTemplate } from "../contract-templates";
+import { contractFigures, keepsGoing, valueAt, contractService } from "../contract-client";
 import type { Contract, Project } from "../types";
 import { contractEntries, monthAdd } from "./calculations";
 import type { Entry, Settings } from "./types";
@@ -72,7 +71,7 @@ function contractRows(contract: Contract, data: BookData, stored: Map<string, En
     const amount = (project ? undefined : valueAt(contract.fields, month)?.cents) ?? kept?.amount ?? (parcels[i] ?? later[i] ?? parcels.at(-1)!).amount;
     rows.set(month, {
       key: contract.id, contractId: contract.id, projectId: contract.projectId!, amount: amount + (rows.get(month)?.amount ?? 0),
-      service: contractTemplate(contract.templateId)?.label || contract.title, secured: i < parcels.length, openEnded, closedOn: last,
+      service: contractService(contract), secured: i < parcels.length, openEnded, closedOn: last,
       ends: project ? undefined : contractFigures(contract).end, part: project ? { number: i + 1, of: parcels.length } : undefined,
     });
   }

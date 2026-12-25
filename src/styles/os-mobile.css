@@ -115,10 +115,6 @@
   .os-tasks .task-table td:nth-child(4) .cell-trigger {
     max-width: 100%;
   }
-  .os-tasks .task-table .status-cell .start-task {
-    width: 36px;
-    height: 36px;
-  }
   .os-tasks .task-toolbar .toolbar-actions {
     display: grid;
     grid-template-columns: 1fr 1fr 44px;
@@ -133,7 +129,7 @@
   }
 
   /* Etapa comprida com o botão de começar ganha a própria linha. */
-  .os-tasks .task-table tbody tr:has(.start-task) td:nth-child(3) {
+  .os-tasks .task-table tbody tr:has(.task-play) td:nth-child(3) {
     grid-column: 1 / -1;
     justify-self: start;
   }

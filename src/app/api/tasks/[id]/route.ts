@@ -19,6 +19,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (body.kind !== undefined && !TASK_KINDS.some((kind) => kind.value === body.kind)) {
     return NextResponse.json({ error: "Tipo de tarefa inválido." }, { status: 400 });
   }
+  if (body.timer !== undefined && body.timer !== "pausar" && body.timer !== "retomar") {
+    return NextResponse.json({ error: "Ação do timer inválida." }, { status: 400 });
+  }
   try {
     const previous = body.assigneeId !== undefined ? await getTask(id) : undefined;
     const task = await updateTask(id, {
@@ -39,6 +42,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       planId: body.planId,
       captacaoId: body.captacaoId,
       sequenceOrder: body.sequenceOrder,
+      timer: body.timer,
     }, auth.id);
     if (!task) return NextResponse.json({ error: "Tarefa não encontrada." }, { status: 404 });
     await notifyTaskAssigned(task, auth.id, previous?.assigneeId);

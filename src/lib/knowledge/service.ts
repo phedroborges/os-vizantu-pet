@@ -1,7 +1,6 @@
 // Junta, no servidor, o que a base e o MCP precisam ler e gravar em cada lugar.
 import { filterByAccess, filterTasksByAccess, filterTasksByListAccess, podeAbrirProjeto, podeAbrirTarefa } from "../authz";
-import { contractFigures, currentFigures } from "../contract-client";
-import { contractTemplate } from "../contract-templates";
+import { contractFigures, currentFigures, contractService } from "../contract-client";
 import { memberScope, type CurrentUser } from "../current-user";
 import { isOverdue, todayIso } from "../dates";
 import { contractBook } from "../finance/book";
@@ -453,7 +452,7 @@ export async function memberMcpAccess(member: Member, options: MemberMcpOptions)
               `## Contratos (${contracts.length})`,
               ...contracts.map((contract) => {
                 const fig = contractFigures(contract);
-                const tpl = contractTemplate(contract.templateId)?.label || contract.title;
+                const tpl = contractService(contract);
                 const value = currentFigures(contract, todayIso().slice(0, 7)).value;
                 const period = [contract.fields.vigencia_inicio, fig.end].filter(Boolean).join(" até ");
                 return `- ${projectNames.get(contract.projectId ?? "") ?? "Sem projeto"} · ${tpl} | status: ${contract.status}${value ? ` | valor: ${value}` : ""}${period ? ` | vigência: ${period}` : ""}`;

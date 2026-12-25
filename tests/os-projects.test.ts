@@ -22,7 +22,7 @@ vi.mock("@/lib/current-user", () => ({
     accessibleListKinds: "all",
   }),
 }));
-vi.mock("@/lib/storage", () => ({ listTasks: list, listTaskCounts: counts }));
+vi.mock("@/lib/storage", () => ({ listTasksWithTimers: list, listTaskCounts: counts }));
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.clearAllMocks();

@@ -121,5 +121,8 @@ export function currentFigures(contract: Pick<Contract, "fields" | "paymentMode"
   return { value: `R$ ${formatarReais(now.cents / 100)}`, detail: `por mês, desde ${now.from.split("-").reverse().join("/")}` };
 }
 
+/** O serviço contratado. O contrato feito do zero não tem modelo: vale o começo do nome dele. */
+export const contractService = (contract: Pick<Contract, "templateId" | "title">) => (contract.templateId !== "branco" && contractTemplate(contract.templateId)?.label) || contract.title.split(" · ")[0];
+
 /** "Performance · Casa Caramelo": o nome com que um contrato nasce. */
 export const contractTitle = (templateId: string, projectName: string) => [contractTemplate(templateId)?.label || "Contrato", projectName].filter(Boolean).join(" · ");

@@ -75,7 +75,7 @@ export function ReadyNudge() {
           {tasks.map((task) => (
             <li key={task.id}>
               <div><strong>{task.name}</strong><small>{task.projectName ? `${task.projectName} · ` : ""}parada há {formatDuration(task.waitingMs)}</small></div>
-              <StartTaskButton label onStart={() => start(task.id)} />
+              <StartTaskButton onStart={() => start(task.id)} />
               <Link className="pc-manage" href={`/tarefas/${task.id}`} onClick={() => { snooze([task.id]); setTasks((current) => current.filter((item) => item.id !== task.id)); }}>Já terminei</Link>
             </li>
           ))}

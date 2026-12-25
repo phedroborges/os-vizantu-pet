@@ -1,0 +1,452 @@
+/* O play: o mesmo botão na lista, no calendário, no quadro e na demanda aberta.
+   Em volta dele, a demanda ([data-demanda]) acende enquanto o tempo corre. */
+:root {
+  --play-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --play-spark: var(--vz-brand-deep);
+}
+[data-vz-theme="dark"] {
+  --play-spark: #f1e8ff;
+}
+.play-button {
+  position: relative;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--vz-brand);
+  color: #fff;
+  cursor: pointer;
+  transition: transform 0.15s var(--play-out);
+}
+.play-button svg {
+  grid-area: 1 / 1;
+  width: 46%;
+  height: 46%;
+  transition:
+    transform 0.22s var(--play-out),
+    opacity 0.16s ease;
+}
+/* O triângulo parece torto quando centrado pela caixa. */
+.play-button svg:first-child {
+  translate: 6% 0;
+}
+[data-timer="rodando"] > .play-button svg:first-child,
+:is([data-timer="pronta"], [data-timer="pausada"]) > .play-button svg:last-child {
+  opacity: 0;
+  transform: scale(0.6);
+}
+/* A área de toque é maior que o desenho. */
+.play-button::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+}
+.play-button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--vz-brand) 26%, transparent);
+  opacity: 0;
+  transform: scale(0.85);
+  transition:
+    transform 0.2s var(--play-out),
+    opacity 0.2s ease;
+}
+.play-button:active {
+  transform: scale(0.9);
+}
+.play-button:focus-visible {
+  outline: 2px solid var(--vz-brand);
+  outline-offset: 3px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .play-button:hover::after {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.task-play {
+  position: relative;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+.task-play time {
+  color: var(--vz-brand-strong);
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition:
+    transform 0.28s var(--play-out) 0.12s,
+    opacity 0.2s ease 0.12s;
+}
+@starting-style {
+  .task-play time {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+}
+[data-vz-theme="dark"] .task-play time {
+  color: var(--vz-brand-deep);
+}
+.task-play[data-timer="pausada"] time {
+  color: var(--vz-text-muted);
+}
+
+/* A onda que sai do botão no clique. */
+.play-wave {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  background: var(--vz-brand);
+  pointer-events: none;
+}
+
+/* ---------- Lista ---------- */
+.os-tasks .task-table tr[data-timer] {
+  position: relative;
+  transition: background-color 0.3s ease 0.2s;
+}
+.os-tasks .task-table tr[data-timer]:not([data-timer="pronta"]) td {
+  background: transparent;
+}
+.os-tasks .task-table tr[data-timer="rodando"] {
+  background-color: color-mix(in srgb, var(--vz-brand) 15%, var(--vz-panel));
+}
+.os-tasks .task-table tr[data-timer="pausada"] {
+  background-color: color-mix(in srgb, var(--vz-brand) 6%, var(--vz-panel));
+}
+
+/* ---------- Calendário ---------- */
+.vz-cal-item {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  border-radius: 9px;
+}
+.vz-cal-item > .task-play {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+}
+.vz-cal-item:has(.task-play) .calendar-badges {
+  padding-right: 32px;
+}
+.vz-cal-item[data-timer="rodando"] .calendar-badges,
+.vz-cal-item[data-timer="pausada"] .calendar-badges {
+  padding-right: 86px;
+}
+.vz-cal-item > .task-play:has(time) {
+  flex-direction: row-reverse;
+}
+.os-tasks .vz-cal-item .vz-cal-card,
+.board-item[data-timer] {
+  transition: background-color 0.3s ease 0.2s;
+}
+.os-tasks .vz-cal-item[data-timer="rodando"] .vz-cal-card,
+.board-item[data-timer="rodando"] {
+  border-color: transparent;
+  background-color: color-mix(in srgb, var(--vz-brand) 15%, var(--vz-panel));
+}
+.os-tasks .vz-cal-item[data-timer="pausada"] .vz-cal-card,
+.board-item[data-timer="pausada"] {
+  border-color: var(--vz-brand-line);
+  background-color: color-mix(in srgb, var(--vz-brand) 6%, var(--vz-panel));
+}
+
+/* ---------- A borda ---------- */
+.play-border {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.play-border rect {
+  x: 1px;
+  y: 1px;
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+  rx: var(--play-radius, 9px);
+  fill: none;
+  stroke: var(--vz-brand);
+  stroke-width: 2px;
+}
+.play-border rect:first-child {
+  stroke-opacity: 0.38;
+}
+/* Traços sobrepostos, cada um menor que o anterior: somados, viram um rastro. */
+.play-border rect:not(:first-child) {
+  --trail: calc(var(--part) * var(--play-trail, 1px));
+  stroke-opacity: 0.34;
+  stroke-dasharray: var(--trail) calc(100px - var(--trail));
+  animation: play-lap var(--play-lap, 2.4s) linear infinite;
+}
+.play-border rect:nth-last-child(-n + 3) {
+  stroke: var(--play-spark);
+  stroke-opacity: 0.6;
+}
+/* As pontas dos traços andam juntas: a volta começa e termina no mesmo lugar. */
+@keyframes play-lap {
+  from {
+    stroke-dashoffset: var(--trail);
+  }
+  to {
+    stroke-dashoffset: calc(var(--trail) - 100px);
+  }
+}
+.os-tasks .task-table tr[data-timer] {
+  --play-radius: 0;
+  --play-lap: 3.8s;
+  --play-trail: 0.6px;
+}
+.choice-list .play-border {
+  display: none;
+}
+@keyframes play-glow {
+  from {
+    opacity: 0.3;
+  }
+}
+
+/* ---------- Quadro ---------- */
+.board-item[data-timer] {
+  display: flex;
+  flex-direction: column;
+  overflow: visible;
+}
+.board-item > .task-play {
+  order: 2;
+  align-self: flex-start;
+  margin: 0 13px 13px;
+}
+
+/* ---------- Lista do dia, no calendário ---------- */
+.choice-list div:has(> .task-play) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 10px;
+}
+.choice-list div:has(> .task-play) > button:not(.play-button) {
+  flex: 1;
+  min-width: 0;
+}
+.choice-list div > .task-play > .play-button {
+  display: grid;
+  gap: 0;
+  width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--vz-brand);
+}
+
+/* ---------- Faixa da demanda aberta ---------- */
+.play-band {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 92px;
+  padding: 16px 27px;
+  overflow: hidden;
+  background-color: #7535ea;
+  color: #fff;
+  transition: background-color 0.35s ease 0.2s;
+}
+/* O desenho da marca some onde tem texto. */
+.play-band::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("/os/mesh.svg") 0 0 / 74px;
+  mask-image: linear-gradient(90deg, transparent 26%, #000 50%, transparent 74%);
+  opacity: 0.2;
+}
+.play-band[data-timer="rodando"] {
+  background-color: #35129a;
+}
+.play-band[data-timer="pausada"] {
+  background-color: #4a4263;
+}
+.play-band .play-wave {
+  background: #35129a;
+}
+.play-band .play-button {
+  width: 58px;
+  height: 58px;
+  background: #fff;
+  color: #6a2be0;
+}
+.play-band .play-button svg {
+  width: 42%;
+  height: 42%;
+}
+.play-band .play-button::after {
+  box-shadow: 0 0 0 8px rgb(255 255 255 / 0.24);
+}
+.play-band .play-button:focus-visible {
+  outline-color: #fff;
+}
+/* Enquanto conta, o botão respira junto com o tempo. */
+.play-band[data-timer="rodando"] .play-button::after {
+  opacity: 1;
+  transform: none;
+  animation: play-glow 1.9s cubic-bezier(0.77, 0, 0.175, 1) infinite alternate;
+}
+.play-band > :is(.play-band__text, dl, .play-sound) {
+  position: relative;
+  z-index: 4;
+}
+.play-band__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  transition:
+    transform 0.3s var(--play-out),
+    opacity 0.2s ease;
+}
+.play-band__text strong {
+  font:
+    700 21px/1.25 OsDisplay,
+    sans-serif;
+  letter-spacing: -0.02em;
+}
+.play-band__text span {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: rgb(255 255 255 / 0.82);
+}
+.play-band dl {
+  display: flex;
+  gap: 30px;
+  margin: 0 0 0 auto;
+  transition:
+    transform 0.35s var(--play-out) 0.1s,
+    opacity 0.25s ease 0.1s;
+}
+@starting-style {
+  .play-band__text {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  .play-band dl {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+.play-band dl > div {
+  display: grid;
+  gap: 1px;
+  text-align: right;
+}
+.play-band dt {
+  font-size: 11.5px;
+  color: rgb(255 255 255 / 0.76);
+}
+.play-band dd {
+  margin: 0;
+  font:
+    700 27px/1.15 OsDisplay,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.play-band dl > div + div dd {
+  font-weight: 500;
+  color: rgb(255 255 255 / 0.84);
+}
+.play-sound {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  margin-right: -8px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: rgb(255 255 255 / 0.8);
+  cursor: pointer;
+}
+.play-band__text + .play-sound {
+  margin-left: auto;
+}
+.play-sound:hover {
+  background: rgb(255 255 255 / 0.14);
+  color: #fff;
+}
+.play-sound:focus-visible {
+  outline: 2px solid #fff;
+}
+
+@media (max-width: 720px) {
+  .play-band::before {
+    display: none;
+  }
+  .play-band {
+    flex-wrap: wrap;
+    gap: 12px 14px;
+    padding: 14px;
+  }
+  .play-band .play-button {
+    width: 50px;
+    height: 50px;
+  }
+  .play-band__text {
+    flex: 1;
+  }
+  .play-band .play-sound {
+    order: 1;
+    margin: 0;
+  }
+  .play-band dl {
+    order: 2;
+    flex-basis: 100%;
+    margin: 0;
+    gap: 28px;
+  }
+  .play-band dl > div {
+    text-align: left;
+  }
+  .task-play .play-button {
+    width: 34px;
+    height: 34px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .play-button,
+  .play-button svg,
+  .play-button::after,
+  .task-play time,
+  .play-band__text,
+  .play-band dl {
+    transition-property: opacity;
+  }
+  .play-border rect:first-child {
+    stroke-opacity: 1;
+  }
+  .play-border rect:not(:first-child) {
+    display: none;
+  }
+  .play-band[data-timer="rodando"] .play-button::after {
+    animation: none;
+    opacity: 0.7;
+  }
+}

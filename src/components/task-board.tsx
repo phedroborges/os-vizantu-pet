@@ -9,6 +9,8 @@ import { producedByClient } from "@/lib/assignee-inheritance";
 import { Avatar } from "./avatar";
 import { StatusTag } from "./status-tag";
 import { StatusChoice } from "./task-options";
+import { TaskPlay } from "./task-play";
+import { timerState, type TimerAction } from "@/lib/task-timer";
 
 export function TaskBoard({
   tasks,
@@ -21,6 +23,7 @@ export function TaskBoard({
   dateFormat,
   onMove,
   onOpen,
+  onTimer,
 }: {
   tasks: Task[];
   projects: Map<string, Project>;
@@ -32,6 +35,7 @@ export function TaskBoard({
   dateFormat: DateFormatKey;
   onMove: (id: string, status: TaskStatus) => Promise<void>;
   onOpen: (task: Task) => void;
+  onTimer: (id: string, action: TimerAction) => void;
 }) {
   const rail = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Task | null>(null);
@@ -122,6 +126,8 @@ export function TaskBoard({
                 <article
                   key={task.id}
                   className="board-item"
+                  data-demanda
+                  data-timer={timerState(task) ?? undefined}
                   draggable={canEdit && !moving}
                   data-moving={drag?.id === task.id || moving === task.id}
                   onDragStart={(e) => {
@@ -169,6 +175,7 @@ export function TaskBoard({
                       )}
                     </span>
                   </button>
+                  {canEdit && <TaskPlay task={task} onAction={(action) => onTimer(task.id, action)} />}
                   {canEdit && (
                     <StatusChoice
                       buttonClass="board-move"

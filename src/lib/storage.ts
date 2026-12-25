@@ -17,6 +17,7 @@ import { parseDescription } from "./description-sections";
 import { isGuideFieldKey } from "./client-guide";
 import { getSupabase, getSupabaseStorageBucket } from "./supabase-client";
 import { createActivityComments, taskActivity } from "./task-activity";
+import { pauseCreation, transitionStatusHistory } from "./task-timer";
 import { questionsForTemplate, type SurveyTemplate } from "./survey-templates";
 import { isClientPlanAvailable, isPlanClosed, monthlyPlanTitle, planDisplayName } from "./plan-month";
 import { DEFAULT_STATUS_COLORS, OVERDUE_STATUSES, TASK_STATUSES } from "./types";
@@ -463,18 +464,6 @@ function openStatusHistory(status: TaskStatus, at: string, assigneeId: string | 
   return [{ status, enteredAt: at, exitedAt: null, assigneeId }];
 }
 
-// Fecha a entrada aberta (exitedAt === null) e cria uma nova entrada aberta pro
-// próximo status. Funciona tanto pra avançar quanto pra voltar, e revisitar um
-// status já visto vira uma entrada nova — assim a soma por status (ver
-// summarizeStatusDurations em lib/dates.ts) acumula o tempo de todas as visitas.
-function transitionStatusHistory(history: StatusHistoryEntry[], next: TaskStatus, at: string, assigneeId: string | null): StatusHistoryEntry[] {
-  const copy = [...history];
-  const openIndex = copy.findIndex((entry) => entry.exitedAt === null);
-  if (openIndex !== -1) copy[openIndex] = { ...copy[openIndex], exitedAt: at };
-  copy.push({ status: next, enteredAt: at, exitedAt: null, assigneeId });
-  return copy;
-}
-
 export type TaskQueryScope = { projectIds?: string[] | "all"; listKinds?: TaskListKind[] | "all"; includeArchivedPlans?: boolean };
 
 function tasksQuery(columns: string, scope: TaskQueryScope) {
@@ -546,6 +535,18 @@ export async function listTasks(options: TaskQueryScope & { all?: boolean; proje
     ...task, comments: task.comments.filter((comment) => comment.kind === "activity" && ["assigneeId", "status"].includes(comment.fieldKey || "")),
   })) : await attachPlanKind(mapped);
   return tasks.sort((a, b) => (a.dueDate || "9999-99-99").localeCompare(b.dueDate || "9999-99-99"));
+}
+
+// A tela de Tarefas: a lista leve mais o histórico só de quem está em criação,
+// que é o que o timer lê. Vem à parte para não carregar o de cada demanda.
+export async function listTasksWithTimers(scope: TaskQueryScope): Promise<Task[]> {
+  if (Array.isArray(scope.projectIds) && !scope.projectIds.length) return [];
+  const [tasks, running] = await Promise.all([
+    listTasks({ ...scope, all: true, projection: "list" }),
+    tasksQuery("id,status_history", scope).eq("status", "em_criacao").then(unwrap),
+  ]);
+  const histories = new Map((running as Pick<TaskRow, "id" | "status_history">[]).map((row) => [row.id, row.status_history ?? []]));
+  return tasks.map((task) => (histories.has(task.id) ? { ...task, statusHistory: histories.get(task.id)! } : task));
 }
 
 // Só o necessário para decidir há quanto tempo cada demanda da pessoa espera o
@@ -770,7 +771,7 @@ export class TaskRuleError extends Error {}
 
 export async function updateTask(
   id: string,
-  patch: Partial<Omit<TaskInput, "assigneeId">> & { assigneeId?: string | null },
+  patch: Partial<Omit<TaskInput, "assigneeId">> & { assigneeId?: string | null; timer?: "pausar" | "retomar" },
   actorMemberId?: string,
 ): Promise<Task | undefined> {
   const current = await getTask(id);
@@ -848,6 +849,9 @@ export async function updateTask(
     update.plan_id = placement.planId;
     update.captacao_id = placement.captacaoId;
   }
+
+  if (patch.timer && current.status !== "em_criacao") throw new TaskRuleError("Só dá para pausar uma tarefa em criação.");
+  if (patch.timer) update.status_history = pauseCreation(current.statusHistory, patch.timer === "pausar", changedAt);
 
   if (patch.status !== undefined && patch.status !== current.status) {
     update.status = patch.status;

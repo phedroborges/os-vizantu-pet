@@ -18,6 +18,8 @@ import { ChoiceList, MenuTitle } from "./task-options";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 import { Avatar } from "@/components/avatar";
 import { formatMeta } from "@/components/tag-icon";
+import { TaskPlay } from "@/components/task-play";
+import { timerState, type TimerAction } from "@/lib/task-timer";
 import { Button, Check, Count, IconButton } from "@/components/vz";
 import { isOverdue, currentMonthKey, monthKeyFromDate, monthLabel, moveMonth, todayIso } from "@/lib/dates";
 import type { CalendarCardField } from "@/lib/preferences";
@@ -42,7 +44,7 @@ export type CalendarTask = Pick<
   Task,
   "id" | "name" | "projectId" | "status" | "dueDate" | "formatTagIds" | "channelTagIds" | "comments" | "images"
 > &
-  Partial<Pick<Task, "assigneeId" | "seasonal" | "driveLink" | "commentCount" | "imageCount">>;
+  Partial<Pick<Task, "statusHistory" | "assigneeId" | "seasonal" | "driveLink" | "commentCount" | "imageCount">>;
 const STAGE_TONES: Record<StepTone, string> = {
   done: "green",
   client: "client",
@@ -90,6 +92,7 @@ export function PlanCalendar<T extends CalendarTask>({
   stage,
   onMove,
   onOpen,
+  onTimer,
 }: {
   preferredMonth?: string;
   onNew?: (date: string) => void;
@@ -104,6 +107,8 @@ export function PlanCalendar<T extends CalendarTask>({
   onCardFieldsChange?: (fields: CalendarCardField[]) => void;
   onMove: (taskId: string, dueDate: string) => void;
   onOpen: (task: T) => void;
+  /** Play, pausa e volta direto no cartão. Sem isto (portal do cliente), não há play. */
+  onTimer?: (taskId: string, action: TimerAction) => void;
   noun?: [string, string];
   marks?: CalendarMark[];
   /** No portal, a etapa vem com as palavras do cliente, no lugar do status da equipe. */
@@ -169,6 +174,12 @@ export function PlanCalendar<T extends CalendarTask>({
     if (onCardFieldsChange) onCardFieldsChange(next);
     else setLocalFields(next);
   };
+
+  function playOf(task: T) {
+    if (!onTimer || !task.statusHistory) return null;
+    const timed = { name: task.name, status: task.status, statusHistory: task.statusHistory };
+    return { state: timerState(timed) ?? undefined, button: <TaskPlay task={timed} onAction={(action) => onTimer(task.id, action)} /> };
+  }
 
   const unscheduled =
     undatedTasks.length && (!projects || showUndated) ? (
@@ -354,7 +365,8 @@ export function PlanCalendar<T extends CalendarTask>({
                           ? "amber"
                           : "blue";
                   const channel = task.channelTagIds.map((id) => channelById.get(id)).find(Boolean);
-                  return (
+                  const play = playOf(task);
+                  const card = (
                     <button
                       className={`vz-cal-card vz-cal-card--${format.tone}`}
                       type="button"
@@ -401,7 +413,7 @@ export function PlanCalendar<T extends CalendarTask>({
                           </div>
                         ) : null}
                         {!isTaskView && <span className="vz-cal-card__title">{task.name}</span>}
-                        {show("etapa") ? (
+                        {show("etapa") && (!play || play.state !== "rodando" && play.state !== "pausada") ? (
                           <span className={`vz-minitag vz-minitag--${step ? STAGE_TONES[step.tone] : statusTone}`}>
                             {step?.label || status?.label || task.status}
                           </span>
@@ -438,6 +450,14 @@ export function PlanCalendar<T extends CalendarTask>({
                       </div>
                     </button>
                   );
+                  return play ? (
+                    <div className="vz-cal-item" data-demanda data-timer={play.state} key={task.id}>
+                      {card}
+                      {play.button}
+                    </div>
+                  ) : (
+                    card
+                  );
                 })}
                 {isTaskView && dayTasks.length > room && (
                   <Popover open={dayOpen === cell.iso} onOpenChange={(open) => setDayOpen(open ? cell.iso : "")}>
@@ -461,6 +481,7 @@ export function PlanCalendar<T extends CalendarTask>({
                               .filter(Boolean)
                               .join(" · "),
                             icon: project ? <Avatar name={project.name} imageUrl={project.avatarUrl} size={27} /> : undefined,
+                            action: playOf(task)?.button,
                           };
                         })}
                         selected={[]}

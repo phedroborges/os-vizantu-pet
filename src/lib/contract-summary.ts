@@ -1,7 +1,7 @@
 // A página de resumo do contrato: o que o cliente quer saber antes de ler as
 // cláusulas. Tudo sai do próprio contrato, então resumo e texto não se contradizem.
-import { contractFigures, isOpenEnded } from "./contract-client";
-import { contractTemplate, isPetTemplate } from "./contract-templates";
+import { contractFigures, isOpenEnded, contractService } from "./contract-client";
+import { isPetTemplate } from "./contract-templates";
 import { dataPorExtenso, derivedFields, renderContract } from "./contract-render";
 import type { Contract } from "./types";
 
@@ -33,7 +33,7 @@ export function contractSummary(contract: Contract): ContractSummary {
   if (derived.verba_minima_formatada && body.includes("{{verba_minima_formatada}}")) items.push({ label: "Verba de anúncio", value: `R$ ${derived.verba_minima_formatada}`, detail: "no mínimo por mês, paga direto às plataformas" });
   const goal = body.includes("{{meta_garantia}}") ? fields.meta_garantia?.trim() : "";
   return {
-    service: contractTemplate(templateId)?.label || contract.title,
+    service: contractService(contract),
     client: fields.contratante_nome?.trim() || fields.marca?.trim() || contract.title,
     brand: fields.marca?.trim() || fields.contratante_nome?.trim() || contract.title,
     items,

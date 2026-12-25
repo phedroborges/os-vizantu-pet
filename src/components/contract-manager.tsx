@@ -8,9 +8,9 @@ import { ContractEditor, ContractTag } from "@/components/contract-editor";
 import { BusinessChoice, ServiceChoice } from "@/components/contract-services";
 import { foldText, ProjectChoice } from "@/components/task-options";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { contractFigures, contractTitle, currentFigures, PARTY_FIELDS } from "@/lib/contract-client";
+import { contractFigures, contractTitle, currentFigures, PARTY_FIELDS, contractService } from "@/lib/contract-client";
 import { shortDate } from "@/lib/contract-summary";
-import { contractTemplate, isPetTemplate, PET_BUSINESSES, type ContractTemplateId } from "@/lib/contract-templates";
+import { isPetTemplate, PET_BUSINESSES, type ContractTemplateId } from "@/lib/contract-templates";
 import { todayIso } from "@/lib/dates";
 import { networkError, responseError } from "@/lib/request-error";
 import { jsonBody, sendRequest, type SendRequest } from "@/lib/send-request";
@@ -165,7 +165,7 @@ export function ContractManager({ initialContracts, projects, initialContractId,
                     <Avatar name={client?.name || contract.title} imageUrl={client?.avatarUrl} color={client?.avatarColor} size={40} />
                     <span>
                       <strong>{client?.name || contract.title}</strong>
-                      <small>{contractTemplate(contract.templateId)?.label || contract.title}</small>
+                      <small>{contractService(contract)}</small>
                     </span>
                   </span>
                   <span className="cm-cell">{value ? <><strong>{value.replace(/,00$/, "")}</strong><small>{detail}</small></> : <small>Sem valor ainda</small>}</span>

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "@supabase/supabase-js";
-import { createDailyOverdueNotifications, listContracts, listPlanStages, listProjectPlanItems, listTaskSummaries, listTaskCounts, listTasks } from "@/lib/storage";
+import { createDailyOverdueNotifications, listContracts, listPlanStages, listProjectPlanItems, listTaskSummaries, listTaskCounts, listTasks, listTasksWithTimers } from "@/lib/storage";
 import { OVERDUE_STATUSES } from "@/lib/types";
 
 const { getDb } = vi.hoisted(() => ({ getDb: vi.fn() }));
@@ -86,6 +86,17 @@ it("lista completa usa só campos leves e não consulta planos", async () => {
     const columns = url.searchParams.get("select")!.split(",");
     for (const field of ["description", "comments", "images", "status_history"]) expect(columns).not.toContain(field);
   }
+});
+it("a tela de Tarefas busca o histórico só de quem está em criação", async () => {
+  const history = [{ status: "em_criacao", enteredAt: "2026-12-25T12:00:00Z", exitedAt: null }];
+  respond = (url) => url.searchParams.get("status") === "eq.em_criacao"
+    ? [{ id: "a", status_history: history }]
+    : [{ id: "a", status: "em_criacao", lists: [] }, { id: "b", status: "rascunho", lists: [] }];
+  const tasks = await listTasksWithTimers({ projectIds: ["p"], listKinds: ["criativa"] });
+  expect(tasks.find((task) => task.id === "a")!.statusHistory).toEqual(history);
+  expect(tasks.find((task) => task.id === "b")!.statusHistory).toEqual([]);
+  expect(requests).toHaveLength(2);
+  for (const url of requests) expect(url.searchParams.get("project_id")).toBe("in.(p)");
 });
 it("produção mantém evidências de autoria sem enviar descrições ao painel", async () => {
   const assignment = { kind: "activity", fieldKey: "assigneeId", oldValue: "a", newValue: "b" };

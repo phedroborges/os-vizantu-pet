@@ -59,6 +59,16 @@ export function demoData() {
         : task.dueDate,
   }));
   for (const task of examples) if (task.name.endsWith("Dia de adoção")) task.comments = demoStory(task as Task, Math.min(now, Date.now()));
+  // O timer usa a hora de verdade, e a prévia se passa às 18h: sem isto, a criação
+  // começaria no futuro. A segunda aparece pausada.
+  examples.filter((task) => task.status === "em_criacao").forEach((task, i) => {
+    const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    task.statusHistory = task.statusHistory.map((entry) =>
+      entry.status === "em_criacao" && !entry.exitedAt
+        ? { ...entry, enteredAt: ago(38 + i * 97), ...(i === 1 ? { pauses: [{ from: ago(50), to: null }] } : {}) }
+        : entry,
+    );
+  });
   // Uma peça aprovada sem formato: o Financeiro avisa que ela ficou sem valor.
   const loose = examples.findLast((task) => task.status === "finalizado" && task.assigneeId === "m5")?.id;
   const all = examples.map((t, i) => ({

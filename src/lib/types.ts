@@ -160,6 +160,8 @@ export type StatusHistoryEntry = {
   exitedAt: string | null; // null = entrada aberta/atual
   /** Responsável nesta transição; preserva a autoria da entrega. */
   assigneeId?: string | null;
+  /** Pausas dadas em "Em criação". `to` nulo = pausada agora. */
+  pauses?: { from: string; to: string | null }[];
 };
 
 // ---------- Comentários ----------

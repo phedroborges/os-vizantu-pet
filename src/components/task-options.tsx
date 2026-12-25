@@ -11,7 +11,7 @@ import { Avatar, AvatarName } from "./avatar";
 import { StatusTag } from "./status-tag";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 
-export type TaskOption = { id: string; label: string; hint?: string; icon?: ReactNode; group?: string };
+export type TaskOption = { id: string; label: string; hint?: string; icon?: ReactNode; group?: string; /** Botão próprio ao lado da opção. */ action?: ReactNode };
 export function projectOptions(projects: Project[]): TaskOption[] {
   return projects.map((p) => ({
     id: p.id,
@@ -109,6 +109,7 @@ export function ChoiceList({
               </span>
               {selected.includes(o.id) && <Check size={17} />}
             </button>
+            {o.action}
           </div>
         ))}
         {!matches.length && <p>Nenhum resultado para essa busca.</p>}

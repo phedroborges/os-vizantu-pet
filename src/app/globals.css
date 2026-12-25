@@ -916,19 +916,8 @@ a.upcoming-item { color: inherit; text-decoration: none; }
 
 /* Edição inline nas células da lista (formato, canal, responsável, prazo, status) */
 .status-cell { display: inline-flex; align-items: center; gap: 12px; max-width: 100%; }
-.start-task { position: relative; display: inline-flex; align-items: center; gap: 6px; flex: none; height: 24px; padding: 0; border: 0; border-radius: var(--vz-r-pill); background: transparent; color: var(--vz-brand-strong); font-size: 11px; font-weight: 680; cursor: pointer; }
-.start-task.has-label { padding-right: 10px; background: var(--vz-brand-soft); }
-.start-task__icon { position: relative; display: grid; place-items: center; width: 24px; height: 24px; padding-left: 1px; border-radius: 50%; background: var(--vz-brand); color: #fff; box-shadow: var(--vz-shadow-xs); transition: transform .15s ease, background .15s ease; }
-.start-task__icon::after { content: ""; position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 0 color-mix(in srgb, var(--vz-brand) 55%, transparent); }
-.start-task:hover .start-task__icon { transform: scale(1.12); background: var(--vz-brand-strong); }
-.start-task:active .start-task__icon { transform: scale(.9); }
-.start-task:focus-visible { outline: 2px solid var(--vz-brand); outline-offset: 2px; }
-.start-task.is-starting { cursor: progress; }
-.start-task.is-starting .start-task__icon { animation: start-task-press .42s ease forwards; }
-.start-task.is-starting .start-task__icon::after { animation: start-task-ring .42s ease-out forwards; }
-@keyframes start-task-press { 0% { transform: scale(1); } 30% { transform: scale(.78); } 65% { transform: scale(1.22); background: var(--vz-amber-solid); } 100% { transform: scale(1); background: var(--vz-amber-solid); } }
-@keyframes start-task-ring { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--vz-brand) 55%, transparent); } to { box-shadow: 0 0 0 12px transparent; } }
-@media (prefers-reduced-motion: reduce) { .start-task__icon, .start-task.is-starting .start-task__icon, .start-task.is-starting .start-task__icon::after { animation: none; transition: none; } }
+.start-task { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 26px; padding: 0 11px 0 9px; border: 0; border-radius: var(--vz-r-pill); background: var(--vz-brand-soft); color: var(--vz-brand-strong); font-size: 11px; font-weight: 680; cursor: pointer; transition: transform .14s ease; }
+.start-task:active { transform: scale(.96); }
 .cell-trigger { margin: -6px -8px; padding: 6px 8px !important; border-radius: 5px; }
 .cell-trigger:hover { background: var(--vz-brand-soft); }
 .cell-trigger.locked { cursor: not-allowed; }

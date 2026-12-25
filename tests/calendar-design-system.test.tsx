@@ -20,7 +20,10 @@ describe("calendário de tarefas segue o componente aprovado no design system", 
     expect(html).toContain("Mostrar no cartão");
     expect(html).toContain('class="vz-cal__grid"');
     expect(html).toContain("vz-cal-card vz-cal-card--blue");
-    expect(html).toContain("vz-minitag--amber");
+    // Em criação, o timer ocupa o lugar da etiqueta de etapa.
+    expect(html).toContain('data-timer="rodando"');
+    expect(html).toContain('aria-label="Pausar: Conteúdo do calendário"');
+    expect(html).not.toContain("vz-minitag--amber");
     expect(html).toContain('class="vz-cal__legend"');
     expect(html).toContain("Carrossel");
   });

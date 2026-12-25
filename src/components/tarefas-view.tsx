@@ -32,7 +32,8 @@ import { migrateLocalPreferences } from "@/lib/migrate-local-preferences";
 import { NO_FORMAT_FILTER, toggleColumn as toggleColumnKey, type MemberPreferences } from "@/lib/preferences";
 import type { DateFormatKey } from "@/lib/date-format";
 import { StatusTag } from "@/components/status-tag";
-import { StartTaskButton } from "@/components/start-task-button";
+import { TaskPlay } from "@/components/task-play";
+import { actionPayload, afterAction, timerState, transitionStatusHistory, type TimerAction } from "@/lib/task-timer";
 import { DueDateValue } from "@/components/due-date-value";
 import { Avatar, AvatarName } from "@/components/avatar";
 import { celebrateFrom } from "@/lib/celebrate";
@@ -52,10 +53,12 @@ function InlineStatusCell({
   task,
   colorByStatus,
   onChange,
+  onTimer,
 }: {
   task: Task;
   colorByStatus: Map<TaskStatus, string>;
   onChange: (status: TaskStatus, origin?: HTMLElement | null) => void;
+  onTimer: (action: TimerAction) => void;
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   return (
@@ -67,9 +70,7 @@ function InlineStatusCell({
         buttonRef={triggerRef}
         choose={(value) => onChange(value, triggerRef.current)}
       />
-      {task.status === "pronto_para_criacao" ? (
-        <StartTaskButton onStart={() => onChange("em_criacao", triggerRef.current)} />
-      ) : null}
+      <TaskPlay task={task} onAction={onTimer} />
     </span>
   );
 }
@@ -522,7 +523,13 @@ export function TarefasView({
       const blocked = before && approvalBlock({ ...before, ...payload }, before);
       if (blocked) return showToast(blocked);
       setTasks((current) =>
-        current.map((t) => (t.id === taskId ? { ...t, ...payload, updatedAt: new Date().toISOString() } : t)),
+        current.map((t) => {
+          if (t.id !== taskId) return t;
+          const now = new Date().toISOString();
+          const status = payload.status as TaskStatus | undefined;
+          const history = status && status !== t.status ? { statusHistory: transitionStatusHistory(t.statusHistory, status, now, t.assigneeId ?? null) } : {};
+          return { ...t, ...payload, ...history, updatedAt: now };
+        }),
       );
       return;
     }
@@ -542,7 +549,24 @@ export function TarefasView({
       celebrateFrom(origin);
       showToast("Enviada para aprovação!");
     }
-    if (result.task.status === "em_criacao" && anterior === "pronto_para_criacao") showToast("Criação iniciada.");
+  }
+
+  // Play, pausa e volta: a tela muda no clique e o servidor confirma depois. Se
+  // ele recusar, a tarefa volta para como estava.
+  async function runTimer(taskId: string, action: TimerAction) {
+    const before = tasks.find((task) => task.id === taskId);
+    if (!before) return;
+    const put = (next: Task) => setTasks((current) => current.map((task) => (task.id === taskId ? next : task)));
+    put(afterAction(before, action, new Date().toISOString()));
+    if (preview) return;
+    const response = await fetch(`/api/tasks/${taskId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(actionPayload(action)),
+    }).catch(() => null);
+    if (response?.ok) return put((await response.json()).task);
+    put(before);
+    showToast(response ? await responseError(response, "salvar a alteração") : "Sem conexão. A alteração não foi salva.");
   }
 
   function handleTagCreated(tag: Tag) {
@@ -695,6 +719,7 @@ export function TarefasView({
             task={task}
             colorByStatus={colorByStatus}
             onChange={(status, origin) => patchTask(task.id, { status }, origin)}
+            onTimer={(action) => void runTimer(task.id, action)}
           />
         );
       default:
@@ -836,7 +861,12 @@ export function TarefasView({
                     </thead>
                     <tbody>
                       {tableTasks.map((task) => (
-                        <tr key={task.id} className={isOverdue(task.dueDate, task.status) ? "is-overdue" : ""}>
+                        <tr
+                          key={task.id}
+                          className={isOverdue(task.dueDate, task.status) ? "is-overdue" : ""}
+                          data-demanda
+                          data-timer={timerState(task) ?? undefined}
+                        >
                           <td className="task-name-cell">
                             <button
                               type="button"
@@ -901,6 +931,7 @@ export function TarefasView({
               dateFormat={dateFormat}
               onOpen={setSelectedTask}
               onMove={(id, status) => patchTask(id, { status })}
+              onTimer={(id, action) => void runTimer(id, action)}
             />
           ) : (
             <>
@@ -919,6 +950,7 @@ export function TarefasView({
                 onCardFieldsChange={(fields) => updatePreferences({ calendarCardFields: fields })}
                 onMove={(taskId, dueDate) => void patchTask(taskId, { dueDate })}
                 onOpen={setSelectedTask}
+                onTimer={canEdit ? (id, action) => void runTimer(id, action) : undefined}
               />
             </>
           )}

@@ -364,13 +364,10 @@
 .os-tasks .task-table tr.is-overdue td .due-value-date svg {
   color: var(--vz-red-ink);
 }
-.os-tasks .task-table .status-cell:has(.start-task) .status-trigger {
+.os-tasks .task-table .status-cell:has(.task-play) .status-trigger {
   padding-right: 2px !important;
   margin-right: 0;
   gap: 5px;
-}
-.os-tasks .task-table .status-cell .start-task {
-  flex-shrink: 0;
 }
 
 .os-tasks .task-table tr td:last-child {
