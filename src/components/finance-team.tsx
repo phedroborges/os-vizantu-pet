@@ -1,5 +1,6 @@
 "use client";
 
+import { Tally } from "@/components/tally";
 import { ArrowLeft, Check, Plus, Trash2, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Avatar } from "@/components/avatar";
@@ -197,7 +198,7 @@ export function FinanceTeam({ data, month, choose, personId, open, base, request
         ) : null}
         <section className="pl-surface fn-pay">
           <div>
-            <p className="fn-big">{reais(current.total)}</p>
+            <p className="fn-big"><Tally>{reais(current.total)}</Tally></p>
             <FormatCounts pieces={current.pieces} />
           </div>
           <div className="pl-actions">
@@ -229,7 +230,7 @@ export function FinanceTeam({ data, month, choose, personId, open, base, request
         <div>
           <MonthPicker value={month} change={choose} latest={now} />
           <h2>{month === now ? "Produção até agora em" : "Produção de"} {shortMonth(month)}</h2>
-          <p className="fn-big">{reais(total)}</p>
+          <p className="fn-big"><Tally>{reais(total)}</Tally></p>
           <p className="fn-move">{paid && paid === total ? "Tudo pago" : paid ? `${reais(paid)} já pago, falta ${reais(total - paid)}` : month === now ? "O mês fecha sozinho no dia 1º" : total ? "Ainda não foi pago" : "Nada a pagar"}</p>
         </div>
         <FormatCounts pieces={pieces} />

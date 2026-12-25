@@ -22,6 +22,7 @@ import "../styles/os-activity.css";
 import "../styles/os-play.css";
 import "../styles/os-bulk.css";
 import "../styles/os-mobile.css";
+import "../styles/os-motion.css";
 
 // A Mona Sans (a fonte da casa) é servida do próprio domínio, declarada em
 // styles/vizantu.css. A mono continua vindo do Google porque só aparece em

@@ -1,8 +1,9 @@
 "use client";
 // A arquitetura de canais: de onde as pessoas vêm, por qual porta entram e no
 // que dá. O resto da tela explica cada pedaço desse caminho.
+import { Tally } from "@/components/tally";
 import { ArrowRight, CalendarCheck2, ChevronRight, CircleDollarSign, Clock, Inbox, Link2, Percent, Table2, Target, ThumbsDown, TrendingUp, Trophy, UsersRound, type LucideIcon } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { useCrm } from "@/components/crm-context";
 import type { LeadFilter } from "@/components/crm-filters";
 import { ChannelMark, DoorMark, doorLabel, StageIcon } from "@/components/crm-icons";
@@ -36,7 +37,7 @@ export function CrmChannels({ showLeads, links }: { showLeads: Pick; links: () =
   const sold = report.won.month + report.won.once;
   const goal = span === "mes" && funnel === "aquisicao" ? data.settings.goalCents : 0;
   const part = Math.min(100, percent(sold, goal));
-  const kpis: [LucideIcon, string, string, ReactNode][] = [
+  const kpis: [LucideIcon, string, string, string | number][] = [
     [Inbox, "violet", funnel === "recorrencia" ? "Entraram no ciclo" : "Leads que chegaram", report.arrived], [Trophy, "green", funnel === "recorrencia" ? "Recompras" : "Vendas", report.won.count], [Percent, "teal", "Fecham a cada 100", report.winRate ?? "–"],
     [Clock, "amber", "Tempo até fechar", report.cycleDays === null ? "–" : report.cycleDays === 0 ? "No dia" : plural(report.cycleDays, "dia", "dias")], [TrendingUp, "blue", "Previsão do funil", reais(Math.round((next.month + next.once) / 100) * 100)],
   ];
@@ -50,11 +51,11 @@ export function CrmChannels({ showLeads, links }: { showLeads: Pick; links: () =
       <section className="pl-surface crm-sold">
         <div className="crm-soldmain">
           <h2>Vendido {span === "mes" ? `em ${shortMonth(month)}` : span === "ano" ? "este ano" : "até hoje"}</h2>
-          <p className="fn-big">{reais(sold)}</p>
+          <p className="fn-big"><Tally>{reais(sold)}</Tally></p>
           <p className="fn-move">{report.won.count ? worth(report.won) : "Nenhuma venda no período"}</p>
           {span !== "mes" || funnel !== "aquisicao" ? null : goal ? <div className="crm-goal"><i role="progressbar" aria-label="Meta do mês" aria-valuemin={0} aria-valuemax={100} aria-valuenow={part}><b style={{ width: `${part}%` }} /></i><small><Target size={13} />{sold >= goal ? `Meta de ${reais(goal)} batida` : `${percent(sold, goal)}% da meta de ${reais(goal)}`}</small></div> : <button type="button" className="pl-text" onClick={adjust}><Target size={15} /> Definir meta do mês</button>}
         </div>
-        <dl className="crm-kpis">{kpis.map(([Icon, look, label, value]) => <div key={label}><span className="crm-mark" data-look={look}><Icon size={17} /></span><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+        <dl className="crm-kpis">{kpis.map(([Icon, look, label, value]) => <div key={label}><span className="crm-mark" data-look={look}><Icon size={17} /></span><dt>{label}</dt><dd><Tally>{value}</Tally></dd></div>)}</dl>
       </section>
 
       <section className="pl-surface crm-map">

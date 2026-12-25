@@ -1,3 +1,4 @@
+import { Tally } from "@/components/tally";
 import { ArrowDownRight, ArrowUpRight, ChevronRight, Clock3, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
@@ -75,7 +76,7 @@ export function Overview({ metrics: m, comparison: c, projects, period, navigate
           <span>
             Entregas <ArrowUpRight />
           </span>
-          <strong>{volume.completed}</strong>
+          <strong><Tally>{volume.completed}</Tally></strong>
           <small title={c ? "Anterior · " + c.completed + " entregas" : undefined}>
             {delta !== undefined ? (
               <>
@@ -94,14 +95,14 @@ export function Overview({ metrics: m, comparison: c, projects, period, navigate
           <span>
             No prazo <ArrowUpRight />
           </span>
-          <strong>{p.delivered ? p.originalRate + "%" : "—"}</strong>
+          <strong><Tally>{p.delivered ? p.originalRate + "%" : "—"}</Tally></strong>
           <small>{p.delivered ? p.keptOriginal + " de " + p.delivered + " entregas" : "Sem entregas com prazo"}</small>
         </button>
         <button onClick={() => select("approval")}>
           <span>
             Em aprovação <ArrowUpRight />
           </span>
-          <strong>{approvals.length}</strong>
+          <strong><Tally>{approvals.length}</Tally></strong>
           <small>
             {textCount} {textCount === 1 ? "texto" : "textos"} · {pieces} {pieces === 1 ? "peça" : "peças"}
           </small>
@@ -110,7 +111,7 @@ export function Overview({ metrics: m, comparison: c, projects, period, navigate
           <span>
             Em atraso <ArrowUpRight />
           </span>
-          <strong>{late.length}</strong>
+          <strong><Tally>{late.length}</Tally></strong>
           <small>{late.length ? "Maior atraso de " + delay(late[0].delay) : "Sem atrasos"}</small>
         </button>
         <div className="os-dog" aria-hidden="true" />

@@ -1,5 +1,6 @@
 "use client";
 
+import { Tally } from "@/components/tally";
 import { ArrowDownRight, ArrowUpRight, FileSignature } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -121,14 +122,14 @@ export function FinanceContracts({ data, month, choose, base, act }: {
         <div>
           <MonthPicker value={month} change={choose} />
           <h2>{month > now ? "Já contratado para" : "Contratado em"} {shortMonth(month)}</h2>
-          <p className="fn-big">{reais(selected.total)}</p>
+          <p className="fn-big"><Tally>{reais(selected.total)}</Tally></p>
           <p className="fn-move" data-tone={difference > 0 ? "up" : difference < 0 ? "down" : ""}>
             {difference > 0 ? <ArrowUpRight size={16} /> : difference < 0 ? <ArrowDownRight size={16} /> : null}
             {difference ? `${reais(Math.abs(difference))} a ${difference > 0 ? "mais" : "menos"} que ${shortMonth(previous.month)}` : `Igual a ${shortMonth(previous.month)}`}
           </p>
           <dl className="fn-facts">
             <div><dt>Clientes no mês</dt><dd>{new Set(selected.rows.map((row) => row.projectId)).size}</dd></div>
-            <div><dt>Previsto para os próximos 6 meses</dt><dd>{reais(ahead)}</dd></div>
+            <div><dt>Previsto para os próximos 6 meses</dt><dd><Tally>{reais(ahead)}</Tally></dd></div>
           </dl>
         </div>
         <MonthBars months={window} value={month} choose={choose} />

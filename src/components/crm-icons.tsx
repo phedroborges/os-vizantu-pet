@@ -43,6 +43,12 @@ export function ChannelMark({ id, size = 26 }: { id: string; size?: number }) {
 /** O canal em uma linha: símbolo, nome e se foi anúncio. */
 export const ChannelTag = ({ id }: { id: string }) => <span className="crm-channel"><ChannelMark id={id} size={20} />{channelInfo(id).short}</span>;
 
+/** O canal como etiqueta pequena, igual às do cartão do calendário. */
+export function ChannelMini({ id }: { id: string }) {
+  const [Icon, color] = channelOf(id);
+  return <span className="crm-mini" data-look={color} title={`Veio de: ${channelInfo(id).label}`}><Icon size={10} />{channelInfo(id).short.replace(/^Anúncio (.+)/, "$1 Ads").replace("Busca ", "")}</span>;
+}
+
 export const LINK_CHANNEL: Record<string, Channel> = { meta: "meta_ads", google: "google_ads", tiktok: "tiktok_ads", instagram: "instagram", "tiktok-bio": "tiktok", whatsapp: "whatsapp", email: "email", indicacao: "indicacao", evento: "evento" };
 
 const DOORS: Record<Door, [(props: { size?: number }) => ReactNode, string, LookColor]> = {

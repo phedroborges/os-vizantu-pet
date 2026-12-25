@@ -33,6 +33,12 @@ const byDue = (a: CrmActivity, b: CrmActivity) => (a.dueOn + (a.dueTime ?? "99")
 export const openActivities = (deal: CrmDeal) => deal.activities.filter((item) => !item.doneAt).sort(byDue);
 export const nextStep = (deal: CrmDeal): CrmActivity | undefined => openActivities(deal)[0];
 
+/** O último contato de verdade: mensagem no WhatsApp, ou ligação, reunião e conversa dadas como feitas. */
+export function lastContact(deal: CrmDeal): string | null {
+  const done = deal.activities.flatMap((item) => (item.doneAt && item.kind !== "tarefa" ? [item.doneAt] : []));
+  return [...done, ...(deal.chat?.lastAt ? [deal.chat.lastAt] : [])].sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null;
+}
+
 /** Dias que o lead está parado, contando do último contato. Zero = não está. Quem
  * tem próximo passo marcado para hoje ou depois não está parado: está esperando. */
 export function stalledDays(deal: CrmDeal, stage: CrmStage | undefined, today = isoDateInSaoPaulo(Date.now()), now = Date.now()): number {
@@ -91,27 +97,43 @@ export const suggestions = (stage: CrmStage | undefined): Suggestion[] => {
   return (stage && NEXT[stage.icon]) ?? [{ kind: "whatsapp", title: "Falar no WhatsApp", inDays: 1 }, { kind: "ligacao", title: "Ligar", inDays: 1 }, { kind: "tarefa", title: "Preparar o próximo passo", inDays: 1 }];
 };
 
-export type Heat = { level: "quente" | "morno" | "frio"; reasons: { good: boolean; text: string }[] };
+type HeatRule = "formulario" | "faturamento" | "problema" | "conversa" | "silencio" | "reuniao" | "avanco" | "parado";
+/** A etapa que já conta como lead adiantado, em cada funil. */
+export const HEAT_STAGE: Record<CrmFunnel, number> = { aquisicao: 5, recorrencia: 4 };
+/** As regras da temperatura, do jeito que a tela explica. Mudou aqui, mude em heat(). */
+export const HEAT_RULES: { id: HeatRule; points: string; text: string }[] = [
+  { id: "formulario", points: "+2", text: "Respondeu o formulário inteiro" },
+  { id: "conversa", points: "+2", text: "Mandou mensagem nos últimos 3 dias (+1 se a última foi nossa)" },
+  { id: "reuniao", points: "+2", text: "Tem reunião marcada" },
+  { id: "faturamento", points: "+2", text: "Fatura mais de R$ 80 mil (+1 de R$ 50 mil a R$ 80 mil)" },
+  { id: "problema", points: "+1", text: "Contou o que mais incomoda" },
+  { id: "avanco", points: "+1", text: "Já avançou no funil" },
+  { id: "silencio", points: "-1", text: "Não responde há 3 dias ou mais" },
+  { id: "parado", points: "-2", text: "Nada acontece há 7 dias ou mais" },
+];
+export const HEAT_LEVELS = { morno: 2, quente: 5 };
+export type Heat = { level: "quente" | "morno" | "frio"; points: number; reasons: { rule: HeatRule; points: number; good: boolean; text: string }[] };
 /** Quanto vale correr atrás agora. São sinais simples, e a tela mostra quais
  * contaram: ninguém precisa confiar no escuro. */
 export function heat(deal: CrmDeal, now = Date.now()): Heat {
-  const signs: [boolean, number, string][] = [];
-  if (deal.form) signs.push(deal.form.state === "completo" ? [true, 2, "Respondeu o formulário inteiro"] : [false, 0, `Parou na etapa ${deal.form.step} de ${deal.form.total} do formulário`]);
+  const reasons: Heat["reasons"] = [];
+  const sign = (rule: HeatRule, points: number, text: string) => reasons.push({ rule, points, good: points > 0, text });
+  if (deal.form) { if (deal.form.state === "completo") sign("formulario", 2, "Respondeu o formulário inteiro"); else sign("formulario", 0, `Parou na etapa ${deal.form.step} de ${deal.form.total} do formulário`); }
   const revenue = deal.contact.revenue ?? "";
-  if (/80 mil a|150 mil a|Mais de/i.test(revenue)) signs.push([true, 2, `Fatura ${revenue.replace(/^M/, "m")}`]);
-  else if (/50 mil a/i.test(revenue)) signs.push([true, 1, `Fatura ${revenue}`]);
-  if (deal.contact.pains.length) signs.push([true, 1, "Contou o que precisa resolver"]);
+  if (/80 mil a|150 mil a|Mais de/i.test(revenue)) sign("faturamento", 2, `Fatura ${revenue.replace(/^M/, "m")}`);
+  else if (/50 mil a/i.test(revenue)) sign("faturamento", 1, `Fatura ${revenue}`);
+  if (deal.contact.pains.length) sign("problema", 1, "Contou o que precisa resolver");
   const quiet = deal.chat?.lastAt ? daysSince(deal.chat.lastAt, now) : null;
-  if (deal.chat?.lastAt && !deal.chat.lastMine && quiet! <= 3) signs.push([true, 2, "Falou com a gente há pouco"]);
+  if (deal.chat?.lastAt && !deal.chat.lastMine && quiet! <= 3) sign("conversa", 2, "Falou com a gente há pouco");
   // Responder não pode esfriar o lead: a conversa de agora continua contando.
-  else if (deal.chat?.lastAt && quiet! < 3) signs.push([true, 1, "Conversa em andamento"]);
-  else if (deal.chat?.lastAt && deal.chat.lastMine && quiet! >= 3) signs.push([false, -1, `Sem responder há ${quiet} dias`]);
-  if (openActivities(deal).some((item) => item.kind === "reuniao")) signs.push([true, 2, "Tem reunião marcada"]);
-  if (deal.furthest >= (deal.funnel === "aquisicao" ? 5 : 4)) signs.push([true, 1, "Já avançou no funil"]);
+  else if (deal.chat?.lastAt && quiet! < 3) sign("conversa", 1, "Conversa em andamento");
+  else if (deal.chat?.lastAt && deal.chat.lastMine && quiet! >= 3) sign("silencio", -1, `Sem responder há ${quiet} dias`);
+  if (openActivities(deal).some((item) => item.kind === "reuniao")) sign("reuniao", 2, "Tem reunião marcada");
+  if (deal.furthest >= HEAT_STAGE[deal.funnel]) sign("avanco", 1, "Já avançou no funil");
   const still = daysSince(deal.touchedAt, now);
-  if (still >= 7) signs.push([false, -2, `Nada aconteceu nos últimos ${still} dias`]);
-  const total = signs.reduce((sum, [, points]) => sum + points, 0);
-  return { level: total >= 5 ? "quente" : total >= 2 ? "morno" : "frio", reasons: signs.map(([good, , text]) => ({ good, text })) };
+  if (still >= 7) sign("parado", -2, `Nada aconteceu nos últimos ${still} dias`);
+  const points = reasons.reduce((sum, item) => sum + item.points, 0);
+  return { level: points >= HEAT_LEVELS.quente ? "quente" : points >= HEAT_LEVELS.morno ? "morno" : "frio", points, reasons };
 }
 
 /** Por onde a pessoa entrou, depois de sair do canal. */

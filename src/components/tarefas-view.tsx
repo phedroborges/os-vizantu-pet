@@ -1,5 +1,6 @@
 "use client";
 
+import { Tally } from "@/components/tally";
 import dynamic from "next/dynamic";
 import {
   ArrowUpRight,
@@ -849,7 +850,7 @@ export function TarefasView({
                 {key !== "all" && <Icon size={15} />}
                 {planScope && key === "all" ? "Todos" : label}
               </span>
-              <strong>{totals[i]}</strong>
+              <strong><Tally>{totals[i]}</Tally></strong>
               {key === "all" && <i aria-hidden="true" />}
             </button>
           ))}

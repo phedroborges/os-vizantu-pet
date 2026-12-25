@@ -1,0 +1,143 @@
+/* Movimento do sistema inteiro. Entrada desacelera, saída é mais curta, e nada
+   prende o clique. Quem pede menos movimento no aparelho recebe só o esmaecer. */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+@keyframes vz-rise { from { opacity: 0; transform: translateY(18px); } }
+@keyframes vz-land { from { opacity: 0; transform: translateY(10px) scale(0.97); } }
+@keyframes vz-pop { from { opacity: 0; transform: translateY(26px) scale(0.95); } }
+@keyframes vz-fade { from { opacity: 0; } }
+@keyframes vz-from-right { from { transform: translateX(100%); } }
+@keyframes vz-to-right { to { transform: translateX(105%); } }
+@keyframes vz-from-below { from { transform: translateY(100%); } }
+@keyframes vz-to-below { to { transform: translateY(105%); } }
+@keyframes vz-wide { from { transform: scaleX(0); } }
+@keyframes vz-tall { from { transform: scaleY(0); } }
+@keyframes vz-draw { from { clip-path: inset(-10px 100% -10px 0); } to { clip-path: inset(-10px 0 -10px 0); } }
+@keyframes vz-dial { from { stroke-dasharray: 0 100; } }
+@keyframes vz-show { to { visibility: visible; } }
+
+/* ---------- Telas ---------- */
+.os-shell .admin-page > :not(.crm-drawer, .crm-docks, .crm-toast, .crm-bulk, .bulk-bar, .rl-savebar, .dash-tip) {
+  animation: vz-rise 0.5s var(--ease-out) var(--turn, 0s) backwards;
+}
+.os-shell .admin-page > :nth-child(2) { --turn: 0.05s; }
+.os-shell .admin-page > :nth-child(3) { --turn: 0.1s; }
+.os-shell .admin-page > :nth-child(4) { --turn: 0.15s; }
+.os-shell .admin-page > :nth-child(n + 5) { --turn: 0.19s; }
+/* As abas do Dashboard trocam o miolo e mantêm a moldura. */
+.os-shell .os-insights > * {
+  animation: vz-rise 0.5s var(--ease-out) backwards;
+}
+.os-shell .os-insights > :nth-child(2) { animation-delay: 0.06s; }
+.os-shell .os-insights > :nth-child(n + 3) { animation-delay: 0.12s; }
+.crm-page .crm-card {
+  animation: vz-land 0.38s var(--ease-out) backwards;
+}
+@supports (animation-delay: calc(sibling-index() * 1ms)) {
+  .crm-page .crm-card { animation-delay: calc(min(sibling-index(), 8) * 35ms); }
+}
+
+/* ---------- Barra lateral do lead ---------- */
+.crm-drawer {
+  animation: vz-from-right 0.42s var(--ease-drawer);
+}
+.crm-drawer[data-leaving="true"] {
+  animation: vz-to-right 0.24s var(--ease-drawer) forwards;
+}
+/* Trocar de lead com a barra aberta: ela fica, só o conteúdo entra. */
+.crm-drawer > * {
+  animation: vz-fade 0.26s ease;
+}
+
+/* ---------- Conversas no canto ---------- */
+.crm-dock {
+  animation: vz-from-below 0.42s var(--ease-drawer);
+  transition: height 0.3s var(--ease-drawer), flex-basis 0.3s var(--ease-drawer), width 0.3s var(--ease-drawer);
+}
+.crm-dock[data-leaving="true"] {
+  animation: vz-to-below 0.22s var(--ease-drawer) forwards;
+}
+
+/* ---------- Janelas e menus ---------- */
+[data-slot="dialog-content"][data-open], .os-dialog[open] {
+  animation: vz-pop 0.34s var(--ease-out);
+}
+[data-slot="dialog-overlay"][data-open], .os-dialog[open]::backdrop {
+  animation: vz-fade 0.24s ease;
+}
+[data-slot="popover-content"][data-open] {
+  animation-duration: 0.2s;
+  animation-timing-function: var(--ease-out);
+}
+@media (max-width: 900px) {
+  .os-shell .admin-sidebar { transition: transform 0.34s var(--ease-drawer), visibility 0s 0.34s; }
+  .os-shell .admin-sidebar.open { transition: transform 0.34s var(--ease-drawer), visibility 0s; }
+  .admin-menu-backdrop.visible { animation: vz-fade 0.24s ease; }
+}
+
+/* ---------- Botões ---------- */
+.os-shell :is(.os-new, .pc-manage, .crm-spot, .os-segment button, .os-summary button, .task-queues button) {
+  transition: scale 0.16s var(--ease-out), background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+.os-shell :is(.os-new, .pc-manage, .os-segment button):active:not(:disabled) { scale: 0.97; }
+.os-shell .crm-spot:active { scale: 0.92; }
+.os-shell :is(.os-summary, .task-queues) button:active { scale: 0.985; }
+
+/* ---------- Números ---------- */
+/* Vem pronto do servidor: some até a contagem começar, para não piscar o valor
+   final. Se o sistema demorar a ligar, o número aparece sozinho. */
+data[data-soon] {
+  visibility: hidden;
+  animation: vz-show 0s 1.2s forwards;
+}
+
+/* ---------- Gráficos ---------- */
+/* A lista de gráficos que esperam aparecer na tela fica em lib/motion.ts. */
+.os-shell :is(.os-meter > i, .os-score i > i, .pl-progress > i > b, .st-bar > i, .sv-bars li > i > b, .pc-bar > i, .pc-metrics > div > i, .project-task-chart i, .crm-goal > i > b, .crm-steps li i > b, .crm-tiles li i > b) {
+  transform-origin: left;
+  animation: vz-wide 0.9s var(--ease-out) backwards;
+  transition: width 0.5s var(--ease-out);
+}
+.os-shell :is(.os-stacks i, .os-hist i, .fn-bars i > *, .cm-bars i > *, .crm-plot li i) {
+  transition: height 0.5s var(--ease-out);
+}
+.os-shell :is(.os-stacks button, .os-hist i, .fn-bars i, .cm-bars i, .crm-plot li > span) {
+  transform-origin: bottom;
+  animation: vz-tall 0.8s var(--ease-out) backwards;
+}
+.os-shell .os-plot rect {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: vz-tall 0.8s var(--ease-out) backwards;
+}
+.os-shell .os-plot g path {
+  animation: vz-draw 1.2s cubic-bezier(0.65, 0, 0.2, 1) backwards;
+}
+.os-shell .os-dial path + path {
+  animation: vz-dial 1.1s var(--ease-out) backwards;
+  transition: stroke-dasharray 0.5s var(--ease-out);
+}
+.os-shell .crm-flow > svg {
+  animation: vz-draw 0.7s var(--ease-out) backwards;
+}
+.os-shell .crm-flow > svg ~ svg { animation-delay: 0.35s; }
+@supports (animation-delay: calc(sibling-index() * 1ms)) {
+  .os-shell :is(.os-stacks button, .os-plot rect) { animation-delay: calc(min(sibling-index(), 16) * 28ms); }
+  .os-shell :is(.os-hist > div, .fn-bars > button, .cm-bars > div, .crm-plot li) { --bar-turn: calc(min(sibling-index(), 16) * 32ms); }
+  .os-shell :is(.os-hist i, .fn-bars i, .cm-bars i, .crm-plot li > span) { animation-delay: var(--bar-turn); }
+}
+.os-shell :is([data-wait], [data-wait] *) {
+  animation-play-state: paused !important;
+}
+
+@media print {
+  .os-shell * { animation: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .os-shell :is(.admin-page, .os-insights) > *, .crm-page .crm-card, .crm-drawer, .crm-dock, [data-slot="dialog-content"][data-open] { animation: vz-fade 0.2s ease !important; }
+  .os-shell :is(.os-meter, .os-score, .pl-progress, .st-bar, .sv-bars, .pc-bar, .pc-metrics, .project-task-chart, .crm-goal, .crm-steps, .crm-tiles, .os-stacks, .os-hist, .fn-bars, .cm-bars, .crm-plot, .os-plot, .os-dial, .crm-flow) :is(i, b, em, span, button, rect, path, svg), .os-shell .crm-flow > svg { animation: none !important; }
+  .crm-dock, .crm-docks { transition: none; }
+  data[data-soon] { visibility: visible; animation: none; }
+}

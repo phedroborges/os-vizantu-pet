@@ -1,5 +1,6 @@
 "use client";
 
+import { Tally } from "@/components/tally";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { InvoiceLink, InvoiceUpload, FormatCounts, MonthPicker, MonthTag, PdfButton, PieceList, plural, reais, shortMonth, WaitingList } from "@/components/finance-month";
@@ -51,7 +52,7 @@ export function MemberFinanceView({ data, startMonth, base = "", request = sendR
         <div>
           <MonthPicker value={month.month} change={choose} months={data.months.map((item) => item.month)} />
           <h2>{month.state === "pago" ? "Você recebeu de" : month.state === "fechado" ? "Você tem a receber de" : "Até agora em"} {shortMonth(month.month)}</h2>
-          <p className="fn-big">{reais(month.total)}</p>
+          <p className="fn-big"><Tally>{reais(month.total)}</Tally></p>
           <p className="fn-move">
             {closing?.paidOn ? `Pago em ${shortDate(closing.paidOn)}` : closing ? "Mês fechado. Emita a nota neste valor e envie por aqui." : month.month === now ? "O mês fecha sozinho no dia 1º" : "Ainda não foi fechado"}
           </p>

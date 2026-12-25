@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attention, centsFrom, flows, forecast, funnelStages, nextStage, heat, results, stalledDays, suggestions, timeline, toCsv } from "@/lib/crm/figures";
+import { attention, centsFrom, flows, forecast, funnelStages, nextStage, heat, HEAT_RULES, results, stalledDays, suggestions, timeline, toCsv } from "@/lib/crm/figures";
 import { limiter, readForm } from "@/lib/crm/form";
 import { historyMessages, readAccountMessage, readMessage, readReceipt } from "@/lib/crm/message";
 import { adOrigin, buildLink, channelOf, cleanOrigin, LINKS, slug } from "@/lib/crm/origin";
@@ -171,7 +171,8 @@ describe("contas", () => {
   it("a temperatura diz o que contou", () => {
     const hot = heat(deal({ touchedAt: "2026-12-24T12:00:00Z", form: { state: "completo", step: 8, total: 8, version: "completa" }, contact: { ...deal({}).contact, revenue: "R$ 150 mil a R$ 300 mil", pains: ["Horário vazio na agenda"] } }), NOW);
     expect([hot.level, hot.reasons.length]).toEqual(["quente", 3]);
-    expect(heat(deal({ touchedAt: "2026-12-01T12:00:00Z" }), NOW)).toEqual({ level: "frio", reasons: [{ good: false, text: "Nada aconteceu nos últimos 23 dias" }] });
+    expect(heat(deal({ touchedAt: "2026-12-01T12:00:00Z" }), NOW)).toEqual({ level: "frio", points: -2, reasons: [{ rule: "parado", points: -2, good: false, text: "Nada aconteceu nos últimos 23 dias" }] });
+    expect([hot.points, HEAT_RULES.length]).toEqual([5, 8]);
     // Quem acabou de ser respondido não vira frio por isso.
     const chat = (lastMine: boolean) => ({ id: "c", phone: null, name: null, contactId: null, lastAt: "2026-12-24T12:00:00Z", lastText: "Oi", lastMine, unread: 0, archived: false, pinned: false, ad: null, photoAt: null });
     const told = { ...deal({}).contact, pains: ["Horário vazio na agenda"] };

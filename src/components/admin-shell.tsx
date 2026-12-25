@@ -21,7 +21,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useChartsOnSight } from "@/lib/motion";
 import { AnnouncementComposer } from "@/components/announcement-composer";
 import { AnnouncementGate } from "@/components/announcement-gate";
 import { LiveStatus } from "@/components/live-status";
@@ -119,6 +120,8 @@ export function AdminShell({
   const [menuOpen, setMenuOpen] = useState(false);
   const router = useRouter();
   useFollowSystemTheme();
+  const main = useRef<HTMLDivElement>(null);
+  useChartsOnSight(main);
   async function signOut() {
     if (preview) return router.push(OS_PREVIEW + "/entrar");
     await createClient().auth.signOut();
@@ -205,7 +208,7 @@ export function AdminShell({
           </button>
         </div>
       </aside>
-      <div className="admin-main">
+      <div className="admin-main" ref={main}>
         {(!preview || request) && (
           <div className="admin-global-actions">
             {preview ? null : <LiveStatus />}

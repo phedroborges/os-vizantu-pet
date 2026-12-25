@@ -1,3 +1,4 @@
+import { Tally } from "@/components/tally";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { ArrowUpRight, ChevronDown, ArrowRight, CircleAlert, MessageSquare, CheckCircle2 } from "lucide-react";
@@ -35,7 +36,7 @@ function Strip({ values, dog }: { values: Field[]; dog: string }) {
       {values.map(([title, value, note]) => (
         <div key={title}>
           <span>{title}</span>
-          <strong data-long={String(value).length >= 7}>{value}</strong>
+          <strong data-long={String(value).length >= 7}><Tally>{value}</Tally></strong>
           <small>{note}</small>
         </div>
       ))}
@@ -326,7 +327,7 @@ function Flow({ m, info, period }: Props) {
               />
             </svg>
             <div>
-              <b>{ratio == null ? "—" : ratio + "%"}</b>
+              <b><Tally>{ratio == null ? "—" : ratio + "%"}</Tally></b>
               <small>do tempo da equipe</small>
             </div>
           </div>

@@ -17,6 +17,8 @@ export type CrmTools = {
   data: CrmData; act: Act; request: SendRequest; reload: () => Promise<void>; members: CrmMember[]; me: string; base: string; today: string; files: CrmFiles; link: WhatsappLink | null;
   /** A barra lateral com o lead. */
   peek: (dealId: string) => void;
+  /** A mesma barra, já nas tarefas do lead. */
+  tasks: (dealId: string) => void;
   /** A ficha inteira. */
   open: (dealId: string) => void;
   talk: (chatId: string) => void;

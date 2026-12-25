@@ -417,6 +417,10 @@ export async function mutateCrm(body: Row, memberId: string): Promise<Row> {
       await log(dealId, "nota", memberId, note);
       return {};
     }
+    case "editarNota": {
+      unwrap(await db().from("crm_events").update({ text: text(body.text, 4000) ?? fail("Escreva a anotação.") }).eq("id", id(body.eventId, "a anotação")).eq("kind", "nota"));
+      return {};
+    }
     case "apagarNota": {
       unwrap(await db().from("crm_events").delete().eq("id", id(body.eventId, "a anotação")).eq("kind", "nota"));
       return {};

@@ -36,10 +36,12 @@ type Out = { key: string; text: string; reply: CrmMessage | null; file?: File; s
 const drafts = new Map<string, string>();
 const MAX = 25 * 1024 * 1024;
 
-export function ChatPane({ chatId, name, deal, unread = 0, replies, changed, head, tail }: {
+export function ChatPane({ chatId, name, deal, unread = 0, replies, changed, head, tail, small = false }: {
   chatId: string; name: string; deal?: CrmDeal; unread?: number; replies: CrmReply[]; changed?: () => void;
   /** O topo da conversa. Sem ele, a conversa está dentro da ficha do lead. */
   head?: ReactNode; tail?: ReactNode;
+  /** Na janelinha do canto: sem busca nem arquivos, e pronta para escrever. */
+  small?: boolean;
 }) {
   const { request, link, members, files, act, say, schedule, today } = useCrm();
   const canSend = Boolean(link?.configured);
@@ -74,6 +76,10 @@ export function ChatPane({ chatId, name, deal, unread = 0, replies, changed, hea
   const url = `/api/crm/conversas/${chatId}`;
   const setDraft = (text: string) => { setDraftState(text); if (!editing && !note) drafts.set(chatId, text); };
   const focus = () => requestAnimationFrame(() => field.current?.querySelector("textarea")?.focus());
+  const seen = useRef(changed);
+  useEffect(() => { seen.current = changed; });
+  // No celular o teclado só sobe quando a pessoa toca no campo.
+  useEffect(() => { if (small && canSend && window.matchMedia("(hover: hover)").matches) field.current?.querySelector("textarea")?.focus({ preventScroll: true }); }, [small, canSend]);
 
   const load = useCallback(async () => {
     try {
@@ -92,9 +98,13 @@ export function ChatPane({ chatId, name, deal, unread = 0, replies, changed, hea
       const theirs = next.messages.filter((item) => !item.mine);
       const last = theirs.at(-1)?.id ?? "";
       if (lastSeen.current === null && waiting) setDivider(theirs.at(-Math.min(waiting, theirs.length))?.id ?? "");
-      if (last !== lastSeen.current && document.visibilityState === "visible") { lastSeen.current = last; void request(url, jsonBody("POST", { action: "lida" })); }
+      if (last !== lastSeen.current && document.visibilityState === "visible") {
+        lastSeen.current = last;
+        // O cartão do funil está logo ali atrás: o número de não lidas some junto.
+        void request(url, jsonBody("POST", { action: "lida" })).then(() => small && seen.current?.()).catch(() => undefined);
+      }
     } catch { setProblem(networkError("abrir a conversa")); }
-  }, [request, url, waiting]);
+  }, [request, url, waiting, small]);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- busca a conversa ao abrir
   useEffect(() => { void load(); }, [load]);
   const tick = useCallback(() => { if (!past) void load(); }, [load, past]);
@@ -220,8 +230,10 @@ export function ChatPane({ chatId, name, deal, unread = 0, replies, changed, hea
       <header className="crm-chathead" data-inner={!head}>
         {head}
         <span>
-          <button type="button" className="crm-icon" aria-label="Buscar na conversa" title="Buscar na conversa" aria-pressed={side === "busca"} onClick={() => setSide(side === "busca" ? "" : "busca")}><Search size={18} /></button>
-          <button type="button" className="crm-icon" aria-label="Fotos e arquivos" title="Fotos e arquivos" aria-pressed={side === "arquivos"} onClick={() => setSide(side === "arquivos" ? "" : "arquivos")}><Images size={18} /></button>
+          {small ? null : <>
+            <button type="button" className="crm-icon" aria-label="Buscar na conversa" title="Buscar na conversa" aria-pressed={side === "busca"} onClick={() => setSide(side === "busca" ? "" : "busca")}><Search size={18} /></button>
+            <button type="button" className="crm-icon" aria-label="Fotos e arquivos" title="Fotos e arquivos" aria-pressed={side === "arquivos"} onClick={() => setSide(side === "arquivos" ? "" : "arquivos")}><Images size={18} /></button>
+          </>}
           {tail}
         </span>
       </header>
@@ -494,7 +506,7 @@ function Finder({ kind, url, close, jump, view, name }: { kind: "busca" | "arqui
 }
 
 /** A mesma conversa, dentro da ficha do lead. */
-export function LeadChat({ deal, chatId, opened }: { deal: CrmDeal; chatId: string | null; opened: () => void }) {
+export function LeadChat({ deal, chatId, opened, ...rest }: { deal: CrmDeal; chatId: string | null; opened: () => void; head?: ReactNode; tail?: ReactNode; small?: boolean }) {
   const { request, link, reload } = useCrm();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -510,7 +522,7 @@ export function LeadChat({ deal, chatId, opened }: { deal: CrmDeal; chatId: stri
     } catch { setProblem(networkError("abrir a conversa")); }
     setBusy(false);
   }
-  if (chatId) return <ChatPane key={chatId} chatId={chatId} name={contactTitle(deal.contact)} deal={deal} unread={deal.chat?.unread} replies={replies} changed={() => { load(); void reload().catch(() => undefined); }} />;
+  if (chatId) return <ChatPane key={chatId} chatId={chatId} name={contactTitle(deal.contact)} deal={deal} unread={deal.chat?.unread} replies={replies} changed={() => { load(); void reload().catch(() => undefined); }} {...rest} />;
   return (
     <div className="crm-pick">
       <MessageCircle size={30} />

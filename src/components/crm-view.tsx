@@ -7,6 +7,9 @@ import { CrmChannels } from "@/components/crm-channels";
 import { CrmChats } from "@/components/crm-chat";
 import { CrmProvider, serverFiles, type Act, type CrmFiles, type CrmMember, type CrmTools } from "@/components/crm-context";
 import { ActivityDialog, LoseDialog, NewLead, WinDialog } from "@/components/crm-dialogs";
+import { ChatDocks, NO_DOCKS, withDock, type Dock } from "@/components/crm-docks";
+import { Tally } from "@/components/tally";
+import { useLinger } from "@/lib/motion";
 import { EMPTY_FILTER, type LeadFilter } from "@/components/crm-filters";
 import { FunnelDialog } from "@/components/crm-funnel";
 import { LeadDrawer, LeadPage } from "@/components/crm-lead";
@@ -39,6 +42,9 @@ export function CrmView({ initial, start = {}, members, me, base = "", request =
   const [at, setAt] = useState<Place>({ tab: tabOf(start.aba), funnel: funnelOf(start.funil), lead: start.lead ?? "", page: Boolean(start.ficha), chat: start.conversa ?? "" });
   const [filter, setFilter] = useState<LeadFilter>(EMPTY_FILTER);
   const [dialog, setDialog] = useState<Dialog>(null);
+  /** Muda a cada clique no ícone de tarefas: a barra lateral desce até elas. */
+  const [aim, setAim] = useState(0);
+  const [docks, setDocks] = useState<Dock[]>([]);
   const [toast, setToast] = useState<{ text: string; undo?: () => void; actionLabel?: string } | null>(null);
   const [link, setLink] = useState<WhatsappLink | null>(null);
   const today = todayIso();
@@ -95,7 +101,7 @@ export function CrmView({ initial, start = {}, members, me, base = "", request =
       setLink(await response.json());
     } catch { return networkError("ligar o WhatsApp"); }
   }, [request]);
-  const needsLink = at.tab === "conversas" || at.tab === "canais" || Boolean(at.lead);
+  const needsLink = at.tab === "conversas" || at.tab === "canais" || Boolean(at.lead) || docks.length > 0;
   useEffect(() => {
     if (!needsLink) return;
     let live = true;
@@ -122,15 +128,24 @@ export function CrmView({ initial, start = {}, members, me, base = "", request =
       void reload().catch(() => undefined);
     } catch { say(networkError("abrir a conversa")); }
   }, [request, talk, say, reload]);
+  // Na aba Conversas a conversa abre nela mesma; em qualquer outra tela, na janelinha do canto.
+  const inChats = at.tab === "conversas" && !at.page;
   const talkTo = useCallback(async (deal: CrmDeal) => {
-    if (deal.chat) return talk(deal.chat.id);
-    if (!deal.contact.phone) return say("Este lead está sem WhatsApp. Preencha o número primeiro.");
-    return talkWith(deal.contactId);
-  }, [talk, say, talkWith]);
+    if (!deal.chat && !deal.contact.phone) return say("Este lead está sem WhatsApp. Preencha o número primeiro.");
+    if (inChats) return deal.chat ? talk(deal.chat.id) : talkWith(deal.contactId);
+    if (!deal.chat) {
+      try {
+        const response = await request("/api/crm/conversas", jsonBody("POST", { contactId: deal.contactId }));
+        if (!response.ok) return say(await responseError(response, "abrir a conversa"));
+        await reload();
+      } catch { return say(networkError("abrir a conversa")); }
+    }
+    setDocks((current) => withDock(current, deal.id));
+  }, [inChats, talk, say, talkWith, request, reload]);
 
   const tools = useMemo<CrmTools>(() => ({
     data, act, request, reload, members, me, base, today, files, link, say, talk, talkTo: (deal) => void talkTo(deal),
-    peek: (lead) => go({ lead }), open: (lead) => go({ lead, page: true }),
+    peek: (lead) => { setAim(0); go({ lead }); }, tasks: (lead) => { setAim((n) => n + 1); go({ lead }); }, open: (lead) => go({ lead, page: true }),
     win: (deal) => setDialog({ kind: "ganhar", deal }), lose: (deal) => setDialog({ kind: "perder", deal }), schedule: (deal, day, title) => setDialog({ kind: "agendar", deal, day, title }),
     register: (from) => setDialog({ kind: "novo", ...from }), adjust: () => setDialog({ kind: "funil" }),
   }), [data, act, request, reload, members, me, base, today, files, link, say, talk, talkTo, go]);
@@ -146,6 +161,7 @@ export function CrmView({ initial, start = {}, members, me, base = "", request =
   const count: Partial<Record<CrmTab, [number, string]>> = { conversas: [data.unread, "não lidas"], agenda: [due, "para hoje ou atrasadas"] };
   const close = () => setDialog(null);
   const peeked = at.lead && !at.page ? data.deals.find((deal) => deal.id === at.lead) : undefined;
+  const [drawn, leaving] = useLinger(peeked, 230);
 
   return (
     <CrmProvider value={tools}>
@@ -169,10 +185,10 @@ export function CrmView({ initial, start = {}, members, me, base = "", request =
                   <p>{CRM_FUNNELS.find((item) => item.id === at.funnel)?.hint}</p>
                 </div>
                 <section className="task-queues crm-top" aria-label={`Resumo do funil de ${funnelLabel(at.funnel)}`}>
-                  <button type="button" aria-pressed={filter.attention} onClick={() => setFilter({ ...EMPTY_FILTER, attention: !filter.attention })}><span><Sparkles size={15} /> Precisam de você</span><strong>{waiting}</strong><i aria-hidden="true" /></button>
-                  <button type="button" aria-pressed={!filter.attention} onClick={() => setFilter(EMPTY_FILTER)}><span><Kanban size={15} /> {at.funnel === "recorrencia" ? "Clientes ativos" : "Em aberto"}</span><strong>{open.count}</strong><small>{worth(open) || "Sem valor ainda"}</small></button>
-                  <button type="button" onClick={() => go({ tab: "canais" })}><span><TrendingUp size={15} /> {at.funnel === "recorrencia" ? "Previsão recompra" : "Previsão"}</span><strong>{reais(Math.round((next.month + next.once) / 100) * 100)}</strong><small>Pela chance de cada etapa</small></button>
-                  <button type="button" onClick={() => { setFilter({ ...EMPTY_FILTER, status: "ganho", funnel: at.funnel }); go({ tab: "leads" }); }}><span><Trophy size={15} /> {at.funnel === "recorrencia" ? "Recompras no mês" : "Vendido no mês"}</span><strong>{reais(won.month + won.once)}</strong><small>{won.count ? worth(won) : "Nenhuma venda ainda"}</small></button>
+                  <button type="button" aria-pressed={filter.attention} onClick={() => setFilter({ ...EMPTY_FILTER, attention: !filter.attention })}><span><Sparkles size={15} /> Precisam de você</span><strong><Tally>{waiting}</Tally></strong><i aria-hidden="true" /></button>
+                  <button type="button" aria-pressed={!filter.attention} onClick={() => setFilter(EMPTY_FILTER)}><span><Kanban size={15} /> {at.funnel === "recorrencia" ? "Clientes ativos" : "Em aberto"}</span><strong><Tally>{open.count}</Tally></strong><small>{worth(open) || "Sem valor ainda"}</small></button>
+                  <button type="button" onClick={() => go({ tab: "canais" })}><span><TrendingUp size={15} /> {at.funnel === "recorrencia" ? "Previsão recompra" : "Previsão"}</span><strong><Tally>{reais(Math.round((next.month + next.once) / 100) * 100)}</Tally></strong><small>Pela chance de cada etapa</small></button>
+                  <button type="button" onClick={() => { setFilter({ ...EMPTY_FILTER, status: "ganho", funnel: at.funnel }); go({ tab: "leads" }); }}><span><Trophy size={15} /> {at.funnel === "recorrencia" ? "Recompras no mês" : "Vendido no mês"}</span><strong><Tally>{reais(won.month + won.once)}</Tally></strong><small>{won.count ? worth(won) : "Nenhuma venda ainda"}</small></button>
                 </section>
                 {data.deals.length ? <CrmBoard funnel={at.funnel} filter={filter} setFilter={setFilter} move={(deal, stageId) => void move(deal, stageId)} current={at.lead} /> : (
                   <div className="rl-empty pl-surface"><Kanban size={30} /><h2>O funil está pronto</h2><p>Quem preencher o formulário do site cai aqui sozinho. Se já tem uma lista de leads, importe a planilha.</p><div className="pl-actions"><button type="button" className="os-new" onClick={() => go({ tab: "leads" })}>Ir para Leads</button><button type="button" className="pc-manage" onClick={() => setDialog({ kind: "funil" })}>Ajustar funil</button></div></div>
@@ -183,7 +199,8 @@ export function CrmView({ initial, start = {}, members, me, base = "", request =
               : at.tab === "agenda" ? <CrmAgenda /> : at.tab === "canais" ? <CrmChannels links={() => go({ tab: "links" })} showLeads={(patch) => { setFilter({ ...EMPTY_FILTER, status: "todos", ...patch }); go({ tab: "leads" }); }} /> : <CrmLinks />}
           </>
         )}
-        {peeked ? <LeadDrawer key={peeked.id} deal={peeked} move={move} close={() => go({ tab: at.tab, funnel: at.funnel, chat: at.chat })} /> : null}
+        {drawn ? <LeadDrawer deal={drawn} leaving={leaving} aim={aim} move={move} close={() => go({ tab: at.tab, funnel: at.funnel, chat: at.chat })} /> : null}
+        <ChatDocks docks={inChats ? NO_DOCKS : docks} change={setDocks} beside={Boolean(peeked)} show={(lead) => go(at.page ? { lead, page: true } : { lead })} />
         {dialog?.kind === "novo" ? <NewLead chat={dialog.chat} stageId={dialog.stageId} funnel={dialog.funnel ?? at.funnel} close={close} done={(id, chat, contactId) => { close(); if (dialog.talk && contactId) void talkWith(contactId); else go(chat ? { tab: "conversas", chat: chat.id } : { lead: id }); }} /> : null}
         {dialog?.kind === "ganhar" ? <WinDialog deal={dialog.deal} close={close} done={(nextDeal) => {
           const deal = dialog.deal;

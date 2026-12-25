@@ -1,6 +1,6 @@
 "use client";
 // As peças pequenas que todas as telas do CRM dividem.
-import { CalendarDays, Check, ChevronLeft, CircleCheck, CircleMinus, Clock, Flame, MessageCircle, Pencil, Plus, Search, Snowflake, Sparkles, Tag, Thermometer, Trash2, UserRound, type LucideIcon } from "lucide-react";
+import { CalendarDays, Check, ChevronLeft, Clock, Flame, Info, MessageCircle, Pencil, Plus, Search, Snowflake, Sparkles, Tag, Thermometer, Trash2, UserRound, type LucideIcon } from "lucide-react";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "@/components/avatar";
 import { useCrm } from "@/components/crm-context";
@@ -10,7 +10,7 @@ import { ChoiceList, foldText, MenuTitle, SingleChoice, type TaskOption } from "
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CONTRACT_TEMPLATES } from "@/lib/contract-templates";
 import { isoDateInSaoPaulo } from "@/lib/dates";
-import { centsFrom, contactTitle, daysSince, funnelLabel, funnelStages, heat, nextStep, type Attention } from "@/lib/crm/figures";
+import { centsFrom, contactTitle, daysSince, funnelLabel, funnelStages, heat, HEAT_LEVELS, HEAT_RULES, HEAT_STAGE, lastContact, nextStep, type Attention } from "@/lib/crm/figures";
 import { COLORS, TAG_ICONS, TAG_IDEAS, type LookColor, type TagIconId } from "@/lib/crm/looks";
 import { CHANNELS, channelInfo } from "@/lib/crm/origin";
 import { showPhone } from "@/lib/crm/phone";
@@ -68,6 +68,16 @@ export function Owner({ id, size = 24 }: { id: string | null; size?: number }) {
 }
 
 /** A linha que diz o que fazer com o lead. */
+/** No cartão do funil, só o tempo: a tarefa não cabe ali e fica no ícone ao lado do WhatsApp. */
+export function QuietLine({ deal, stalled }: { deal: CrmDeal; stalled: number }) {
+  const last = lastContact(deal);
+  const [tone, Icon, text] = !deal.seenAt ? ["violet", Sparkles, deal.form?.state === "parcial" ? `Parou na etapa ${deal.form.step} de ${deal.form.total}` : `Novo, entrou ${ago(deal.createdAt)}`] as const
+    : deal.chat?.unread ? ["green", MessageCircle, "Esperando resposta"] as const
+    : stalled ? ["red", Clock, `Parado há ${stalled} ${stalled === 1 ? "dia" : "dias"}`] as const
+    : last ? [undefined, Clock, ago(last) === "agora" ? "Em contato agora" : `Sem contato ${ago(last)}`] as const
+    : [undefined, Clock, `Entrou ${ago(deal.createdAt)}`] as const;
+  return <span className="crm-step" data-tone={tone} title={`Entrou ${ago(deal.createdAt)}${last ? `. Último contato ${ago(last)}` : ". Sem nenhum contato ainda"}`}><Icon size={13} /><b>{text}</b></span>;
+}
 export function StepLine({ deal, why, today }: { deal: CrmDeal; why: Attention | null; today: string }) {
   const step = nextStep(deal);
   if (why === "novo") return <span className="crm-step" data-tone="violet"><Sparkles size={13} /><b>{deal.form?.state === "parcial" ? `Parou na etapa ${deal.form.step} de ${deal.form.total}` : "Novo, ninguém viu"}</b></span>;
@@ -82,17 +92,24 @@ export function HeatDot({ deal }: { deal: CrmDeal }) {
   const [label, color, Icon] = HEAT[heat(deal).level];
   return <span className="crm-heat" data-look={color} title={label}><Icon size={13} /><span className="sr-only">{label}</span></span>;
 }
-/** A temperatura com o porquê: cada sinal que contou aparece ao clicar. */
+const signed = (points: number) => (points > 0 ? `+${points}` : String(points).replace("-", "−"));
+/** A temperatura e a conta que levou a ela: passe o mouse, ou toque no celular. */
 export function HeatPill({ deal }: { deal: CrmDeal }) {
-  const [open, setOpen] = useState(false);
-  const { level, reasons } = heat(deal);
+  const { data: { stages } } = useCrm();
+  const { level, points, reasons } = heat(deal);
   const [label, color, Icon] = HEAT[level];
+  const far = funnelStages(stages, deal.funnel).find((stage) => stage.position === HEAT_STAGE[deal.funnel]);
+  const rest = HEAT_RULES.filter((rule) => !reasons.some((item) => item.rule === rule.id));
+  const scale = [["frio", `até ${HEAT_LEVELS.morno - 1}`], ["morno", `${HEAT_LEVELS.morno} a ${HEAT_LEVELS.quente - 1}`], ["quente", `${HEAT_LEVELS.quente} ou mais`]] as const;
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger className="crm-pill crm-heatpill" data-look={color} title="Por que essa temperatura"><Icon size={13} /><span>{label}</span></PopoverTrigger>
+    <Popover>
+      <PopoverTrigger openOnHover delay={120} closeDelay={120} className="crm-pill crm-heatpill" data-look={color}><Icon size={13} /><span>{label}</span><Info size={12} aria-hidden /><span className="sr-only">, como é calculado</span></PopoverTrigger>
       <PopoverContent align="start" sideOffset={7} className="choice-popup crm-why !p-0 !gap-0">
-        <MenuTitle title={`Por que está ${label.toLowerCase()}`} close={() => setOpen(false)} />
-        {reasons.length ? <ul>{reasons.map((item) => <li key={item.text} data-good={item.good}>{item.good ? <CircleCheck size={16} /> : <CircleMinus size={16} />}{item.text}</li>)}</ul> : <p>Ainda sabemos pouco. Complete a ficha e marque um próximo passo.</p>}
+        <header><strong>{label}, com {points} {Math.abs(points) === 1 ? "ponto" : "pontos"}</strong><p>O sistema soma pontos pelo que acontece com o lead e atualiza sozinho.</p></header>
+        <ol>{scale.map(([id, range]) => <li key={id} data-look={HEAT[id][1]} aria-current={id === level ? "true" : undefined}><b>{HEAT[id][0]}</b><small>{range}</small></li>)}</ol>
+        <h4>Contou para este lead</h4>
+        {reasons.length ? <ul>{reasons.map((item) => <li key={item.rule} data-sign={Math.sign(item.points)}><b>{signed(item.points)}</b>{item.text}</li>)}</ul> : <p>Nada ainda.</p>}
+        {rest.length ? <><h4>O que ainda pode mudar</h4><ul data-rest>{rest.map((rule) => <li key={rule.id}><b>{rule.points.replace("-", "−")}</b>{rule.id === "avanco" && far ? `Chegou em ${far.name}` : rule.text}</li>)}</ul></> : null}
       </PopoverContent>
     </Popover>
   );
@@ -271,32 +288,33 @@ export function MoneyInput({ id, value, change, blur }: { id: string; value: str
 }
 /** Símbolo, nome e valor em uma linha da ficha. */
 export const FactLine = ({ icon: Icon, label, value, empty = "Escolher" }: { icon: LucideIcon; label: string; value: ReactNode; empty?: string }) => <><Icon size={16} /><small>{label}</small><b data-empty={!value}>{value || empty}</b></>;
-/** Uma linha que vira campo ao clicar. Guarda ao sair, e só se mudou. */
-export function TextFact({ icon, label, value, save, shown, empty = "Escrever", ...input }: { icon: LucideIcon; label: string; value: string; shown?: ReactNode; empty?: string; save: (value: string) => Promise<string | undefined> } & Pick<React.ComponentProps<"input">, "inputMode" | "type" | "placeholder" | "maxLength">) {
+type Plain = { value: string; label: string; empty?: string; lines?: boolean; save: (value: string) => Promise<string | undefined> } & Pick<React.ComponentProps<"textarea">, "inputMode" | "maxLength">;
+/** Texto que se muda clicando nele: sem caixa e sem troca de tela. Guarda ao sair, e só se mudou. */
+export function PlainText({ value, label, empty = "Escrever", lines, save, inputMode, maxLength }: Plain) {
   const [draft, setDraft] = useState<string | null>(null);
   const [problem, setProblem] = useState("");
-  const row = useRef<HTMLButtonElement>(null);
-  const Icon = icon;
-  const id = useId();
-  const leave = () => { setDraft(null); setProblem(""); };
+  const giveUp = useRef(false);
+  const text = draft ?? value;
+  const leave = () => { giveUp.current = false; setDraft(null); setProblem(""); };
   async function commit() {
-    if (draft === null || draft.trim() === value) return leave();
+    if (giveUp.current || draft === null || draft.trim() === value) return leave();
     const error = await save(draft.trim());
     if (error) return setProblem(error);
     leave();
   }
-  if (draft === null) return <button type="button" ref={row} className="crm-fact" title={`Alterar ${label.toLowerCase()}`} onClick={() => setDraft(value)}><FactLine icon={icon} label={label} value={shown ?? value} empty={empty} /><Pencil size={13} /></button>;
   return (
-    <div className="crm-fact" data-editing>
-      <Icon size={16} /><label htmlFor={id}>{label}</label>
-      <input {...input} id={id} autoFocus autoComplete="off" aria-invalid={Boolean(problem)} value={draft} onChange={(event) => setDraft(event.target.value)} onBlur={() => void commit()}
-        onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); if (event.key === "Escape") { event.stopPropagation(); leave(); requestAnimationFrame(() => row.current?.focus()); } }} />
-      {problem ? <p role="alert">{problem}</p> : null}
-    </div>
+    <span className="crm-text" data-value={(text || empty) + "\u200b"}>
+      <textarea className="mg-writing" rows={1} cols={1} spellCheck={false} autoComplete="off" aria-label={label} aria-invalid={Boolean(problem)} placeholder={empty} inputMode={inputMode} maxLength={maxLength} value={text}
+        onChange={(event) => setDraft(lines ? event.target.value : event.target.value.replace(/\n+/g, " "))} onBlur={() => void commit()}
+        onKeyDown={(event) => { if (event.key === "Enter" && !(lines && event.shiftKey) && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.blur(); } if (event.key === "Escape") { event.stopPropagation(); giveUp.current = true; event.currentTarget.blur(); } }} />
+      {problem ? <span role="alert">{problem}</span> : null}
+    </span>
   );
 }
+/** A mesma escrita direta, em uma linha da ficha. */
+export const TextFact = ({ icon: Icon, ...text }: { icon: LucideIcon } & Plain) => <label className="crm-fact"><Icon size={16} /><small>{text.label}</small><PlainText {...text} /></label>;
 export function MoneyFact({ icon, label, cents, save }: { icon: LucideIcon; label: string; cents: number; save: (cents: number) => Promise<string | undefined> }) {
-  return <TextFact icon={icon} label={label} value={moneyText(cents)} shown={cents ? reais(cents) : ""} empty="Informar" inputMode="decimal" placeholder="0" save={async (text) => { const next = centsFrom(text); return next === null ? "Confira o valor." : next === cents ? undefined : save(next); }} />;
+  return <TextFact icon={icon} label={label} value={cents ? reais(cents) : ""} empty="Informar" inputMode="decimal" save={async (text) => { const next = centsFrom(text); return next === null ? "Confira o valor." : next === cents ? undefined : save(next); }} />;
 }
 export function PickFact({ icon, label, value, options, save }: { icon: LucideIcon; label: string; value: string | null; options: string[]; save: (value: string | null) => unknown }) {
   return (

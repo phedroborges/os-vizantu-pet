@@ -6,12 +6,12 @@ import {
   Maximize2, Megaphone, MessageSquareReply, Package, PawPrint, PhoneCall, Phone, PhoneMissed, Plus, Repeat, RotateCcw, ShieldCheck, StickyNote, ThumbsDown, Trash2, Trophy, UserPlus, UserRound, UsersRound, X,
 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useCrm } from "@/components/crm-context";
 import { ActivityDialog } from "@/components/crm-dialogs";
 import { ChannelMark, DoorMark, KindIcon, KindMark, StageIcon, WhatsappGlyph } from "@/components/crm-icons";
-import { ago, ChannelChoice, dayWord, DealOwner, DealTags, dealWorth, FactLine, HeatPill, LeadPhoto, ManyFact, MoneyFact, Owner, PickFact, Picks, SERVICES, ServiceChoice, servicePrice, stepWhen, TextFact, worth } from "@/components/crm-parts";
+import { ago, ChannelChoice, dayWord, DealOwner, DealTags, dealWorth, FactLine, HeatPill, LeadPhoto, ManyFact, MoneyFact, Owner, PickFact, Picks, PlainText, SERVICES, ServiceChoice, servicePrice, stepWhen, TextFact, worth } from "@/components/crm-parts";
 import { LeadChat } from "@/components/crm-talk";
 import { reais } from "@/components/finance-month";
 import { InlineNotes } from "@/components/project-controls";
@@ -67,12 +67,16 @@ function useRun() {
 function Identity({ deal, size, level = 2 }: { deal: CrmDeal; size: number; level?: 1 | 2 }) {
   const Title = level === 1 ? "h1" : "h2";
   const { contact } = deal;
+  const { act } = useCrm();
+  const edit = (field: "name" | "business" | "phone") => async (value: string) => (await act({ action: "editarContato", contactId: contact.id, patch: { [field]: value } })).error;
+  const person = <PlainText key="name" label="Nome da pessoa" empty="Nome da pessoa" maxLength={120} value={contact.name} save={edit("name")} />;
+  const business = <PlainText key="business" label="Nome do negócio" empty="Nome do negócio" maxLength={120} value={contact.business ?? ""} save={edit("business")} />;
   return (
     <div className="crm-identity">
       <LeadPhoto deal={deal} size={size} />
       <div>
-        <Title>{contactTitle(contact)}</Title>
-        <p>{[contact.business ? contact.name : "", showPhone(contact.phone)].filter(Boolean).join(" · ") || "Sem WhatsApp"}</p>
+        <Title>{contact.business ? business : person}</Title>
+        <p>{contact.business ? person : business}<i aria-hidden>·</i><PlainText label="WhatsApp" empty="Número do WhatsApp" inputMode="tel" maxLength={30} value={showPhone(contact.phone)} save={edit("phone")} /></p>
         <div className="crm-badges">
           <span className="crm-pill" data-look={deal.funnel === "recorrencia" ? "teal" : "violet"}><Repeat size={12} /><span>{funnelLabel(deal.funnel)}</span></span>
           {deal.status === "aberto" ? <HeatPill deal={deal} /> : <span className="crm-pill" data-look={deal.status === "ganho" ? "green" : "red"}>{deal.status === "ganho" ? <Trophy size={13} /> : <ThumbsDown size={13} />}<span>{deal.status === "ganho" ? "Vendido" : deal.funnel === "recorrencia" ? "Saiu" : "Perdido"}{deal.closedAt ? ` em ${today0(deal.closedAt)}` : ""}</span></span>}
@@ -117,38 +121,50 @@ export function CallMenu({ deal, className = "crm-act", children }: { deal: CrmD
     </Popover>
   );
 }
-function NoteMenu({ deal, children }: { deal: CrmDeal; children: ReactNode }) {
-  const { say } = useCrm();
+/** Escreve e dá Enter. Sair do campo também guarda, para nada se perder. */
+function NoteField({ deal }: { deal: CrmDeal }) {
   const run = useRun();
-  const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
   async function save() {
-    if (!text.trim() || busy) return;
-    setBusy(true);
-    if (!(await run({ action: "nota", dealId: deal.id, text }))) { setText(""); setOpen(false); say("Anotação guardada no lead"); }
-    setBusy(false);
+    if (!text.trim()) return;
+    setText("");
+    if (await run({ action: "nota", dealId: deal.id, text })) setText((now) => now || text);
   }
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger className="crm-act" title="Anotar no lead">{children}</PopoverTrigger>
-      <PopoverContent align="center" sideOffset={7} className="choice-popup crm-noting !p-0 !gap-0">
-        <MenuTitle title="Anotação" close={() => setOpen(false)} />
-        <form onSubmit={(event) => { event.preventDefault(); void save(); }}><textarea className="mg-writing" rows={4} autoFocus aria-label="Anotação" placeholder="O que vale lembrar sobre este lead?" maxLength={4000} value={text} onChange={(event) => setText(event.target.value)} /><footer><small>Só a equipe vê</small><button type="submit" className="os-new" disabled={busy || !text.trim()}>Anotar</button></footer></form>
-      </PopoverContent>
-    </Popover>
+    <InlineNotes aria-label="Nova anotação" placeholder="Escreva uma informação importante e dê Enter" maxLength={4000} value={text} onChange={(event) => setText(event.target.value)} onBlur={() => void save()}
+      onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void save(); } if (event.key === "Escape" && text) { event.stopPropagation(); setText(""); } }} />
   );
 }
-function Actions({ deal, inChat }: { deal: CrmDeal; inChat?: boolean }) {
-  const { talkTo, schedule, win, lose, base } = useCrm();
+/** Nota guardada: clicar muda o texto, e o X que aparece ao lado apaga. */
+function Note({ deal, event }: { deal: CrmDeal; event: CrmEvent }) {
+  const { act, say } = useCrm();
+  async function remove() {
+    const { error } = await act({ action: "apagarNota", eventId: event.id });
+    say(error ?? "Anotação apagada", error ? undefined : () => void act({ action: "nota", dealId: deal.id, text: event.text }));
+  }
+  return (
+    <div className="crm-noteline">
+      <PlainText label="Anotação" lines maxLength={4000} value={event.text} save={async (text) => (text ? (await act({ action: "editarNota", eventId: event.id, text })).error : undefined)} />
+      <button type="button" className="crm-icon" aria-label="Apagar anotação" title="Apagar" onMouseDown={(mouse) => mouse.preventDefault()} onClick={() => void remove()}><X size={15} /></button>
+    </div>
+  );
+}
+function Actions({ deal, detail, inChat }: { deal: CrmDeal; detail: CrmDetail | null; inChat?: boolean }) {
+  const { talkTo, schedule, win, lose, base, members } = useCrm();
+  const [noting, setNoting] = useState(false);
+  const notes = useRef<HTMLDivElement>(null);
+  const notesId = useId();
+  const saved = detail?.events.filter((event) => event.kind === "nota").slice(0, 5) ?? [];
+  useEffect(() => { if (noting) notes.current?.querySelector("textarea")?.focus({ preventScroll: true }); }, [noting]);
   const run = useRun();
   const [busy, setBusy] = useState(false);
   return (
+    <div className="crm-actions">
     <div className="crm-acts">
       {inChat ? null : <button type="button" className="crm-act" data-look="green" disabled={!deal.contact.phone && !deal.chat} onClick={() => talkTo(deal)}><i><WhatsappGlyph size={19} />{deal.chat?.unread ? <b>{deal.chat.unread}</b> : null}</i>Conversar</button>}
       <CallMenu deal={deal}><i><Phone size={18} /></i>Ligar</CallMenu>
       <button type="button" className="crm-act" onClick={() => schedule(deal)}><i><CalendarPlus size={18} /></i>Agendar</button>
-      <NoteMenu deal={deal}><i><StickyNote size={18} /></i>Anotar</NoteMenu>
+      <button type="button" className="crm-act" aria-expanded={noting} aria-controls={notesId} onClick={() => setNoting(!noting)}><i><StickyNote size={18} /></i>Anotar</button>
       {deal.status === "aberto" ? (
         deal.funnel === "recorrencia"
           ? <><button type="button" className="crm-act" data-look="green" onClick={() => win(deal)}><i><Trophy size={18} /></i>Nova venda</button><button type="button" className="crm-act" data-look="red" onClick={() => lose(deal)}><i><ThumbsDown size={18} /></i>Perdeu cliente</button></>
@@ -156,6 +172,13 @@ function Actions({ deal, inChat }: { deal: CrmDeal; inChat?: boolean }) {
       ) : <button type="button" className="crm-act" onClick={() => void run({ action: "reabrir", dealId: deal.id })}><i><RotateCcw size={18} /></i>Reabrir</button>}
       {deal.status !== "ganho" && deal.funnel !== "recorrencia" ? null : deal.projectId ? <Link className="crm-act" data-look="violet" href={`${base}/projetos/${deal.projectId}`}><i><Folder size={18} /></i>Projeto</Link>
         : <button type="button" className="crm-act" data-look="violet" disabled={busy} onClick={async () => { setBusy(true); await run({ action: "projeto", dealId: deal.id }); setBusy(false); }}><i><Folder size={18} /></i>Criar projeto</button>}
+    </div>
+    <div className="crm-jot" id={notesId} ref={notes} data-open={noting} inert={!noting}>
+      <div>
+        <div className="crm-note"><NoteField deal={deal} /></div>
+        {saved.length ? <ul>{saved.map((event) => { const who = members.find((member) => member.id === event.memberId)?.name.split(" ")[0]; return <li key={event.id}><Note deal={deal} event={event} /><small>{formatDateTime(event.createdAt)}{who ? ` · ${who}` : ""}</small></li>; })}</ul> : null}
+      </div>
+    </div>
     </div>
   );
 }
@@ -259,6 +282,13 @@ function Facts({ deal, detail }: { deal: CrmDeal; detail: CrmDetail | null }) {
   return (
     <div className="crm-facts">
       <section>
+        <h3>Contato</h3>
+        <TextFact icon={IdCard} label="Pessoa" value={contact.name} maxLength={120} save={(name) => saveContact({ name })} />
+        <TextFact icon={Phone} label="WhatsApp" inputMode="tel" value={showPhone(contact.phone)} save={(phone) => saveContact({ phone })} />
+        <TextFact icon={AtSign} label="Instagram" value={contact.instagram ? "@" + contact.instagram : ""} save={(instagram) => saveContact({ instagram })} />
+        <TextFact icon={Mail} label="E-mail" inputMode="email" value={contact.email ?? ""} save={(email) => saveContact({ email })} />
+      </section>
+      <section>
         <h3>Negócio</h3>
         <ServiceChoice value={deal.service ?? ""} buttonClass="crm-fact" choose={(service) => {
           // O preço acompanha o serviço enquanto ninguém combinou outro valor.
@@ -279,13 +309,6 @@ function Facts({ deal, detail }: { deal: CrmDeal; detail: CrmDetail | null }) {
         <ManyFact icon={HeartCrack} label="Problemas" value={contact.pains} options={withValue(PAINS, contact.pains)} save={(pains) => contactNow({ pains })} />
         <TextFact icon={MapPin} label="Cidade" value={contact.city ?? ""} maxLength={80} save={(city) => saveContact({ city })} />
         <PickFact icon={Hash} label="Estado" value={contact.uf} options={UFS} save={(uf) => contactNow({ uf })} />
-      </section>
-      <section>
-        <h3>Contato</h3>
-        <TextFact icon={IdCard} label="Pessoa" value={contact.name} maxLength={120} save={(name) => saveContact({ name })} />
-        <TextFact icon={Phone} label="WhatsApp" inputMode="tel" value={showPhone(contact.phone)} save={(phone) => saveContact({ phone })} />
-        <TextFact icon={AtSign} label="Instagram" value={contact.instagram ? "@" + contact.instagram : ""} save={(instagram) => saveContact({ instagram })} />
-        <TextFact icon={Mail} label="E-mail" type="email" value={contact.email ?? ""} save={(email) => saveContact({ email })} />
       </section>
       {detail?.others.length ? <section><h3>Outros negócios de {contact.name.split(" ")[0]}</h3>{detail.others.map((item) => <button type="button" className="crm-fact" key={item.id} onClick={() => peek(item.id)}><FactLine icon={item.status === "ganho" ? Trophy : item.status === "perdido" ? ThumbsDown : Package} label={`${funnelLabel(item.funnel)} · ${today0(item.createdAt)}`} value={item.service || (item.status === "ganho" ? "Venda fechada" : item.status === "perdido" ? "Encerrado" : "Em aberto")} /><ChevronRight size={14} /></button>)}</section> : null}
     </div>
@@ -339,25 +362,11 @@ function Answers({ form }: { form: CrmForm }) {
 const VIEWS = [{ id: "tudo", label: "Tudo" }, { id: "nota", label: "Anotações" }, { id: "contato", label: "Contatos" }] as const;
 function History({ deal, detail }: { deal: CrmDeal; detail: CrmDetail | null }) {
   const { members } = useCrm();
-  const run = useRun();
-  const { confirm, ConfirmDialog } = useConfirm();
   const [view, setView] = useState<(typeof VIEWS)[number]["id"]>("tudo");
-  const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
   const nameOf = (id: unknown) => members.find((member) => member.id === id)?.name;
-  async function add() {
-    if (!note.trim() || busy) return;
-    setBusy(true);
-    if (!(await run({ action: "nota", dealId: deal.id, text: note }))) setNote("");
-    setBusy(false);
-  }
   const shown = detail?.events.filter((event) => view === "tudo" || (view === "nota" ? event.kind === "nota" : ["ligacao", "fez", "anuncio", "entrou"].includes(event.kind)));
   return (
     <div className="crm-history">
-      <div className="crm-note">
-        <InlineNotes aria-label="Anotação" placeholder="Escreva uma anotação sobre o lead" maxLength={4000} value={note} onChange={(event) => setNote(event.target.value)} />
-        <button type="button" className="os-new" disabled={busy || !note.trim()} onClick={() => void add()}>Anotar</button>
-      </div>
       <Picks label="Mostrar" value={view} options={VIEWS} choose={setView} />
       {shown ? shown.length ? (
         <ol>
@@ -367,14 +376,12 @@ function History({ deal, detail }: { deal: CrmDeal; detail: CrmDetail | null }) 
             return (
               <li key={event.id} data-kind={event.kind}>
                 <span className="crm-mark" data-look={look} style={{ width: 28, height: 28 }}><Icon size={14} /></span>
-                <div><p>{eventText(event, nameOf)}</p><small>{formatDateTime(event.createdAt)}{nameOf(event.memberId) ? ` · ${nameOf(event.memberId)}` : ""}</small>{form ? <Answers form={form} /> : null}</div>
-                {event.kind === "nota" ? <button type="button" className="crm-icon" aria-label="Apagar anotação" title="Apagar" onClick={async () => { if (await confirm({ title: "Apagar anotação?", message: event.text.slice(0, 160), confirmLabel: "Apagar", danger: true })) await run({ action: "apagarNota", eventId: event.id }); }}><Trash2 size={14} /></button> : null}
+                <div>{event.kind === "nota" ? <Note deal={deal} event={event} /> : <p>{eventText(event, nameOf)}</p>}<small>{formatDateTime(event.createdAt)}{nameOf(event.memberId) ? ` · ${nameOf(event.memberId)}` : ""}</small>{form ? <Answers form={form} /> : null}</div>
               </li>
             );
           })}
         </ol>
       ) : <p className="crm-nothing">Nada aqui ainda.</p> : <VzLoading label="Abrindo histórico…" />}
-      {ConfirmDialog}
     </div>
   );
 }
@@ -424,15 +431,23 @@ function Remove({ deal, gone }: { deal: CrmDeal; gone: () => void }) {
   }}><Trash2 size={15} /> Apagar lead</button>{ConfirmDialog}</>;
 }
 /** O miolo da barra lateral e do painel da conversa. */
-function Panel({ dealId, move, inChat, gone, tools }: { dealId: string; move: Move; inChat?: boolean; gone: () => void; tools: ReactNode }) {
+function Panel({ dealId, move, inChat, aim = 0, gone, tools }: { dealId: string; move: Move; inChat?: boolean; aim?: number; gone: () => void; tools: ReactNode }) {
   const { deal, detail, problem, again } = useLead(dealId);
   const [tab, setTab] = useState<Tab>("resumo");
+  const [aimed, setAimed] = useState(aim);
+  if (aimed !== aim) { setAimed(aim); if (aim) setTab("resumo"); }
+  const body = useRef<HTMLDivElement>(null);
+  // Veio pelo ícone de tarefas: elas ficam no topo da barra.
+  useEffect(() => {
+    const now = aim ? body.current?.querySelector(".crm-now") : null;
+    if (now && body.current) body.current.scrollTop += now.getBoundingClientRect().top - body.current.getBoundingClientRect().top - 14;
+  }, [aim]);
   if (!deal) return null;
   return (
     <>
       <header className="crm-panelhead"><Identity deal={deal} size={52} /><div className="crm-paneltools">{tools}</div></header>
-      <div className="crm-panelbody" data-tab={tab}>
-        <Actions deal={deal} inChat={inChat} />
+      <div className="crm-panelbody" data-tab={tab} ref={body}>
+        <Actions deal={deal} detail={detail} inChat={inChat} />
         {problem ? <div className="rl-alert" role="alert"><span>{problem}</span></div> : null}
         <Stages deal={deal} move={move} />
         <DealTags deal={deal} />
@@ -446,21 +461,30 @@ function Panel({ dealId, move, inChat, gone, tools }: { dealId: string; move: Mo
   );
 }
 const covered = () => Boolean(document.querySelector('[data-slot="dialog-content"], [data-slot="popover-content"], [role="alertdialog"]'));
-export function LeadDrawer({ deal, move, close }: { deal: CrmDeal; move: Move; close: () => void }) {
+export function LeadDrawer({ deal, move, aim, leaving, close }: { deal: CrmDeal; move: Move; aim?: number; leaving?: boolean; close: () => void }) {
   const { open } = useCrm();
   const box = useRef<HTMLElement>(null);
   const leave = useRef(close);
   useEffect(() => { leave.current = close; });
+  // Trocar de lead mantém a barra: ao fechar, o foco volta para o último cartão clicado.
+  const before = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
+    const from = document.activeElement as HTMLElement | null;
+    if (!box.current?.contains(from)) before.current = from;
     box.current?.focus({ preventScroll: true });
+  }, [deal.id]);
+  useEffect(() => {
     const key = (event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented && !covered()) leave.current(); };
     window.addEventListener("keydown", key);
-    return () => { window.removeEventListener("keydown", key); if (before?.isConnected) before.focus({ preventScroll: true }); };
+    return () => window.removeEventListener("keydown", key);
+  }, []);
+  useEffect(() => () => {
+    const now = document.activeElement;
+    if ((!now || now === document.body || !now.isConnected) && before.current?.isConnected) before.current.focus({ preventScroll: true });
   }, []);
   return (
-    <aside className="crm-drawer" ref={box} tabIndex={-1} aria-label={`Lead ${contactTitle(deal.contact)}`}>
-      <Panel dealId={deal.id} move={move} gone={close} tools={<><button type="button" className="crm-icon" aria-label="Abrir ficha inteira" title="Abrir ficha inteira" onClick={() => open(deal.id)}><Maximize2 size={16} /></button><button type="button" className="crm-icon" aria-label="Fechar" title="Fechar" onClick={close}><X size={18} /></button></>} />
+    <aside className="crm-drawer" ref={box} tabIndex={-1} data-leaving={leaving} inert={leaving} aria-label={`Lead ${contactTitle(deal.contact)}`}>
+      <Panel key={deal.id} dealId={deal.id} move={move} aim={aim} gone={close} tools={<><button type="button" className="crm-icon" aria-label="Abrir ficha inteira" title="Abrir ficha inteira" onClick={() => open(deal.id)}><Maximize2 size={16} /></button><button type="button" className="crm-icon" aria-label="Fechar" title="Fechar" onClick={close}><X size={18} /></button></>} />
     </aside>
   );
 }
@@ -485,7 +509,7 @@ export function LeadPage({ dealId, move, back }: { dealId: string; move: Move; b
           <div><dt>Chance</dt><dd>{deal.status === "aberto" ? `${data.stages.find((stage) => stage.id === deal.stageId)?.chance ?? 0}%` : deal.status === "ganho" ? "100%" : "0%"}</dd></div>
           <div><dt>Chegou</dt><dd>{dayWord(isoDateInSaoPaulo(Date.parse(deal.createdAt)), today)}</dd></div>
         </dl>
-        <Actions deal={deal} />
+        <Actions deal={deal} detail={detail} />
       </section>
       {problem ? <div className="rl-alert" role="alert"><span>{problem}</span></div> : null}
       <Stages deal={deal} move={move} />

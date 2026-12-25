@@ -287,6 +287,7 @@ export const crmRequest: SendRequest = async (url, init) => {
     case "etiquetas": deal!.tagIds = body.tagIds; return ok();
     case "apagarEtiqueta": data.tags = data.tags.filter((tag) => tag.id !== body.tagId); for (const item of data.deals) item.tagIds = item.tagIds.filter((id) => id !== body.tagId); return ok();
     case "nota": log(deal!.id, "nota", body.text); return ok();
+    case "editarNota": for (const id of Object.keys(state.events)) state.events[id] = state.events[id].map((event) => (event.id === body.eventId ? { ...event, text: String(body.text) } : event)); return ok();
     case "apagarNota": for (const id of Object.keys(state.events)) state.events[id] = state.events[id].filter((event) => event.id !== body.eventId); return ok();
     case "atividade": {
       const values = { kind: body.kind, title: body.title, dueOn: body.dueOn, dueTime: body.dueTime };

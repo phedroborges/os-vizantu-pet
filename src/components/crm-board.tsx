@@ -1,12 +1,12 @@
 "use client";
 // O funil no mesmo quadro das tarefas: uma coluna por etapa, arrasta para mover.
-import { ArrowRightLeft, ChevronLeft, ChevronRight, Plus, Settings2, ThumbsDown, Trophy } from "lucide-react";
-import { useRef, useState } from "react";
+import { Banknote, ChevronLeft, ChevronRight, Plus, Settings2, SquareCheck, ThumbsDown, Trophy } from "lucide-react";
+import { useRef, useState, type CSSProperties } from "react";
 import { useCrm } from "@/components/crm-context";
 import { FilterBar, Found, isFiltered, pickDeals, type LeadFilter } from "@/components/crm-filters";
-import { ChannelTag, StagePill, WhatsappGlyph } from "@/components/crm-icons";
-import { ago, dealWorth, HeatDot, LeadPhoto, Owner, place, StageChoice, StepLine, TagChips, worth } from "@/components/crm-parts";
-import { attention, contactTitle, funnelStages, nextStep, sum } from "@/lib/crm/figures";
+import { ChannelMini, WhatsappGlyph } from "@/components/crm-icons";
+import { HeatDot, LeadPhoto, Owner, place, QuietLine, TagChips, worth } from "@/components/crm-parts";
+import { attention, contactTitle, funnelStages, nextStep, openActivities, stalledDays, sum } from "@/lib/crm/figures";
 import type { CrmDeal, CrmFunnel } from "@/lib/crm/types";
 
 const ORDER = ["novo", "responder", "atrasado", "hoje", "parado", "sem-passo", null];
@@ -33,25 +33,29 @@ export function CrmBoard({ funnel, filter, setFilter, move, current }: { funnel:
       </FilterBar>
       <Found filter={board} count={shown.length} clear={() => setFilter({ ...board, query: "", attention: false, channels: [], tagIds: [], owners: [] })} />
       <div className="crm-board">
-        <div className="board-rail" ref={rail} tabIndex={0} aria-label={funnel === "recorrencia" ? "Funil de recorrência" : "Funil de aquisição"} onDragOver={(event) => {
+        <div className="crm-rail" ref={rail} tabIndex={0} aria-label={funnel === "recorrencia" ? "Funil de recorrência" : "Funil de aquisição"} onDragOver={(event) => {
           if (!drag) return;
           const { left, right } = event.currentTarget.getBoundingClientRect();
           if (event.clientX > right - 55) event.currentTarget.scrollLeft += 18;
           if (event.clientX < left + 55) event.currentTarget.scrollLeft -= 18;
         }}>
-          {stages.map((stage) => {
+          {stages.map((stage, index) => {
             const items = shown.filter((deal) => deal.stageId === stage.id);
             return (
-              <section key={stage.id} className="task-lane" data-look={stage.color} aria-label={stage.name} data-drop={target === stage.id}
+              <section key={stage.id} className="crm-lane" aria-label={stage.name} data-drop={target === stage.id} data-aim={Boolean(drag && drag.stageId !== stage.id)}
                 onDragOver={(event) => { if (drag && drag.stageId !== stage.id) { event.preventDefault(); setTarget(stage.id); } }}
                 onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setTarget(""); }}
                 onDrop={(event) => { event.preventDefault(); if (drag && drag.stageId !== stage.id) move(drag, stage.id); end(); }}>
-                <header>
-                  <div><StagePill stage={stage} /><b>{items.length}</b><button type="button" className="crm-icon" aria-label={`Novo em ${stage.name}`} title={funnel === "recorrencia" ? "Adicionar cliente aqui" : "Novo lead aqui"} onClick={() => register({ stageId: stage.id })}><Plus size={15} /></button></div>
-                  <small>{worth(sum(items)) || "Sem valor ainda"}<span title={funnel === "recorrencia" ? "Chance de recompra nesta etapa" : "Chance de fechar nesta etapa"}>{stage.chance}%</span></small>
+                <header style={{ zIndex: stages.length - index + 1 }}>
+                  <div className="crm-arrow" style={{ "--chance": stage.chance } as CSSProperties}><strong title={stage.name}>{stage.name}</strong><b>{items.length}</b></div>
+                  <p>
+                    <span title={worth(sum(items))}>{perMonth(sum(items)) || "Sem valor"}</span>
+                    <em title={funnel === "recorrencia" ? "Chance de recompra nesta etapa" : "Chance de fechar nesta etapa"}>{stage.chance}%</em>
+                    <button type="button" className="crm-icon" aria-label={`Novo em ${stage.name}`} title={funnel === "recorrencia" ? "Adicionar cliente aqui" : "Novo lead aqui"} onClick={() => register({ stageId: stage.id })}><Plus size={14} /></button>
+                  </p>
                 </header>
-                {!items.length ? <small>{isFiltered(board) ? "Nenhum com esse filtro" : funnel === "recorrencia" ? "Arraste um cliente para cá" : "Arraste um lead para cá"}</small> : null}
-                {items.map((deal) => <Card key={deal.id} deal={deal} why={why(deal)} move={move} current={current === deal.id} dragging={drag?.id === deal.id} start={() => setDrag(deal)} end={end} />)}
+                {items.map((deal) => <Card key={deal.id} deal={deal} why={why(deal)} stalled={stalledDays(deal, stage, today)} current={current === deal.id} dragging={drag?.id === deal.id} start={() => setDrag(deal)} end={end} />)}
+                {!items.length ? <small>{drag ? "Solte aqui" : isFiltered(board) ? "Nenhum com esse filtro" : funnel === "recorrencia" ? "Nenhum cliente" : "Nenhum lead"}</small> : null}
               </section>
             );
           })}
@@ -71,21 +75,30 @@ export function CrmBoard({ funnel, filter, setFilter, move, current }: { funnel:
   );
 }
 
-function Card({ deal, why, move, current, dragging, start, end }: { deal: CrmDeal; why: ReturnType<typeof attention>; move: (deal: CrmDeal, stageId: string) => void; current: boolean; dragging: boolean; start: () => void; end: () => void }) {
-  const { data, today, peek, talkTo } = useCrm();
-  const value = dealWorth(deal);
+/** No quadro o espaço é curto: "R$ 1.990/mês". */
+const perMonth = (total: { month: number; once: number }) => worth(total).replace(" por mês", "/mês").split(" + ").map((part) => part.replace(/ /g, "\u00a0")).join(" + ");
+
+function Card({ deal, why, stalled, current, dragging, start, end }: { deal: CrmDeal; why: ReturnType<typeof attention>; stalled: number; current: boolean; dragging: boolean; start: () => void; end: () => void }) {
+  const { data, today, peek, tasks, talkTo } = useCrm();
+  const value = perMonth({ month: deal.monthCents, once: deal.onceCents });
+  const unread = deal.chat?.unread ?? 0;
+  const todo = openActivities(deal);
+  const late = todo.filter((item) => item.dueOn < today).length;
+  const todoText = todo.length ? `${todo.length} ${todo.length === 1 ? "tarefa pendente" : "tarefas pendentes"}${late ? `, ${late} ${late === 1 ? "atrasada" : "atrasadas"}` : ""}` : "Nenhuma tarefa pendente";
   return (
-    <article className="board-item crm-card" draggable data-moving={dragging} data-new={why === "novo"} data-current={current} onDragStart={(event) => { event.dataTransfer.setData("text/plain", deal.id); event.dataTransfer.effectAllowed = "move"; start(); }} onDragEnd={end}>
-      <button type="button" className="board-open" aria-current={current || undefined} onClick={() => peek(deal.id)}>
-        <span className="board-client"><ChannelTag id={deal.channel} /></span>
-        <span className="crm-who"><LeadPhoto deal={deal} size={36} /><span><strong>{contactTitle(deal.contact)}</strong><small>{[deal.contact.business ? deal.contact.name : "", place(deal)].filter(Boolean).join(" · ")}</small></span></span>
-        <span className="crm-value"><b data-empty={!value}>{value || "Sem valor"}</b><time title="Quando chegou">{ago(deal.createdAt)}</time>{deal.service ? <small>{deal.service}</small> : null}</span>
-        {deal.tagIds.length ? <span className="crm-tags"><TagChips ids={deal.tagIds} tags={data.tags} max={3} /></span> : null}
-        <span className="board-info"><StepLine deal={deal} why={why} today={today} /><HeatDot deal={deal} /><Owner id={deal.ownerId} /></span>
+    <article className="crm-card" draggable data-moving={dragging} data-new={why === "novo"} data-current={current} data-chat={Boolean(deal.contact.phone)} onDragStart={(event) => { event.dataTransfer.setData("text/plain", deal.id); event.dataTransfer.effectAllowed = "move"; start(); }} onDragEnd={end}>
+      <button type="button" className="crm-open" aria-current={current || undefined} onClick={() => peek(deal.id)}>
+        {why === "atrasado" || why === "parado" ? <i className="crm-latebar" title={why === "parado" ? "Parado" : "Em atraso"} /> : null}
+        <span className="crm-from"><LeadPhoto deal={deal} size={20} /><span>{(deal.contact.business ? deal.contact.name : "") || place(deal) || "Sem negócio"}</span><HeatDot deal={deal} /><Owner id={deal.ownerId} size={20} /></span>
+        <strong>{contactTitle(deal.contact)}</strong>
+        <span className="crm-price" data-empty={!value}>{value ? <Banknote size={13} aria-hidden /> : null}{value || "Sem valor"}</span>
+        <QuietLine deal={deal} stalled={stalled} />
+        {deal.tagIds.length ? <span className="crm-minis"><TagChips ids={deal.tagIds} tags={data.tags} max={1} /></span> : null}
+        <span className="crm-foot"><ChannelMini id={deal.channel} /></span>
       </button>
-      <span className="crm-cardacts">
-        {deal.contact.phone ? <button type="button" className="crm-icon" aria-label={`Conversar com ${deal.contact.name}`} title="Conversar" data-unread={Boolean(deal.chat?.unread)} onClick={() => talkTo(deal)}><WhatsappGlyph size={15} />{deal.chat?.unread ? <b>{deal.chat.unread}</b> : null}</button> : null}
-        <StageChoice funnel={deal.funnel} value={deal.stageId} choose={(stageId) => move(deal, stageId)} buttonClass="crm-icon"><ArrowRightLeft size={14} /><span className="sr-only">Mover {deal.contact.name}</span></StageChoice>
+      <span className="crm-spots">
+        <button type="button" className="crm-spot" aria-label={`${todoText} de ${deal.contact.name}`} title={todoText} data-tasks={late ? "atrasada" : todo.length ? "pendente" : "em-dia"} onClick={() => tasks(deal.id)}><SquareCheck size={15} aria-hidden />{todo.length ? <b>{todo.length}</b> : null}</button>
+        {deal.contact.phone ? <button type="button" className="crm-spot" aria-label={`Conversar com ${deal.contact.name}`} title="Conversar" data-unread={unread > 0 || why === "responder"} onClick={() => talkTo(deal)}><WhatsappGlyph size={15} />{unread ? <b>{unread}</b> : null}</button> : null}
       </span>
     </article>
   );
