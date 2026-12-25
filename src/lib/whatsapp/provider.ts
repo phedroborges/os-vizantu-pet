@@ -229,7 +229,12 @@ export const markChatRead = (number: string, id: string[], participant?: string)
 
 /** O arquivo de uma mensagem recebida. O serviço guarda por até 72 horas. */
 export async function messageMedia(chat: string, id: string): Promise<{ mime: string; bytes: Buffer } | null> {
-  const payload = await call("/message/downloadmedia/by-id", { method: "POST", body: { chat, id } }, 60_000);
+  return fileIn(await call("/message/downloadmedia/by-id", { method: "POST", body: { chat, id } }, 60_000));
+}
+/** O mesmo arquivo pela origem dele. É o caminho dos grupos, que o serviço não guarda. */
+export const sourceMedia = async (message: unknown) => fileIn(await call("/message/downloadmedia", { method: "POST", body: { message } }, 60_000));
+
+function fileIn(payload: unknown): { mime: string; bytes: Buffer } | null {
   const found = JSON.stringify(payload ?? "").match(/data:([\w.+-]+\/[\w.+-]+)(?:;[\w=".+ -]+)*;base64,([A-Za-z0-9+/=]+)/);
   if (found) return { mime: found[1], bytes: Buffer.from(found[2], "base64") };
   const base64 = inside(payload, "base64", "file");

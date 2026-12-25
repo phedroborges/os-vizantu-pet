@@ -15,9 +15,18 @@ function pick(from: Bag, ...names: string[]): unknown {
 }
 const str = (value: unknown, max = 8000) => (typeof value === "string" ? value.replace(/\u0000/g, "").slice(0, max) : "");
 
+/** O que o WhatsApp exige para baixar o arquivo da origem. Fica só no servidor. */
+export type MediaSource = Record<string, Record<string, string | number>>;
+const SOURCE = ["url", "directPath", "mediaKey", "fileEncSHA256", "fileSHA256", "fileLength", "mimetype"];
+/** Mantém o nome de cada campo como veio: o serviço espera de volta igual. */
+function sourceOf(name: string, body: Bag): MediaSource | undefined {
+  if (!pick(body, "mediaKey") || !pick(body, "directPath", "url")) return undefined;
+  return { [name]: Object.fromEntries(Object.entries(body).filter((entry): entry is [string, string | number] => SOURCE.some((field) => field.toLowerCase() === entry[0].toLowerCase()) && (typeof entry[1] === "number" || (typeof entry[1] === "string" && entry[1].length <= 2000)))) };
+}
+
 export type MessageInput = {
   jid: string; phone?: string; phone_key?: string; name?: string; wa_id: string; mine: boolean; kind: MessageKind; text: string; preview: string;
-  media?: MessageMedia; ad?: CrmAd; quoted?: Quoted; file_path?: string; sent_at: string; past?: boolean; member_id?: string;
+  media?: MessageMedia & { source?: MediaSource }; ad?: CrmAd; quoted?: Quoted; file_path?: string; sent_at: string; past?: boolean; member_id?: string;
   /** Conversa de grupo, e quem escreveu nela. */
   group?: boolean; author?: { jid: string; name?: string; phone?: string };
 };
@@ -67,7 +76,7 @@ function quotedOf(info: Bag): Quoted | undefined {
 function content(message: Bag, deep = true): Pick<MessageInput, "kind" | "text" | "media" | "ad" | "quoted"> | null {
   const extended = bag(pick(message, "extendedTextMessage"));
   const plain = str(pick(message, "conversation")) || str(pick(extended, "text"));
-  const found = MEDIA.map(([name, kind]) => ({ kind, body: bag(pick(message, name)), has: pick(message, name) !== undefined })).find((item) => item.has);
+  const found = MEDIA.map(([name, kind]) => ({ name, kind, body: bag(pick(message, name)), has: pick(message, name) !== undefined })).find((item) => item.has);
   const source = found ? found.body : extended;
   const info = bag(pick(source, "contextInfo"));
   const reply = bag(pick(info, "externalAdReply"));
@@ -80,10 +89,10 @@ function content(message: Bag, deep = true): Pick<MessageInput, "kind" | "text" 
   const quoted = deep ? quotedOf(info) : undefined;
   if (plain && !found) return { kind: "texto", text: plain, ad, quoted };
   if (found) {
-    const { kind, body } = found;
+    const { name, kind, body } = found;
     const seconds = Number(pick(body, "seconds"));
     const size = Number(pick(body, "fileLength"));
-    const media = clean({ size: Number.isFinite(size) && size > 0 ? size : undefined, mime: str(pick(body, "mimetype"), 100), name: str(pick(body, "fileName", "title"), 200), seconds: Number.isFinite(seconds) && seconds > 0 ? seconds : undefined, voice: pick(body, "PTT") === true || undefined });
+    const media = clean({ size: Number.isFinite(size) && size > 0 ? size : undefined, mime: str(pick(body, "mimetype"), 100), name: str(pick(body, "fileName", "title"), 200), seconds: Number.isFinite(seconds) && seconds > 0 ? seconds : undefined, voice: pick(body, "PTT") === true || undefined, source: sourceOf(name, body) });
     return { kind, text: str(pick(body, "caption")) || (kind === "contato" ? str(pick(body, "displayName"), 200) : kind === "local" ? str(pick(body, "name", "address"), 200) : ""), media: Object.keys(media).length ? media : undefined, ad, quoted };
   }
   const answer = str(pick(bag(pick(message, "buttonsResponseMessage")), "selectedDisplayText")) || str(pick(bag(pick(message, "listResponseMessage")), "title")) || str(pick(bag(pick(message, "templateButtonReplyMessage")), "selectedDisplayText"));

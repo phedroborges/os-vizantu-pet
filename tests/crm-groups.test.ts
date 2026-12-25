@@ -59,3 +59,28 @@ it("traz os grupos do número com o nome, uma vez por minuto", async () => {
   expect(saved).toHaveLength(1);
   expect(saved[0]).toEqual(expect.arrayContaining([{ jid: GROUP, is_group: true, name: "Pet Teste + Vizantu" }, { jid: "120363000000000002@g.us", is_group: true, name: null }]));
 });
+
+const FILE = { URL: "https://mmg.exemplo/a.enc", directPath: "/v/a.enc", mediaKey: "a2V5", fileEncSHA256: "ZW5j", fileSHA256: "c2hh", fileLength: 9, mimetype: "image/jpeg" };
+it("foto de grupo guarda a origem do arquivo, sem a miniatura", async () => {
+  const { readMessage } = await import("@/lib/crm/message");
+  const read = readMessage({ Info: { ID: "F1", Chat: GROUP, Sender: ANA, IsGroup: true, Timestamp: "2026-12-25T12:00:00Z" }, Message: { imageMessage: { ...FILE, JPEGThumbnail: "xxxx", caption: "olha" } } });
+  expect(read).toMatchObject({ kind: "imagem", text: "olha", media: { mime: "image/jpeg", size: 9, source: { imageMessage: FILE } } });
+  expect(JSON.stringify(read)).not.toContain("xxxx");
+});
+it("arquivo que o serviço não guardou é baixado pela origem", async () => {
+  single = { ...row, chat_id: CHAT, file_path: null, media: { mime: "image/jpeg", source: { imageMessage: FILE } }, chat: { jid: GROUP } };
+  vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    const path = new URL(url).pathname;
+    calls.push({ path, body: JSON.parse(String(init?.body ?? "{}")) });
+    return path.endsWith("/by-id") ? Response.json({ error: "media not found or expired" }, { status: 404 }) : Response.json({ data: { base64: "data:image/jpeg;base64,b2k=" } });
+  });
+  vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const file = await (await crm()).loadMedia(NOTE);
+  expect(file?.bytes.toString()).toBe("oi");
+  expect(calls.at(-1)).toEqual({ path: "/message/downloadmedia", body: { message: { imageMessage: FILE } } });
+});
+it("a chave do arquivo nunca vai para a tela", async () => {
+  many = [{ ...row, kind: "imagem", media: { mime: "image/jpeg", source: { imageMessage: FILE } } }];
+  const { messages } = await (await crm()).loadMessages(CHAT, { files: true });
+  expect(messages[0].media).toEqual({ mime: "image/jpeg" });
+});

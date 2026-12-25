@@ -4,11 +4,11 @@ import { todayIso } from "../dates";
 import { validDate } from "../finance/calculations";
 import { getSupabase } from "../supabase-client";
 import { createProject, unwrap } from "../storage";
-import { accountHookActive, accountInstance, chatHistory, createAccountHook, deleteSent, editSent, hasAccountHook, listWhatsappGroups, markChatRead, messageMedia, otherReceiver, profilePhoto, reactTo, removeAccountHooks, sendDirectMedia, sendDirectText, setMessageHook, whatsappLinked, whatsappState, type DirectQuote } from "../whatsapp/provider";
+import { accountHookActive, accountInstance, chatHistory, createAccountHook, deleteSent, editSent, hasAccountHook, listWhatsappGroups, markChatRead, messageMedia, otherReceiver, profilePhoto, reactTo, removeAccountHooks, sendDirectMedia, sendDirectText, sourceMedia, setMessageHook, whatsappLinked, whatsappState, type DirectQuote } from "../whatsapp/provider";
 import { ACTIVITIES, contactTitle, funnelLabel, isReactivation } from "./figures";
 import type { FormInput } from "./form";
 import { isColor, isStageIcon, isTagIcon } from "./looks";
-import { historyMessages, isGroupJid, KIND_LABEL, previewOf, readAccountMessage, readMessage, readReceipt, type MessageChange, type MessageInput } from "./message";
+import { historyMessages, isGroupJid, KIND_LABEL, previewOf, readAccountMessage, readMessage, readReceipt, type MediaSource, type MessageChange, type MessageInput } from "./message";
 import { adOrigin, channelInfo, isChannel } from "./origin";
 import { normalizePhone, phoneKey, showPhone } from "./phone";
 import type { CrmActivity, CrmAd, CrmChat, CrmConsent, CrmContact, CrmData, CrmDeal, CrmDetail, CrmEvent, CrmForm, CrmFunnel, CrmMessage, CrmReply, CrmScheduled, CrmStage, CrmTag, MessageKind, Quoted, WhatsappLink } from "./types";
@@ -531,7 +531,9 @@ export async function loadMessages(chatId: string, { before, search, files }: { 
   if (files) query = query.in("kind", ["imagem", "video", "documento"]);
   const waiting = before || search || files ? null : db().from("crm_scheduled").select(SCHEDULED).eq("chat_id", chatId).in("state", ["agendada", "enviando", "falhou"]).order("send_at");
   const [rows, scheduled] = await Promise.all([query, waiting]);
-  const read = list<CrmMessage>(rows);
+  const read = list<CrmMessage & { media: { source?: unknown } | null }>(rows);
+  // A chave do arquivo não sai do servidor.
+  for (const message of read) if (message.media) delete message.media.source;
   return { messages: read.slice(0, 80).reverse(), more: read.length > 80, scheduled: scheduled ? list<CrmScheduled>(scheduled) : [] };
 }
 
@@ -810,7 +812,7 @@ export function scheduleCrmMessages(): void {
 
 // ---------- Arquivos ----------
 
-type FileRow = { id: string; chat_id: string; wa_id: string; file_path: string | null; media: { mime?: string; name?: string; size?: number } | null; chat: { jid: string } };
+type FileRow = { id: string; chat_id: string; wa_id: string; file_path: string | null; media: { mime?: string; name?: string; size?: number; source?: MediaSource } | null; chat: { jid: string } };
 /** O arquivo de uma mensagem: o que está guardado aqui ou, na primeira vez, o do
  * serviço, que some em até 72 horas. */
 export async function loadMedia(messageId: string): Promise<{ mime: string; bytes: Buffer; name?: string } | null> {
@@ -823,7 +825,8 @@ export async function loadMedia(messageId: string): Promise<{ mime: string; byte
     return { mime: mime || data.type, bytes: Buffer.from(await data.arrayBuffer()), name: row.media?.name };
   }
   if (row.wa_id.startsWith("nota-")) return null;
-  const file = await messageMedia(row.chat.jid, row.wa_id);
+  const source = row.media?.source;
+  const file = (await messageMedia(row.chat.jid, row.wa_id).catch((error) => { if (!source) throw error; return null; })) ?? (source ? await sourceMedia(source) : null);
   if (!file) return null;
   const found = { bytes: file.bytes, mime: mime || file.mime, name: row.media?.name };
   if (file.bytes.length <= MAX_FILE) {
