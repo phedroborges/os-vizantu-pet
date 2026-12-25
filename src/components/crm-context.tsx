@@ -2,7 +2,7 @@
 // O que toda tela do CRM precisa ter à mão: os dados, quem está na equipe e as
 // ações que abrem outra parte do sistema.
 import { createContext, useContext } from "react";
-import type { CrmChat, CrmData, CrmDeal, WhatsappLink } from "@/lib/crm/types";
+import type { CrmChat, CrmData, CrmDeal, CrmFunnel, WhatsappLink } from "@/lib/crm/types";
 import type { SendRequest } from "@/lib/send-request";
 import type { UserRole } from "@/lib/types";
 
@@ -23,7 +23,7 @@ export type CrmTools = {
   /** Conversa do contato, criada se ainda não existe. */
   talkTo: (deal: CrmDeal) => void;
   win: (deal: CrmDeal) => void; lose: (deal: CrmDeal) => void; schedule: (deal: CrmDeal, day?: string, title?: string) => void;
-  register: (from?: { chat?: CrmChat; stageId?: string; talk?: boolean }) => void; adjust: () => void;
+  register: (from?: { chat?: CrmChat; stageId?: string; funnel?: CrmFunnel; talk?: boolean }) => void; adjust: () => void;
   /** Aviso curto no rodapé, com um botão de desfazer quando dá. */
   say: (text: string, undo?: () => void) => void;
 };

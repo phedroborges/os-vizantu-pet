@@ -313,9 +313,12 @@ export function TaskDatePicker({
   onChange,
   className = "",
   placeholder = "Sem data",
+  clearable = !!value,
   children,
 }: {
   value: string;
+  /** Mostra "Sem data" mesmo sem uma data escolhida. */
+  clearable?: boolean;
   title?: string;
   onChange: (day: string) => void;
   className?: string;
@@ -359,7 +362,7 @@ export function TaskDatePicker({
           <button type="button" onClick={() => apply(addDays(today, 1))}>
             Amanhã
           </button>
-          {value && (
+          {clearable && (
             <button type="button" onClick={() => apply()}>
               Sem data
             </button>

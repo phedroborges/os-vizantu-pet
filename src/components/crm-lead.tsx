@@ -19,7 +19,7 @@ import { MenuTitle, TaskDatePicker } from "@/components/task-options";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { VzLoading } from "@/components/vz/loading";
 import { shortDate } from "@/lib/contract-summary";
-import { contactTitle, openActivities, stalledDays, suggestions, type Suggestion } from "@/lib/crm/figures";
+import { contactTitle, funnelLabel, funnelStages, isReactivation, nextStage, openActivities, stalledDays, suggestions, type Suggestion } from "@/lib/crm/figures";
 import { BUSINESS_TYPES, MONTHS, PAINS, REVENUES, TEAMS, UFS, withValue } from "@/lib/crm/options";
 import { channelInfo, originLines } from "@/lib/crm/origin";
 import { showPhone } from "@/lib/crm/phone";
@@ -74,7 +74,8 @@ function Identity({ deal, size, level = 2 }: { deal: CrmDeal; size: number; leve
         <Title>{contactTitle(contact)}</Title>
         <p>{[contact.business ? contact.name : "", showPhone(contact.phone)].filter(Boolean).join(" · ") || "Sem WhatsApp"}</p>
         <div className="crm-badges">
-          {deal.status === "aberto" ? <HeatPill deal={deal} /> : <span className="crm-pill" data-look={deal.status === "ganho" ? "green" : "red"}>{deal.status === "ganho" ? <Trophy size={13} /> : <ThumbsDown size={13} />}<span>{deal.status === "ganho" ? "Vendido" : "Perdido"}{deal.closedAt ? ` em ${today0(deal.closedAt)}` : ""}</span></span>}
+          <span className="crm-pill" data-look={deal.funnel === "recorrencia" ? "teal" : "violet"}><Repeat size={12} /><span>{funnelLabel(deal.funnel)}</span></span>
+          {deal.status === "aberto" ? <HeatPill deal={deal} /> : <span className="crm-pill" data-look={deal.status === "ganho" ? "green" : "red"}>{deal.status === "ganho" ? <Trophy size={13} /> : <ThumbsDown size={13} />}<span>{deal.status === "ganho" ? "Vendido" : deal.funnel === "recorrencia" ? "Saiu" : "Perdido"}{deal.closedAt ? ` em ${today0(deal.closedAt)}` : ""}</span></span>}
           <DealOwner deal={deal} buttonClass="crm-ownerpill"><Owner id={deal.ownerId} size={20} /><OwnerName id={deal.ownerId} /></DealOwner>
         </div>
       </div>
@@ -148,9 +149,12 @@ function Actions({ deal, inChat }: { deal: CrmDeal; inChat?: boolean }) {
       <CallMenu deal={deal}><i><Phone size={18} /></i>Ligar</CallMenu>
       <button type="button" className="crm-act" onClick={() => schedule(deal)}><i><CalendarPlus size={18} /></i>Agendar</button>
       <NoteMenu deal={deal}><i><StickyNote size={18} /></i>Anotar</NoteMenu>
-      {deal.status === "aberto" ? <><button type="button" className="crm-act" data-look="green" onClick={() => win(deal)}><i><Trophy size={18} /></i>Vendeu</button><button type="button" className="crm-act" data-look="red" onClick={() => lose(deal)}><i><ThumbsDown size={18} /></i>Não fechou</button></>
-        : <button type="button" className="crm-act" onClick={() => void run({ action: "reabrir", dealId: deal.id })}><i><RotateCcw size={18} /></i>Reabrir</button>}
-      {deal.status !== "ganho" ? null : deal.projectId ? <Link className="crm-act" data-look="violet" href={`${base}/projetos/${deal.projectId}`}><i><Folder size={18} /></i>Projeto</Link>
+      {deal.status === "aberto" ? (
+        deal.funnel === "recorrencia"
+          ? <><button type="button" className="crm-act" data-look="green" onClick={() => win(deal)}><i><Trophy size={18} /></i>Nova venda</button><button type="button" className="crm-act" data-look="red" onClick={() => lose(deal)}><i><ThumbsDown size={18} /></i>Perdeu cliente</button></>
+          : <><button type="button" className="crm-act" data-look="green" onClick={() => win(deal)}><i><Trophy size={18} /></i>Vendeu</button><button type="button" className="crm-act" data-look="red" onClick={() => lose(deal)}><i><ThumbsDown size={18} /></i>Não fechou</button></>
+      ) : <button type="button" className="crm-act" onClick={() => void run({ action: "reabrir", dealId: deal.id })}><i><RotateCcw size={18} /></i>Reabrir</button>}
+      {deal.status !== "ganho" && deal.funnel !== "recorrencia" ? null : deal.projectId ? <Link className="crm-act" data-look="violet" href={`${base}/projetos/${deal.projectId}`}><i><Folder size={18} /></i>Projeto</Link>
         : <button type="button" className="crm-act" data-look="violet" disabled={busy} onClick={async () => { setBusy(true); await run({ action: "projeto", dealId: deal.id }); setBusy(false); }}><i><Folder size={18} /></i>Criar projeto</button>}
     </div>
   );
@@ -158,14 +162,15 @@ function Actions({ deal, inChat }: { deal: CrmDeal; inChat?: boolean }) {
 
 /** A etapa em uma barra colorida: um clique muda, o botão avança. */
 function Stages({ deal, move }: { deal: CrmDeal; move: Move }) {
-  const { data: { stages } } = useCrm();
+  const { data } = useCrm();
+  const stages = funnelStages(data.stages, deal.funnel).filter((item) => item.id === deal.stageId || !isReactivation(item));
   const at = stages.findIndex((stage) => stage.id === deal.stageId);
   const stage = stages[at];
-  const next = stages[at + 1];
+  const next = stage && nextStage(data.stages, stage);
   if (!stage) return null;
   const stalled = stalledDays(deal, stage);
   return (
-    <section className="crm-track" data-status={deal.status} data-look={deal.status === "ganho" ? "green" : deal.status === "perdido" ? "gray" : stage.color} aria-label="Etapa do funil">
+    <section className="crm-track" data-status={deal.status} data-look={deal.status === "ganho" ? "green" : deal.status === "perdido" ? "gray" : stage.color} aria-label={`Etapa do funil de ${funnelLabel(deal.funnel)}`}>
       <ol>{stages.map((item, index) => <li key={item.id} data-look={item.color} data-state={deal.status === "ganho" || index < at ? "done" : index === at ? "now" : ""}><button type="button" disabled={deal.status !== "aberto"} aria-current={index === at ? "step" : undefined} aria-label={item.name} title={index === at ? item.name : `Mover para ${item.name}`} onClick={() => move(deal, item.id)}><StageIcon icon={item.icon} size={14} /></button></li>)}</ol>
       <div>
         <p><strong>{deal.status === "ganho" ? "Venda fechada" : deal.status === "perdido" ? deal.lostReason : stage.name}</strong><small>{deal.status === "aberto" ? <>Nesta etapa {ago(deal.stageSince).replace("agora", "desde agora")}{stalled ? <b> · parado há {stalled} {stalled === 1 ? "dia" : "dias"}</b> : null}</> : deal.status === "perdido" ? deal.lostNote || `Parou em ${stage.name}` : dealWorth(deal)}</small></p>
@@ -282,7 +287,7 @@ function Facts({ deal, detail }: { deal: CrmDeal; detail: CrmDetail | null }) {
         <TextFact icon={AtSign} label="Instagram" value={contact.instagram ? "@" + contact.instagram : ""} save={(instagram) => saveContact({ instagram })} />
         <TextFact icon={Mail} label="E-mail" type="email" value={contact.email ?? ""} save={(email) => saveContact({ email })} />
       </section>
-      {detail?.others.length ? <section><h3>Outros negócios de {contact.name.split(" ")[0]}</h3>{detail.others.map((item) => <button type="button" className="crm-fact" key={item.id} onClick={() => peek(item.id)}><FactLine icon={item.status === "ganho" ? Trophy : item.status === "perdido" ? ThumbsDown : Package} label={today0(item.createdAt)} value={item.service || "Sem serviço"} /><ChevronRight size={14} /></button>)}</section> : null}
+      {detail?.others.length ? <section><h3>Outros negócios de {contact.name.split(" ")[0]}</h3>{detail.others.map((item) => <button type="button" className="crm-fact" key={item.id} onClick={() => peek(item.id)}><FactLine icon={item.status === "ganho" ? Trophy : item.status === "perdido" ? ThumbsDown : Package} label={`${funnelLabel(item.funnel)} · ${today0(item.createdAt)}`} value={item.service || (item.status === "ganho" ? "Venda fechada" : item.status === "perdido" ? "Encerrado" : "Em aberto")} /><ChevronRight size={14} /></button>)}</section> : null}
     </div>
   );
 }
@@ -293,13 +298,17 @@ const VERSION: Record<string, string> = { completa: "página completa", simples:
 const CALL_TEXT: Record<string, string> = { atendeu: "Ligação atendida", nao: "Ligou e não atendeu", depois: "Pediu para ligar depois" };
 function eventText({ kind, text, data }: CrmEvent, nameOf: (id: unknown) => string | undefined): string {
   switch (kind) {
-    case "entrou": return `${text ? "Preencheu o formulário de novo" : "Chegou pelo formulário"}${VERSION[String(data.version)] ? ` da ${VERSION[String(data.version)]}` : ""} · ${channelInfo(String(data.channel)).label}`;
+    case "entrou": return data.funnel ? (text || `Entrou na ${funnelLabel(data.funnel === "recorrencia" ? "recorrencia" : "aquisicao")}`) : `${text ? "Preencheu o formulário de novo" : "Chegou pelo formulário"}${VERSION[String(data.version)] ? ` da ${VERSION[String(data.version)]}` : ""} · ${channelInfo(String(data.channel)).label}`;
     case "formulario": return "Terminou o formulário";
     case "anuncio": return `${data.again ? "Voltou" : "Chamou no WhatsApp"} por um anúncio da Meta${text ? ` · ${text}` : ""}`;
     case "criou": return data.imported ? "Veio de uma planilha importada" : data.chat ? "Cadastrado pela conversa" : "Cadastrado à mão";
-    case "etapa": return `${data.from ? `De ${data.from} para ` : "Foi para "}${text}`;
-    case "ganhou": return `Venda fechada: ${worth({ month: Number(data.month) || 0, once: Number(data.once) || 0 })}`;
-    case "perdeu": return `Não fechou: ${text}${data.auto ? " (respondeu isso no formulário)" : ""}${data.note ? `. ${data.note}` : ""}`;
+    case "etapa": return `${data.from ? `De ${data.from} para ` : "Foi para "}${text}${data.funnel ? ` (${funnelLabel(data.funnel === "recorrencia" ? "recorrencia" : "aquisicao")})` : ""}`;
+    case "ganhou": {
+      const money = worth({ month: Number(data.month) || 0, once: Number(data.once) || 0 });
+      if (data.recompra) return `Nova venda (recompra)${money ? `: ${money}` : ""}`;
+      return money ? `Venda fechada: ${money}` : text || "Venda fechada";
+    }
+    case "perdeu": return `${data.funnel === "recorrencia" ? "Saiu da recorrência" : "Não fechou"}: ${text}${data.auto ? " (respondeu isso no formulário)" : ""}${data.note ? `. ${data.note}` : ""}`;
     case "reabriu": return "Voltou para o funil";
     case "fez": return `Feito: ${text}`;
     case "projeto": return `Projeto criado: ${text}`;

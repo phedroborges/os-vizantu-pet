@@ -5,15 +5,16 @@ import { readForm } from "@/lib/crm/form";
 import { readMessage } from "@/lib/crm/message";
 
 const db = new PGlite();
-const migration = ["20261225030000_crm.sql", "20261226090000_crm_completo.sql"].map((name) => readFileSync(`supabase/migrations/${name}`, "utf8")).join("\n");
+const migration = ["20261225030000_crm.sql", "20261226090000_crm_completo.sql", "20261227090000_crm_funis.sql"].map((name) => readFileSync(`supabase/migrations/${name}`, "utf8")).join("\n");
+const funisMigration = readFileSync("supabase/migrations/20261227090000_crm_funis.sql", "utf8");
 beforeAll(async () => {
   await db.exec(`
     create role anon; create role authenticated; create role service_role;
-    create table projects (id uuid primary key default gen_random_uuid(), name text);
+    create table projects (id uuid primary key default gen_random_uuid(), name text, created_at timestamptz not null default now());
     create table members (id uuid primary key default gen_random_uuid(), name text);
   `);
   await db.exec(migration);
-  await db.exec("update crm_stages set name = 'Entrada' where position = 1");
+  await db.exec("update crm_stages set name = 'Entrada' where funnel = 'aquisicao' and position = 1");
   await db.exec(migration);
 }, 30000);
 afterAll(() => db.close());
@@ -33,8 +34,9 @@ async function send(body: unknown) {
 const one = async (sql: string) => (await db.query<Record<string, unknown>>(sql)).rows[0];
 const count = async (table: string) => Number((await one(`select count(*) n from ${table}`)).n);
 
-it("rodar de novo não duplica nem desfaz as etapas do funil", async () => {
-  expect((await db.query("select name from crm_stages order by position")).rows).toEqual(["Entrada", "Em conversa", "Reunião marcada", "Proposta enviada", "Contrato"].map((name) => ({ name })));
+it("rodar de novo não duplica nem desfaz as etapas dos dois funis", async () => {
+  expect((await db.query("select name from crm_stages where funnel = 'aquisicao' order by position")).rows).toEqual(["Entrada", "Reativação", "Em conversa", "Reunião marcada", "Proposta enviada", "Contrato"].map((name) => ({ name })));
+  expect((await db.query("select name from crm_stages where funnel = 'recorrencia' order by position")).rows).toEqual(["Pós-venda", "Relacionamento", "Oferta de novos produtos", "Possível recompra"].map((name) => ({ name })));
   expect(await count("crm_settings")).toBe(1);
 });
 it("cada etapa do formulário completa o mesmo lead", async () => {
@@ -128,7 +130,22 @@ it("nada do CRM fica aberto para o navegador", async () => {
 });
 
 it("etapas já criadas ganham cor e símbolo pelo nome", async () => {
-  expect((await db.query("select color, icon from crm_stages order by position")).rows).toEqual([["violet", "entrada"], ["blue", "conversa"], ["amber", "reuniao"], ["orange", "proposta"], ["green", "contrato"]].map(([color, icon]) => ({ color, icon })));
+  expect((await db.query("select color, icon from crm_stages where funnel = 'aquisicao' order by position")).rows).toEqual([["violet", "entrada"], ["orange", "espera"], ["blue", "conversa"], ["amber", "reuniao"], ["orange", "proposta"], ["green", "contrato"]].map(([color, icon]) => ({ color, icon })));
+  expect((await db.query("select color, icon from crm_stages where funnel = 'recorrencia' order by position")).rows).toEqual([["green", "foguete"], ["teal", "conversa"], ["violet", "proposta"], ["amber", "negociacao"]].map(([color, icon]) => ({ color, icon })));
+});
+it("quem já tinha comprado entra uma vez só no Pós-venda, e o formulário respeita o funil da pessoa", async () => {
+  const { id } = await one("insert into crm_contacts (name, phone, phone_key) values ('Clara Exemplo', '5564900000077', '5564900000077') returning id");
+  await db.query("insert into crm_deals (contact_id, stage_id, status, month_cents, once_cents, closed_at) select $1, id, 'ganho', 100000, 5000, now() from crm_stages where name = 'Contrato'", [id]);
+  await db.exec(funisMigration);
+  await db.exec(funisMigration);
+  const deals = () => db.query("select d.funnel, d.status, s.name stage, d.month_cents::int m, d.once_cents::int o from crm_deals d join crm_stages s on s.id = d.stage_id where d.contact_id = $1 order by d.created_at, d.funnel", [id]).then((result) => result.rows);
+  expect(await deals()).toEqual([{ funnel: "aquisicao", status: "ganho", stage: "Contrato", m: 100000, o: 5000 }, { funnel: "recorrencia", status: "aberto", stage: "Pós-venda", m: 100000, o: 0 }]);
+  const form = (form_id: string) => db.query("select crm_receive_form($1)", [JSON.stringify({ form_id, event: "etapa", version: "completa", channel: "site", step: 1, total: 5, step_id: "a", contact: { name: "Clara", phone: "5564900000077", phone_key: "5564900000077" }, consent: { text: "ok", accepted_at: new Date().toISOString() } })]);
+  await form("00000000-0000-4000-8000-000000000071");
+  expect(await deals()).toHaveLength(2);
+  await db.query("update crm_deals set status = 'perdido' where contact_id = $1 and funnel = 'recorrencia'", [id]);
+  await form("00000000-0000-4000-8000-000000000072");
+  expect((await deals()).at(-1)).toMatchObject({ funnel: "aquisicao", status: "aberto", stage: "Reativação" });
 });
 it("lead que chega sozinho já nasce com o responsável padrão", async () => {
   const { id } = await one("insert into members (name) values ('Bia Teste') returning id");

@@ -7,7 +7,7 @@ import { listMembers } from "@/lib/storage";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "CRM · Vizantu OS" };
 
-export default async function CrmPage({ searchParams }: { searchParams: Promise<{ aba?: string; lead?: string; ficha?: string; conversa?: string }> }) {
+export default async function CrmPage({ searchParams }: { searchParams: Promise<{ aba?: string; funil?: string; lead?: string; ficha?: string; conversa?: string }> }) {
   const [user, start] = await Promise.all([requirePageAccess("crm"), searchParams]);
   const [initial, members] = await Promise.all([loadCrm(), listMembers()]);
   return (

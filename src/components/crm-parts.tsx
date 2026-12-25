@@ -10,11 +10,11 @@ import { ChoiceList, foldText, MenuTitle, SingleChoice, type TaskOption } from "
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CONTRACT_TEMPLATES } from "@/lib/contract-templates";
 import { isoDateInSaoPaulo } from "@/lib/dates";
-import { centsFrom, contactTitle, daysSince, heat, nextStep, type Attention } from "@/lib/crm/figures";
+import { centsFrom, contactTitle, daysSince, funnelLabel, funnelStages, heat, nextStep, type Attention } from "@/lib/crm/figures";
 import { COLORS, TAG_ICONS, TAG_IDEAS, type LookColor, type TagIconId } from "@/lib/crm/looks";
 import { CHANNELS, channelInfo } from "@/lib/crm/origin";
 import { showPhone } from "@/lib/crm/phone";
-import type { CrmActivity, CrmDeal, CrmStage, CrmTag } from "@/lib/crm/types";
+import type { CrmActivity, CrmDeal, CrmFunnel, CrmStage, CrmTag } from "@/lib/crm/types";
 export type { Act } from "@/components/crm-context";
 
 export const SERVICES = CONTRACT_TEMPLATES.filter((item) => item.id !== "branco").map((item) => ({ label: item.label, group: item.grupo, month: item.temPagamentoMensal ? item.padroes?.valor_mensal : undefined, months: item.temPagamentoMensal ? item.padroes?.vigencia_meses : undefined }));
@@ -214,12 +214,23 @@ export function ServiceChoice({ value, choose, buttonClass = "pc-select", childr
     </SingleChoice>
   );
 }
-export const stageOptions = (stages: CrmStage[]): TaskOption[] => stages.map((stage) => ({ id: stage.id, label: stage.name, hint: `${stage.chance}% de chance de fechar`, icon: <span className="crm-mark" data-look={stage.color} style={{ width: 28, height: 28 }}><StageIcon icon={stage.icon} size={15} /></span> }));
-export function StageChoice({ value, choose, buttonClass = "pc-select", children }: { value: string; choose: (id: string) => void; buttonClass?: string; children?: ReactNode }) {
+export const stageOptions = (stages: CrmStage[], funnel?: CrmFunnel): TaskOption[] => {
+  const list = funnel ? funnelStages(stages, funnel) : stages;
+  const both = !funnel && new Set(list.map((stage) => stage.funnel)).size > 1;
+  return list.map((stage) => ({
+    id: stage.id,
+    label: stage.name,
+    ...(both ? { group: funnelLabel(stage.funnel) } : {}),
+    hint: stage.funnel === "recorrencia" ? `${stage.chance}% de chance de recompra` : `${stage.chance}% de chance de fechar`,
+    icon: <span className="crm-mark" data-look={stage.color} style={{ width: 28, height: 28 }}><StageIcon icon={stage.icon} size={15} /></span>,
+  }));
+};
+export function StageChoice({ value, choose, funnel, buttonClass = "pc-select", children }: { value: string; choose: (id: string) => void; funnel?: CrmFunnel; buttonClass?: string; children?: ReactNode }) {
   const { data: { stages } } = useCrm();
   const stage = stages.find((item) => item.id === value);
+  const shown = funnel ? funnelStages(stages, funnel) : stages;
   return (
-    <SingleChoice title="Etapa" value={value} choose={choose} buttonClass={buttonClass} search={stages.length > 7} options={() => stageOptions(stages)}>
+    <SingleChoice title="Etapa" value={value} choose={choose} buttonClass={buttonClass} search={shown.length > 7} options={() => stageOptions(stages, funnel)}>
       {children ?? <>{stage ? <span className="crm-mark" data-look={stage.color} style={{ width: 22, height: 22 }}><StageIcon icon={stage.icon} size={13} /></span> : null}<span>{stage?.name ?? "Etapa"}</span></>}
     </SingleChoice>
   );

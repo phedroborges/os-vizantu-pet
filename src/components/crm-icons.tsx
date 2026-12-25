@@ -2,7 +2,7 @@
 // tipo de atividade. O mesmo símbolo vale em todas as telas.
 import {
   AtSign, BedDouble, CalendarCheck2, CheckSquare, CircleDollarSign, CircleHelp, Clock, ContactRound, Crown, FileText, Flag, Flame, Gift, Globe, Handshake, Heart, Hourglass, Inbox, Link2, type LucideIcon, Mail, MessagesSquare,
-  PawPrint, Phone, QrCode, Rocket, ScanSearch, Scissors, Signature, Snowflake, Star, Stethoscope, Store, Tag, Target, Telescope, TriangleAlert, Wallet, Zap,
+  PawPrint, Phone, QrCode, Repeat, Rocket, ScanSearch, Scissors, Signature, Snowflake, Star, Stethoscope, Store, Tag, Target, Telescope, TriangleAlert, Wallet, Zap,
 } from "lucide-react";
 import type { ReactNode, SVGProps } from "react";
 import { ACTIVITIES, type Door } from "@/lib/crm/figures";
@@ -30,7 +30,7 @@ const CHANNEL: Record<Channel, [(props: { size?: number }) => ReactNode, LookCol
   meta_ads: [Meta, "blue"], google_ads: [Google, "green"], tiktok_ads: [Tiktok, "gray"], outro_ads: [(props) => <Target {...props} aria-hidden />, "red"],
   instagram: [Instagram, "pink"], facebook: [Facebook, "blue"], tiktok: [Tiktok, "gray"], google: [Google, "green"],
   site: [(props) => <Globe {...props} aria-hidden />, "violet"], whatsapp: [WhatsappGlyph, "green"], email: [(props) => <Mail {...props} aria-hidden />, "amber"], indicacao: [(props) => <Handshake {...props} aria-hidden />, "orange"],
-  prospeccao: [(props) => <Telescope {...props} aria-hidden />, "teal"], evento: [(props) => <QrCode {...props} aria-hidden />, "brown"], outro: [(props) => <Link2 {...props} aria-hidden />, "gray"], direto: [(props) => <CircleHelp {...props} aria-hidden />, "gray"],
+  prospeccao: [(props) => <Telescope {...props} aria-hidden />, "teal"], reativacao: [(props) => <Repeat {...props} aria-hidden />, "orange"], evento: [(props) => <QrCode {...props} aria-hidden />, "brown"], outro: [(props) => <Link2 {...props} aria-hidden />, "gray"], direto: [(props) => <CircleHelp {...props} aria-hidden />, "gray"],
 };
 const channelOf = (id: string) => CHANNEL[isChannel(id) ? id : "direto"];
 /** Só o símbolo, na cor do texto. */

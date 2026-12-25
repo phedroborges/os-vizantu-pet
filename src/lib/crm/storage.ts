@@ -5,13 +5,13 @@ import { validDate } from "../finance/calculations";
 import { getSupabase } from "../supabase-client";
 import { createProject, unwrap } from "../storage";
 import { accountHookActive, accountInstance, chatHistory, createAccountHook, deleteSent, editSent, hasAccountHook, markChatRead, messageMedia, otherReceiver, profilePhoto, reactTo, removeAccountHooks, sendDirectMedia, sendDirectText, setMessageHook, whatsappLinked, whatsappState, type DirectQuote } from "../whatsapp/provider";
-import { ACTIVITIES, contactTitle } from "./figures";
+import { ACTIVITIES, contactTitle, funnelLabel, isReactivation } from "./figures";
 import type { FormInput } from "./form";
 import { isColor, isStageIcon, isTagIcon } from "./looks";
 import { historyMessages, KIND_LABEL, previewOf, readAccountMessage, readMessage, readReceipt, type MessageChange, type MessageInput } from "./message";
 import { adOrigin, channelInfo, isChannel } from "./origin";
 import { normalizePhone, phoneKey, showPhone } from "./phone";
-import type { CrmActivity, CrmAd, CrmChat, CrmConsent, CrmContact, CrmData, CrmDeal, CrmDetail, CrmEvent, CrmForm, CrmMessage, CrmReply, CrmScheduled, CrmStage, CrmTag, MessageKind, Quoted, WhatsappLink } from "./types";
+import type { CrmActivity, CrmAd, CrmChat, CrmConsent, CrmContact, CrmData, CrmDeal, CrmDetail, CrmEvent, CrmForm, CrmFunnel, CrmMessage, CrmReply, CrmScheduled, CrmStage, CrmTag, MessageKind, Quoted, WhatsappLink } from "./types";
 
 /** O pedido veio errado: a frase vai para a tela. */
 export class CrmInputError extends Error {}
@@ -37,18 +37,26 @@ async function every(read: (from: number, to: number) => PromiseLike<{ data: unk
   }
 }
 
+const isFunnel = (value: unknown): value is CrmFunnel => value === "aquisicao" || value === "recorrencia";
+const funnelOf = (value: unknown): CrmFunnel => (isFunnel(value) ? value : "aquisicao");
+const stagesOf = (stages: CrmStage[], funnel: CrmFunnel) => stages.filter((item) => item.funnel === funnel);
+const reactivationStage = (stages: CrmStage[]) => {
+  const acq = stagesOf(stages, "aquisicao");
+  return acq.find(isReactivation) ?? acq[0];
+};
+
 const DEAL = "*, contact:crm_contacts(*), tags:crm_deal_tags(tag_id), forms:crm_forms(state, step, total, version, created_at), activities:crm_activities(*)";
 const DEAL_CHAT = "id, contact_id, unread, last_at, last_text, last_mine, photo_at";
 function toDeal(row: Row, chat?: Row): CrmDeal {
   const { contact, tags, forms, activities, ...rest } = row as Row & { contact: Row; tags: { tag_id: string }[]; forms: (Row & { created_at: string })[]; activities: Row[] };
   const form = [...forms].sort((a, b) => b.created_at.localeCompare(a.created_at)).sort((a, b) => Number(b.state === "completo") - Number(a.state === "completo"))[0];
-  return { ...camel<CrmDeal>(rest), contact: camel<CrmContact>(contact), tagIds: tags.map((tag) => tag.tag_id), chat: chat ? camel<NonNullable<CrmDeal["chat"]>>(chat) : null, form: form ? camel<NonNullable<CrmDeal["form"]>>(form) : null, activities: activities.map((item) => camel<CrmActivity>(item)) };
+  return { ...camel<CrmDeal>(rest), funnel: funnelOf(rest.funnel), contact: camel<CrmContact>(contact), tagIds: tags.map((tag) => tag.tag_id), chat: chat ? camel<NonNullable<CrmDeal["chat"]>>(chat) : null, form: form ? camel<NonNullable<CrmDeal["form"]>>(form) : null, activities: activities.map((item) => camel<CrmActivity>(item)) };
 }
 
 const SCHEDULED = "id, chat_id, text, send_at, state, unless_reply, problem, member_id";
 export async function loadCrm(): Promise<CrmData> {
   const [stages, tags, settings, deals, unread, chats, scheduled] = await Promise.all([
-    db().from("crm_stages").select("*").order("position").order("created_at"),
+    db().from("crm_stages").select("*").order("funnel").order("position").order("created_at"),
     db().from("crm_tags").select("*").order("name"),
     db().from("crm_settings").select("lost_reasons, goal_cents, default_owner_id").eq("id", 1).maybeSingle(),
     every((from, to) => db().from("crm_deals").select(DEAL).order("created_at", { ascending: false }).order("id").range(from, to)),
@@ -59,7 +67,8 @@ export async function loadCrm(): Promise<CrmData> {
   const saved = unwrap(settings) as { lost_reasons: string[]; goal_cents: number; default_owner_id: string | null } | null;
   // Em ordem: se a pessoa tem duas conversas, vale a mais recente.
   const chatOf = new Map(chats.map((chat) => [chat.contact_id, chat]));
-  return { stages: list<CrmStage>(stages), tags: list<CrmTag>(tags), deals: deals.map((row) => toDeal(row, chatOf.get(row.contact_id))), settings: { lostReasons: saved?.lost_reasons ?? [], goalCents: saved?.goal_cents ?? 0, defaultOwnerId: saved?.default_owner_id ?? null }, unread: unread.count ?? 0, scheduled: list<CrmScheduled>(scheduled) };
+  const normalizedStages = list<CrmStage>(stages).map((item) => ({ ...item, funnel: funnelOf(item.funnel) }));
+  return { stages: normalizedStages, tags: list<CrmTag>(tags), deals: deals.map((row) => toDeal(row, chatOf.get(row.contact_id))), settings: { lostReasons: saved?.lost_reasons ?? [], goalCents: saved?.goal_cents ?? 0, defaultOwnerId: saved?.default_owner_id ?? null }, unread: unread.count ?? 0, scheduled: list<CrmScheduled>(scheduled) };
 }
 
 export async function loadDeal(id: string): Promise<CrmDetail | null> {
@@ -67,7 +76,7 @@ export async function loadDeal(id: string): Promise<CrmDetail | null> {
   if (!row) return null;
   const contactId = String(row.contact_id);
   const [others, forms, events, chatRow] = await Promise.all([
-    db().from("crm_deals").select("id, status, service, created_at").eq("contact_id", contactId).neq("id", id).order("created_at", { ascending: false }),
+    db().from("crm_deals").select("id, funnel, status, service, created_at").eq("contact_id", contactId).neq("id", id).order("created_at", { ascending: false }),
     db().from("crm_forms").select("*").eq("deal_id", id).order("created_at"),
     db().from("crm_events").select("*").eq("deal_id", id).order("created_at", { ascending: false }).limit(300),
     db().from("crm_chats").select(DEAL_CHAT).eq("contact_id", contactId).order("last_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
@@ -75,7 +84,7 @@ export async function loadDeal(id: string): Promise<CrmDetail | null> {
   const deal = toDeal(row, (unwrap(chatRow) as Row | null) ?? undefined);
   const read = list<CrmForm>(forms);
   const consents = read.length ? list<CrmConsent>(await db().from("crm_consents").select("*").in("form_id", read.map((form) => form.id)).order("received_at", { ascending: false })) : [];
-  return { deal, others: list<CrmDetail["others"][number]>(others), forms: read, consents, events: list<CrmEvent>(events), chatId: deal.chat?.id ?? null };
+  return { deal, others: list<CrmDetail["others"][number]>(others).map((item) => ({ ...item, funnel: funnelOf(item.funnel) })), forms: read, consents, events: list<CrmEvent>(events), chatId: deal.chat?.id ?? null };
 }
 
 export async function receiveForm(input: FormInput): Promise<void> {
@@ -99,7 +108,7 @@ async function touch(dealId: string, patch: Row = {}) {
   if (!rows.length) fail("Este lead não existe mais. Recarregue a página.");
 }
 const readDeal = async (dealId: string) => (await loadDeal(dealId))?.deal ?? fail("Este lead não existe mais. Recarregue a página.");
-const readStages = async () => list<CrmStage>(await db().from("crm_stages").select("*").order("position").order("created_at"));
+const readStages = async () => list<CrmStage>(await db().from("crm_stages").select("*").order("funnel").order("position").order("created_at")).map((item) => ({ ...item, funnel: funnelOf(item.funnel) }));
 
 function contactPatch(raw: Row): Row {
   const patch: Row = {};
@@ -136,25 +145,31 @@ async function createLead(raw: Row, memberId: string): Promise<{ dealId: string;
   if (chat) unwrap(await db().from("crm_chats").update({ contact_id: contactId }).eq("id", chat.id));
   else if (patch.phone_key) unwrap(await db().from("crm_chats").update({ contact_id: contactId }).eq("phone_key", patch.phone_key).is("contact_id", null));
 
-  // Planilha não abre negócio novo para quem já ganhou ou perdeu: só completa.
+  const stages = await readStages();
+  const picked = stages.find((item) => item.id === raw.stageId);
+  const targetFunnel: CrmFunnel = picked?.funnel ?? funnelOf(raw.funnel);
+  const stage = picked ?? stagesOf(stages, targetFunnel)[0] ?? stages[0];
+  // Uma pessoa fica em um funil por vez. E planilha não abre negócio novo para
+  // quem já passou por aqui: só completa.
   const before = unwrap(await db().from("crm_deals").select("id, status").eq("contact_id", contactId)) as { id: string; status: string }[];
   const same = before.find((item) => item.status === "aberto") ?? (raw.imported ? before[0] : undefined);
   if (same) return { dealId: same.id, contactId, existed: true };
-  const stages = await readStages();
-  const stage = stages.find((item) => item.id === raw.stageId) ?? stages[0];
   const channel = isChannel(raw.channel) ? raw.channel : chat ? "whatsapp" : "direto";
   const ad = chat?.ad as CrmAd | null | undefined;
   const arrived = raw.imported && raw.createdOn ? `${day(raw.createdOn)}T12:00:00.000Z` : now();
   if (arrived.slice(0, 10) > todayIso()) fail("A data de entrada não pode ser depois de hoje.");
   const status = raw.imported && (raw.status === "ganho" || raw.status === "perdido") ? raw.status : "aberto";
   const deal = unwrap(await db().from("crm_deals").insert({
-    contact_id: contactId, stage_id: stage.id, furthest: stage.position, service: text(raw.service, 80), month_cents: cents(raw.monthCents ?? 0), once_cents: cents(raw.onceCents ?? 0), months: months(raw.months),
+    contact_id: contactId, funnel: stage.funnel, stage_id: stage.id, furthest: stage.position, service: text(raw.service, 80), month_cents: cents(raw.monthCents ?? 0), once_cents: cents(raw.onceCents ?? 0), months: months(raw.months),
     channel, paid: channelInfo(channel).paid, origin: ad && channel === "meta_ads" ? adOrigin(ad) : {}, seen_at: now(), created_by: memberId, owner_id: raw.ownerId ? id(raw.ownerId, "o responsável") : memberId, created_at: arrived, status, closed_at: status === "aberto" ? null : arrived,
   }).select("id").single()) as { id: string };
   await log(deal.id, "criou", memberId, "", { channel, ...(chat ? { chat: true } : {}), ...(raw.imported ? { imported: true } : {}) });
   const tagIds = [...new Set((Array.isArray(raw.tagIds) ? raw.tagIds : []).map((item) => id(item, "a etiqueta")))];
   if (tagIds.length) unwrap(await db().from("crm_deal_tags").insert(tagIds.map((tag_id) => ({ deal_id: deal.id, tag_id }))));
   if (text(raw.note, 4000)) await log(deal.id, "nota", memberId, text(raw.note, 4000)!);
+  // Cliente que veio na planilha já começa no Pós-venda.
+  const after = status === "ganho" ? stagesOf(stages, "recorrencia")[0] : undefined;
+  if (after) await openNextDeal(await readDeal(deal.id), after, memberId, now(), { onceCents: 0, note: "Cliente ativo · Pós-venda" });
   return { dealId: deal.id, contactId, existed: false };
 }
 
@@ -174,6 +189,7 @@ async function importLeads(raw: Row, memberId: string) {
 }
 
 async function saveFunnel(raw: Row) {
+  const funnel: CrmFunnel = funnelOf(raw.funnel);
   const wanted = (Array.isArray(raw.stages) ? raw.stages : []).map((item: Row) => ({
     id: item.id ? id(item.id, "a etapa") : null, name: text(item.name, 40) ?? fail("Toda etapa precisa de um nome."),
     chance: Number.isInteger(item.chance) && Number(item.chance) >= 0 && Number(item.chance) <= 100 ? Number(item.chance) : fail("A chance vai de 0 a 100."),
@@ -181,22 +197,67 @@ async function saveFunnel(raw: Row) {
     color: isColor(item.color) ? item.color : "violet", icon: isStageIcon(item.icon) ? item.icon : "etapa",
   }));
   if (wanted.length < 2 || wanted.length > 12) fail("O funil precisa ter de 2 a 12 etapas.");
-  const current = await readStages();
+  const current = stagesOf(await readStages(), funnel);
   const saved: string[] = [];
   for (const [index, { id: stageId, ...stage }] of wanted.entries()) {
-    const values = { ...stage, position: index + 1 };
+    const values = { ...stage, funnel, position: index + 1 };
     saved.push(stageId ?? "");
-    if (stageId) unwrap(await db().from("crm_stages").update(values).eq("id", stageId));
+    if (stageId) unwrap(await db().from("crm_stages").update(values).eq("id", stageId).eq("funnel", funnel));
     else saved[index] = (unwrap(await db().from("crm_stages").insert(values).select("id").single()) as { id: string }).id;
   }
-  // Etapa que saiu: os leads dela vão para a que ficou no lugar.
+  // Etapa que saiu: os leads dela vão para a que ficou no lugar, no mesmo funil.
   for (const gone of current.filter((stage) => !saved.includes(stage.id))) {
     unwrap(await db().from("crm_deals").update({ stage_id: saved[Math.min(Math.max(gone.position - 1, 0), saved.length - 1)], stage_since: now() }).eq("stage_id", gone.id));
     unwrap(await db().from("crm_stages").delete().eq("id", gone.id));
   }
-  const reasons = texts(raw.lostReasons, 60);
-  if (!reasons.length) fail("Deixe pelo menos um motivo de perda.");
-  unwrap(await db().from("crm_settings").update({ lost_reasons: reasons, goal_cents: cents(raw.goalCents ?? 0), ...("defaultOwnerId" in raw ? { default_owner_id: raw.defaultOwnerId ? id(raw.defaultOwnerId, "o responsável") : null } : {}) }).eq("id", 1));
+  if ("lostReasons" in raw) {
+    const reasons = texts(raw.lostReasons, 60);
+    if (!reasons.length) fail("Deixe pelo menos um motivo de perda.");
+    unwrap(await db().from("crm_settings").update({ lost_reasons: reasons, goal_cents: cents(raw.goalCents ?? 0), ...("defaultOwnerId" in raw ? { default_owner_id: raw.defaultOwnerId ? id(raw.defaultOwnerId, "o responsável") : null } : {}) }).eq("id", 1));
+  }
+}
+
+/** Abre o próximo negócio automático na troca de funil ou recomeço de ciclo. */
+async function openNextDeal(source: CrmDeal, target: CrmStage, memberId: string, stamp: string, values: { service?: string | null; monthCents?: number; onceCents?: number; months?: number | null; channel?: string; note: string; extra?: Row }): Promise<string> {
+  const existing = unwrap(await db().from("crm_deals").select("id").eq("contact_id", source.contactId).eq("funnel", target.funnel).eq("status", "aberto").limit(1)) as { id: string }[];
+  if (existing.length) return existing[0].id;
+  const created = unwrap(await db().from("crm_deals").insert({
+    contact_id: source.contactId,
+    funnel: target.funnel,
+    stage_id: target.id,
+    furthest: target.position,
+    status: "aberto",
+    service: values.service !== undefined ? values.service : source.service,
+    month_cents: values.monthCents !== undefined ? values.monthCents : source.monthCents,
+    once_cents: values.onceCents !== undefined ? values.onceCents : source.onceCents,
+    months: values.months !== undefined ? values.months : source.months,
+    channel: values.channel ?? source.channel,
+    paid: values.channel ? false : source.paid,
+    origin: values.channel ? {} : source.origin,
+    project_id: source.projectId,
+    owner_id: source.ownerId ?? memberId,
+    created_by: memberId,
+    seen_at: stamp,
+    stage_since: stamp,
+    touched_at: stamp,
+  }).select("id").single()) as { id: string };
+  if (source.tagIds.length) {
+    unwrap(await db().from("crm_deal_tags").upsert(source.tagIds.map((tag_id) => ({ deal_id: created.id, tag_id })), { ignoreDuplicates: true }));
+  }
+  await log(created.id, "entrou", memberId, values.note, { funnel: target.funnel, fromDealId: source.id, ...values.extra });
+  return created.id;
+}
+
+/** Desfaz a ida automática para o outro funil. Se lá já aconteceu alguma coisa,
+ * não apaga nada: avisa onde a pessoa está. */
+async function undoNextDeal(source: CrmDeal) {
+  const open = unwrap(await db().from("crm_deals").select("id, funnel").eq("contact_id", source.contactId).eq("status", "aberto").neq("id", source.id)) as { id: string; funnel: string }[];
+  for (const other of open) {
+    const events = unwrap(await db().from("crm_events").select("kind, data").eq("deal_id", other.id).limit(2)) as { kind: string; data: Row | null }[];
+    const steps = unwrap(await db().from("crm_activities").select("id").eq("deal_id", other.id).limit(1)) as Row[];
+    if (events.length !== 1 || events[0].data?.fromDealId !== source.id || steps.length) fail(`Esta pessoa já está em aberto na ${funnelLabel(funnelOf(other.funnel))}. Continue por lá.`);
+  }
+  for (const other of open) unwrap(await db().from("crm_deals").delete().eq("id", other.id));
 }
 
 function activityValues(raw: Row): Row {
@@ -246,29 +307,61 @@ export async function mutateCrm(body: Row, memberId: string): Promise<Row> {
       const to = stages.find((stage) => stage.id === body.stageId) ?? fail("Esta etapa não existe mais. Recarregue a página.");
       if (deal.status !== "aberto") fail("Reabra o lead antes de mudar a etapa.");
       if (deal.stageId === to.id) return {};
+      // Trocar de funil é vender ou perder: arrastar pularia a venda e os resultados.
+      if (deal.funnel !== to.funnel) fail(deal.funnel === "aquisicao" ? "Para ir para a Recorrência, marque como vendido." : "Para voltar para a Aquisição, marque que perdeu o cliente.");
       await touch(deal.id, { stage_id: to.id, stage_since: stamp, furthest: Math.max(deal.furthest, to.position), seen_at: deal.seenAt ?? stamp });
       await log(deal.id, "etapa", memberId, to.name, { from: stages.find((stage) => stage.id === deal.stageId)?.name });
       return {};
     }
     case "ganhar": {
-      const deal = await readDeal(id(body.dealId));
+      const [deal, stages] = [await readDeal(id(body.dealId)), await readStages()];
       const [month, once] = [cents(body.monthCents ?? 0), cents(body.onceCents ?? 0)];
       if (!month && !once) fail("Informe o valor que foi fechado.");
       const closed = day(body.closedOn);
       if (closed > todayIso()) fail("A data da venda não pode ser depois de hoje.");
-      await touch(deal.id, { status: "ganho", month_cents: month, once_cents: once, months: months(body.months), service: text(body.service, 80), closed_at: closed === todayIso() ? stamp : `${closed}T15:00:00.000Z`, lost_reason: null, lost_note: null, lost_auto: false, seen_at: deal.seenAt ?? stamp });
-      await log(deal.id, "ganhou", memberId, "", { month, once, months: months(body.months) });
-      return {};
+      const service = text(body.service, 80);
+      const contractMonths = months(body.months);
+      const recompra = deal.funnel === "recorrencia";
+      await touch(deal.id, { status: "ganho", month_cents: month, once_cents: once, months: contractMonths, service, closed_at: closed === todayIso() ? stamp : `${closed}T15:00:00.000Z`, lost_reason: null, lost_note: null, lost_auto: false, seen_at: deal.seenAt ?? stamp });
+      await log(deal.id, "ganhou", memberId, recompra ? "Recompra / nova venda" : "", { month, once, months: contractMonths, funnel: deal.funnel, ...(recompra ? { recompra: true } : {}) });
+      // Tanto na 1ª venda (Aquisição) quanto numa recompra (Recorrência), o
+      // cliente passa/volta automaticamente para Pós-venda na Recorrência.
+      const posVenda = stagesOf(stages, "recorrencia")[0];
+      const nextDealId = posVenda
+        ? await openNextDeal(deal, posVenda, memberId, stamp, {
+            // O avulso já foi pago: não entra na previsão do próximo ciclo.
+            service, monthCents: month, onceCents: 0, months: contractMonths,
+            note: recompra ? "Voltou para Pós-venda após nova venda" : "Passou para Recorrência após venda fechada",
+            extra: { recompra },
+          })
+        : null;
+      return { ...(nextDealId ? { nextDealId, nextFunnel: "recorrencia", nextStageName: posVenda?.name } : {}) };
     }
     case "perder": {
-      const dealId = id(body.dealId);
+      const [deal, stages] = [await readDeal(id(body.dealId)), await readStages()];
       const reason = text(body.reason, 60) ?? fail("Escolha o motivo.");
-      await touch(dealId, { status: "perdido", lost_reason: reason, lost_note: text(body.note, 600), lost_auto: false, closed_at: stamp, seen_at: stamp });
-      await log(dealId, "perdeu", memberId, reason, text(body.note, 600) ? { note: text(body.note, 600) } : {});
+      const note = text(body.note, 600);
+      await touch(deal.id, { status: "perdido", lost_reason: reason, lost_note: note, lost_auto: false, closed_at: stamp, seen_at: stamp });
+      await log(deal.id, "perdeu", memberId, reason, { funnel: deal.funnel, ...(note ? { note } : {}) });
+      // Perda na Recorrência (saída de cliente): volta automaticamente para a
+      // etapa de Reativação no funil de Aquisição.
+      if (deal.funnel === "recorrencia") {
+        const reactivate = reactivationStage(stages);
+        const nextDealId = reactivate
+          ? await openNextDeal(deal, reactivate, memberId, stamp, {
+              channel: "reativacao", note: `Saiu da Recorrência (${reason}) · em Reativação`,
+              extra: { reativacao: true, reason },
+            })
+          : null;
+        return { ...(nextDealId ? { nextDealId, nextFunnel: "aquisicao", nextStageName: reactivate?.name } : {}) };
+      }
       return {};
     }
     case "reabrir": {
       const dealId = id(body.dealId);
+      const deal = await readDeal(dealId);
+      if (deal.status === "aberto") return {};
+      await undoNextDeal(deal);
       await touch(dealId, { status: "aberto", lost_reason: null, lost_note: null, lost_auto: false, closed_at: null, stage_since: stamp, seen_at: stamp });
       await log(dealId, "reabriu", memberId);
       return {};
@@ -367,11 +460,12 @@ export async function mutateCrm(body: Row, memberId: string): Promise<Row> {
     }
     case "projeto": {
       const deal = await readDeal(id(body.dealId));
-      if (deal.status !== "ganho") fail("Marque a venda como ganha antes de criar o projeto.");
+      if (deal.status !== "ganho" && deal.funnel !== "recorrencia") fail("Marque a venda como ganha antes de criar o projeto.");
       if (deal.projectId) return { projectId: deal.projectId };
       const { contact } = deal;
       const project = await createProject({ name: contactTitle(contact), client: contact.name, clientCity: [contact.city, contact.uf].filter(Boolean).join("/"), clientInstagram: contact.instagram ?? undefined, setupStep: "dados" });
       await touch(deal.id, { project_id: project.id });
+      unwrap(await db().from("crm_deals").update({ project_id: project.id }).eq("contact_id", deal.contactId).is("project_id", null));
       await log(deal.id, "projeto", memberId, project.name, { projectId: project.id });
       return { projectId: project.id };
     }
@@ -448,13 +542,15 @@ async function leadFromAd(chatId: string, ad: CrmAd, waId: string): Promise<void
     const noted = unwrap(await db().from("crm_events").select("id").in("deal_id", deals.map((deal) => deal.id)).eq("data->>wa_id", waId).limit(1)) as Row[];
     if (noted.length) return;
   }
-  // Negócio aberto ou cliente que já comprou: a primeira origem fica, e o clique
-  // novo entra no histórico. Só quem estava perdido, ou é novo, abre outro.
-  let dealId = (deals.find((deal) => deal.status === "aberto") ?? deals.find((deal) => deal.status === "ganho"))?.id;
+  // Negócio aberto, em qualquer funil: a primeira origem fica, e o clique novo
+  // entra no histórico. Quem não tem nada em aberto abre outro negócio, e quem
+  // já foi cliente entra direto em Reativação.
+  let dealId = deals.find((deal) => deal.status === "aberto")?.id;
   const again = Boolean(dealId);
   if (!dealId) {
-    const [stage] = await readStages();
-    dealId = (unwrap(await db().from("crm_deals").insert({ contact_id: contactId, stage_id: stage.id, furthest: stage.position, channel: "meta_ads", paid: true, origin: adOrigin(ad) }).select("id").single()) as { id: string }).id;
+    const stages = await readStages();
+    const stage = (deals.some((deal) => deal.status === "ganho") ? reactivationStage(stages) : stagesOf(stages, "aquisicao")[0]) ?? stages[0];
+    dealId = (unwrap(await db().from("crm_deals").insert({ contact_id: contactId, funnel: "aquisicao", stage_id: stage.id, furthest: stage.position, channel: "meta_ads", paid: true, origin: adOrigin(ad) }).select("id").single()) as { id: string }).id;
   }
   unwrap(await db().from("crm_events").insert({ deal_id: dealId, kind: "anuncio", text: ad.title ?? "", data: { channel: "meta_ads", wa_id: waId, ...(again ? { again } : {}) } }));
 }

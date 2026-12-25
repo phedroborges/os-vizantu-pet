@@ -2,10 +2,11 @@
 // são inventados: nenhum existe e nada é enviado.
 import { isoDateInSaoPaulo, todayIso } from "@/lib/dates";
 import { addDays } from "@/lib/plan-schedule";
+import { funnelLabel } from "@/lib/crm/figures";
 import { previewOf } from "@/lib/crm/message";
 import { channelInfo } from "@/lib/crm/origin";
 import { normalizePhone } from "@/lib/crm/phone";
-import type { CrmActivity, CrmChat, CrmContact, CrmData, CrmDeal, CrmDetail, CrmEvent, CrmForm, CrmMessage, MessageKind, WhatsappLink } from "@/lib/crm/types";
+import type { CrmActivity, CrmChat, CrmContact, CrmData, CrmDeal, CrmDetail, CrmEvent, CrmForm, CrmFunnel, CrmMessage, CrmStage, MessageKind, WhatsappLink } from "@/lib/crm/types";
 import type { CrmReply, CrmScheduled } from "@/lib/crm/types";
 import type { CrmFiles, CrmMember } from "@/components/crm-context";
 import type { SendRequest } from "@/lib/send-request";
@@ -14,62 +15,85 @@ import { DEMO_AUDIO, DEMO_IMAGE, DEMO_VIDEO, demoFace } from "./demo-media";
 import { readDemo, writeDemo } from "./demo-store";
 
 type State = { data: CrmData; forms: Record<string, CrmForm[]>; events: Record<string, CrmEvent[]>; chats: CrmChat[]; messages: Record<string, CrmMessage[]>; replies: CrmReply[]; receiving: boolean };
-const KEY = "demo-crm-3-" + todayIso();
+const KEY = "demo-crm-5-" + todayIso();
 let serial = 0;
 const uid = () => `demo-${Date.now().toString(36)}-${++serial}`;
 const past = (days: number, hours = 0) => new Date(Date.now() - days * 86_400_000 - hours * 3_600_000).toISOString();
 
 export const DEMO_MEMBERS: CrmMember[] = [{ id: "m1", name: USUARIO.name, active: true, role: USUARIO.role }, { id: "m2", name: "Bruna Exemplo", active: true, role: USUARIO.role }, { id: "m3", name: "Leo Modelo", active: true, role: USUARIO.role }];
 
-const STAGES = [["Novo lead", 10, 1, "violet", "entrada"], ["Em conversa", 25, 3, "blue", "conversa"], ["Reunião marcada", 50, 7, "teal", "reuniao"], ["Proposta enviada", 70, 4, "amber", "proposta"], ["Contrato", 90, 5, "green", "contrato"]] as const;
+const ACQ_STAGES = [
+  ["Novo lead", 10, 1, "violet", "entrada"],
+  ["Reativação", 20, 5, "orange", "espera"],
+  ["Em conversa", 25, 3, "blue", "conversa"],
+  ["Reunião marcada", 50, 7, "teal", "reuniao"],
+  ["Proposta enviada", 70, 4, "amber", "proposta"],
+  ["Contrato", 90, 5, "green", "contrato"],
+] as const;
+const REC_STAGES = [
+  ["Pós-venda", 30, 7, "green", "foguete"],
+  ["Relacionamento", 45, 15, "teal", "conversa"],
+  ["Oferta de novos produtos", 65, 7, "violet", "proposta"],
+  ["Possível recompra", 85, 5, "amber", "negociacao"],
+] as const;
 const TAGS = [["Urgente", "red", "raio"], ["Clínica", "teal", "saude"], ["Pediu desconto", "amber", "dinheiro"], ["Indicou alguém", "pink", "coracao"], ["Decisor", "violet", "coroa"]] as const;
 const META = (campaign: string, set: string, ad: string) => ({ utm_source: "ig", utm_medium: "paid_social", utm_campaign: campaign, utm_term: set, utm_content: ad });
 
 type Line = [mine: boolean, text: string, days: number, kind?: MessageKind, more?: Partial<CrmMessage> & { answers?: number }];
-type Seed = { name: string; business?: string; types?: string[]; city: string; uf: string; stage: number; status?: CrmDeal["status"]; channel: string; origin?: Record<string, string>; month?: number; once?: number; service?: string; days: number; touched?: number; unseen?: boolean; tags?: number[]; step?: [CrmActivity["kind"], string, number, string?]; form?: "completo" | "parcial" | "desistiu"; version?: string; reason?: string; closed?: number; chat?: Line[]; owner?: string | null; closes?: number; unread?: number; team?: string; revenue?: string; pains?: string[] };
+type Seed = { name: string; business?: string; types?: string[]; city: string; uf: string; funnel?: CrmFunnel; stage: number; status?: CrmDeal["status"]; channel: string; origin?: Record<string, string>; month?: number; once?: number; service?: string; days: number; touched?: number; unseen?: boolean; tags?: number[]; step?: [CrmActivity["kind"], string, number, string?]; form?: "completo" | "parcial" | "desistiu"; version?: string; reason?: string; closed?: number; chat?: Line[]; owner?: string | null; closes?: number; unread?: number; team?: string; revenue?: string; pains?: string[] };
 const SEEDS: Seed[] = [
   { name: "Marina Exemplo", business: "Clínica Pata Azul", types: ["Clínica"], city: "Mineiros", uf: "GO", stage: 0, channel: "meta_ads", origin: META("Agenda cheia", "Donos de clínica", "Vídeo da recepção"), days: 0.1, unseen: true, form: "completo", version: "completa", team: "4 a 10", revenue: "R$ 80 mil a R$ 150 mil", pains: ["Horário vazio na agenda", "Não sei de onde vem o cliente"], owner: null, chat: [[false, "Oi! Preenchi o formulário no site agora.", 0.08]], unread: 1, tags: [1] },
   { name: "Caio Fictício", business: "Hotel Quintal dos Cães", types: ["Hotel pet", "Creche"], city: "Jataí", uf: "GO", stage: 0, channel: "google_ads", origin: { utm_source: "google", utm_medium: "cpc", utm_campaign: "busca-agencia-pet", utm_term: "agencia para hotel pet" }, days: 0.4, unseen: true, form: "completo", version: "simples" },
-  { name: "Rute Modelo", city: "Goiânia", uf: "GO", stage: 0, channel: "meta_ads", origin: META("Agenda cheia", "Donos de pet shop", "Carrossel do caderno"), days: 0.6, unseen: true, form: "parcial", version: "completa" },
-  { name: "Téo Amostra", business: "Banho do Téo", types: ["Banho e tosa"], city: "Rio Verde", uf: "GO", stage: 1, channel: "instagram", origin: { utm_source: "instagram", utm_medium: "social", utm_campaign: "institucional", utm_content: "bio" }, days: 6, touched: 5, form: "completo", version: "completa", service: "Performance", month: 1990_00, chat: [[true, "Oi, Téo! Aqui é da Vizantu Pet. Vi que você quer encher a agenda da semana.", 5.3], [false, "Isso, terça e quarta fica quase vazio", 5.2], [false, "", 5.19, "audio"], [true, "Entendi. Posso te ligar amanhã para entender melhor?", 5]] },
-  { name: "Lia Simulada", business: "Vet da Praça", types: ["Clínica"], city: "Anápolis", uf: "GO", stage: 1, channel: "indicacao", days: 3, touched: 0.2, tags: [0, 1], service: "Performance com orgânico", month: 2500_00, step: ["ligacao", "Ligar para entender a operação", 0, "15:30"], chat: [
+  { name: "Rute Modelo", city: "Goiânia", uf: "GO", stage: 1, channel: "indicacao", days: 45, touched: 4, service: "Performance", month: 1990_00, step: ["whatsapp", "Retomar contato para reativação", 0] },
+  { name: "Téo Amostra", business: "Banho do Téo", types: ["Banho e tosa"], city: "Rio Verde", uf: "GO", stage: 2, channel: "instagram", origin: { utm_source: "instagram", utm_medium: "social", utm_campaign: "institucional", utm_content: "bio" }, days: 6, touched: 5, form: "completo", version: "completa", service: "Performance", month: 1990_00, chat: [[true, "Oi, Téo! Aqui é da Vizantu Pet. Vi que você quer encher a agenda da semana.", 5.3], [false, "Isso, terça e quarta fica quase vazio", 5.2], [false, "", 5.19, "audio"], [true, "Entendi. Posso te ligar amanhã para entender melhor?", 5]] },
+  { name: "Lia Simulada", business: "Vet da Praça", types: ["Clínica"], city: "Anápolis", uf: "GO", stage: 2, channel: "indicacao", days: 3, touched: 0.2, tags: [0, 1], service: "Performance com orgânico", month: 2500_00, step: ["ligacao", "Ligar para entender a operação", 0, "15:30"], chat: [
     [false, "Bom dia! A Marta do Pet da Vila me passou o contato de vocês", 2.9], [true, "Bom dia, Lia! Que bom que a Marta indicou 😊", 2.88, "texto", { reactions: { them: "❤️" } }], [true, "Me conta: o que mais trava hoje na clínica?", 2.87],
     [false, "", 2.8, "audio"], [false, "Essa é a nossa fachada, reformamos mês passado", 2.7, "imagem"], [true, "Ficou *linda*! Dá para usar essa foto no Google.", 2.69, "texto", { answers: 4, receipt: "lida" }],
     [true, "Quer começar pequena, sem mexer no preço da consulta. Quem decide é ela e o marido.", 2.5, "nota"], [false, "", 1.2, "video"], [true, "Apresentação Vizantu Pet", 1.1, "documento"], [false, "Vou ver com calma hoje à noite", 1],
     [true, "Lia, consigo te ligar hoje às 15h30?", 0.05], [false, "Consegue sim, te espero", 0.03, "texto", { answers: 10 }],
   ], unread: 1, owner: "m2", team: "4 a 10", pains: ["Cliente que não volta (recompra)"], closes: 9 },
-  { name: "Otto Exemplo", business: "Ração & Cia do Otto", types: ["Pet shop"], city: "Uberlândia", uf: "MG", stage: 2, channel: "meta_ads", origin: META("Loja que vende todo dia", "Donos de pet shop", "Vídeo do balcão"), days: 9, touched: 1, form: "completo", version: "completa", service: "Performance", month: 1990_00, step: ["reuniao", "Reunião de diagnóstico", 1, "10:00"], owner: "m2", chat: [[false, "Boa tarde, vocês atendem Uberlândia?", 3], [true, "Atendemos o Brasil todo, Otto!", 2.9], [false, "👏👏", 2.8]] },
-  { name: "Sofia Teste", business: "Creche Focinho Feliz", types: ["Creche"], city: "Brasília", uf: "DF", stage: 3, channel: "site", origin: { utm_source: "vizantu.pet", utm_medium: "organico", utm_campaign: "marketing-para-creche" }, days: 14, touched: 2, form: "completo", version: "completa", service: "Performance anual", month: 1790_00, tags: [2], step: ["whatsapp", "Perguntar o que achou da proposta", -1], owner: "m3", closes: 3, chat: [[true, "Sofia, te mandei a proposta agora. Qualquer dúvida me chama!", 4], [false, "Recebi, vou olhar com meu sócio", 3.9]] },
-  { name: "Davi Modelo", business: "Clínica Bicho Bom", types: ["Clínica"], city: "Cuiabá", uf: "MT", stage: 4, channel: "google", days: 20, touched: 1, form: "completo", version: "simples", service: "Performance", month: 1990_00, once: 1500_00, tags: [0], step: ["tarefa", "Enviar o contrato", 2], closes: 5 },
-  { name: "Nina Fictícia", business: "Spa dos Peludos", types: ["Banho e tosa"], city: "Mineiros", uf: "GO", stage: 4, status: "ganho", closed: 2, channel: "meta_ads", origin: META("Agenda cheia", "Donos de banho e tosa", "Vídeo da recepção"), days: 18, form: "completo", version: "completa", service: "Performance", month: 1990_00, tags: [3] },
-  { name: "Ravi Amostra", business: "Pet Center Ravi", types: ["Pet shop"], city: "Catalão", uf: "GO", stage: 4, status: "ganho", closed: 9, channel: "indicacao", days: 30, service: "Performance com orgânico", month: 2500_00 },
-  { name: "Bia Simulada", business: "Mundo Animal da Bia", city: "Goiânia", uf: "GO", stage: 3, status: "perdido", reason: "Achou caro", closed: 4, channel: "meta_ads", origin: META("Loja que vende todo dia", "Donos de pet shop", "Vídeo do balcão"), days: 16, form: "completo", version: "completa", service: "Performance", month: 1990_00 },
+  { name: "Otto Exemplo", business: "Ração & Cia do Otto", types: ["Pet shop"], city: "Uberlândia", uf: "MG", stage: 3, channel: "meta_ads", origin: META("Loja que vende todo dia", "Donos de pet shop", "Vídeo do balcão"), days: 9, touched: 1, form: "completo", version: "completa", service: "Performance", month: 1990_00, step: ["reuniao", "Reunião de diagnóstico", 1, "10:00"], owner: "m2", chat: [[false, "Boa tarde, vocês atendem Uberlândia?", 3], [true, "Atendemos o Brasil todo, Otto!", 2.9], [false, "👏👏", 2.8]] },
+  { name: "Sofia Teste", business: "Creche Focinho Feliz", types: ["Creche"], city: "Brasília", uf: "DF", stage: 4, channel: "site", origin: { utm_source: "vizantu.pet", utm_medium: "organico", utm_campaign: "marketing-para-creche" }, days: 14, touched: 2, form: "completo", version: "completa", service: "Performance anual", month: 1790_00, tags: [2], step: ["whatsapp", "Perguntar o que achou da proposta", -1], owner: "m3", closes: 3, chat: [[true, "Sofia, te mandei a proposta agora. Qualquer dúvida me chama!", 4], [false, "Recebi, vou olhar com meu sócio", 3.9]] },
+  { name: "Davi Modelo", business: "Clínica Bicho Bom", types: ["Clínica"], city: "Cuiabá", uf: "MT", stage: 5, channel: "google", days: 20, touched: 1, form: "completo", version: "simples", service: "Performance", month: 1990_00, once: 1500_00, tags: [0], step: ["tarefa", "Enviar o contrato", 2], closes: 5 },
+  { name: "Clara Exemplo", business: "Pet da Clara", types: ["Pet shop", "Banho e tosa"], city: "Mineiros", uf: "GO", funnel: "recorrencia", stage: 0, channel: "indicacao", days: 25, touched: 1, service: "Performance com orgânico", month: 2500_00, step: ["whatsapp", "Fazer check-in de pós-venda", 1] },
+  { name: "Nina Fictícia", business: "Spa dos Peludos", types: ["Banho e tosa"], city: "Mineiros", uf: "GO", stage: 5, status: "ganho", closed: 2, channel: "meta_ads", origin: META("Agenda cheia", "Donos de banho e tosa", "Vídeo da recepção"), days: 18, form: "completo", version: "completa", service: "Performance", month: 1990_00, tags: [3] },
+  { name: "Nina Fictícia", business: "Spa dos Peludos", types: ["Banho e tosa"], city: "Mineiros", uf: "GO", funnel: "recorrencia", stage: 1, channel: "meta_ads", days: 2, touched: 1, service: "Performance", month: 1990_00, step: ["reuniao", "Apresentar resultados do mês", 4] },
+  { name: "Ravi Amostra", business: "Pet Center Ravi", types: ["Pet shop"], city: "Catalão", uf: "GO", stage: 5, status: "ganho", closed: 9, channel: "indicacao", days: 30, service: "Performance com orgânico", month: 2500_00 },
+  { name: "Ravi Amostra", business: "Pet Center Ravi", types: ["Pet shop"], city: "Catalão", uf: "GO", funnel: "recorrencia", stage: 2, channel: "indicacao", days: 9, touched: 2, service: "Performance com orgânico", month: 2500_00, step: ["reuniao", "Apresentar novo serviço/upgrade", 2] },
+  { name: "Bia Simulada", business: "Mundo Animal da Bia", city: "Goiânia", uf: "GO", stage: 4, status: "perdido", reason: "Achou caro", closed: 4, channel: "meta_ads", origin: META("Loja que vende todo dia", "Donos de pet shop", "Vídeo do balcão"), days: 16, form: "completo", version: "completa", service: "Performance", month: 1990_00 },
   { name: "Igor Teste", city: "Trindade", uf: "GO", stage: 0, status: "perdido", reason: "Não era o que procurava", closed: 3, channel: "google_ads", origin: { utm_source: "google", utm_medium: "cpc", utm_campaign: "busca-agencia-pet" }, days: 3, form: "desistiu", version: "completa" },
 ];
 
 function seed(): State {
-  const stages = STAGES.map(([name, chance, staleDays, color, icon], index) => ({ id: `etapa-${index + 1}`, name, position: index + 1, chance, staleDays, color, icon }));
+  const acqStages: CrmStage[] = ACQ_STAGES.map(([name, chance, staleDays, color, icon], index) => ({ id: `etapa-a-${index + 1}`, funnel: "aquisicao", name, position: index + 1, chance, staleDays, color, icon }));
+  const recStages: CrmStage[] = REC_STAGES.map(([name, chance, staleDays, color, icon], index) => ({ id: `etapa-r-${index + 1}`, funnel: "recorrencia", name, position: index + 1, chance, staleDays, color, icon }));
+  const stages = [...acqStages, ...recStages];
   const tags = TAGS.map(([name, color, icon], index) => ({ id: `tag-${index}`, name, color, icon }));
   const state: State = { data: { stages, tags, deals: [], settings: { lostReasons: ["Achou caro", "Parou de responder", "Fechou com outra agência", "Não é o momento", "Não é do nosso perfil", "Não era o que procurava"], goalCents: 6000_00, defaultOwnerId: "m1" }, unread: 0, scheduled: [] }, forms: {}, events: {}, chats: [], messages: {}, replies: [{ id: "pronta-1", title: "Primeiro contato", text: "Oi, {nome}! Aqui é da Vizantu Pet. Vi que você quer trazer mais clientes para {negocio}. Posso te fazer três perguntas rápidas?" }, { id: "pronta-2", title: "Marcar reunião", text: "Perfeito, {nome}! Tenho amanhã às 10h ou às 15h. Qual fica melhor?" }, { id: "pronta-3", title: "Retomar", text: "Oi, {nome}, tudo bem? Conseguiu olhar o que te mandei?" }], receiving: true };
+  const contacts = new Map<string, CrmContact>();
   SEEDS.forEach((item, index) => {
     const id = `lead-${index}`;
     const createdAt = past(item.days);
-    const contact: CrmContact = { id: `contato-${index}`, name: item.name, phone: `55649000000${String(index).padStart(2, "0")}`, email: `${item.name.split(" ")[0].toLowerCase()}@exemplo.com`, instagram: null, business: item.business ?? null, businessTypes: item.types ?? [], city: item.city, uf: item.uf, team: item.team ?? null, revenue: item.revenue ?? null, pains: item.pains ?? [], createdAt };
+    const contactKey = item.name.toLowerCase();
+    const contact: CrmContact = contacts.get(contactKey) ?? { id: `contato-${index}`, name: item.name, phone: `55649000000${String(index).padStart(2, "0")}`, email: `${item.name.split(" ")[0].toLowerCase()}@exemplo.com`, instagram: null, business: item.business ?? null, businessTypes: item.types ?? [], city: item.city, uf: item.uf, team: item.team ?? null, revenue: item.revenue ?? null, pains: item.pains ?? [], createdAt };
+    contacts.set(contactKey, contact);
     const closedAt = item.closed === undefined ? null : past(item.closed);
-    const stage = stages[item.stage];
+    const funnel: CrmFunnel = item.funnel ?? "aquisicao";
+    const pool = funnel === "recorrencia" ? recStages : acqStages;
+    const stage = pool[item.stage] ?? pool[0];
     const { paid } = channelInfo(item.channel);
     const origin = item.origin ?? {};
     const form: CrmForm | null = item.form ? { id: `form-${index}`, version: item.version!, state: item.form, step: item.form === "parcial" ? 3 : item.version === "simples" ? 1 : 8, total: item.version === "simples" ? 1 : 8, stepId: null, channel: item.channel, paid, origin, page: item.version === "simples" ? "https://lps.vizantu.pet/" : "https://lp.vizantu.pet/", createdAt, answers: { nome: item.name, whatsapp: contact.phone, email: item.form === "completo" && item.version === "completa" ? contact.email : undefined, negocio: item.business, tipo: item.types ?? [], cidade: item.city, uf: item.uf, funcionarios: item.team, problemas: item.pains ?? [], faturamento: item.revenue, ciente: item.form === "completo" && item.version === "completa" ? "Entendi, quero conversar" : undefined } } : null;
     const activities: CrmActivity[] = item.step ? [{ id: `passo-${index}`, dealId: id, kind: item.step[0], title: item.step[1], dueOn: item.step[2] < 0 ? isoDateInSaoPaulo(Date.now() + item.step[2] * 86_400_000) : addDays(todayIso(), item.step[2]), dueTime: item.step[3] ?? null, doneAt: null }] : [];
-    state.data.deals.push({ id, contactId: contact.id, contact, stageId: stage.id, furthest: stage.position, status: item.status ?? "aberto", service: item.service ?? null, monthCents: item.month ?? 0, onceCents: item.once ?? 0, months: item.service ? 3 : null, ownerId: item.owner === undefined ? "m1" : item.owner, expectedOn: item.closes ? addDays(todayIso(), item.closes) : null, chat: null, lostReason: item.reason ?? null, lostNote: null, closedAt, stageSince: past(item.touched ?? item.days), touchedAt: past(item.touched ?? item.closed ?? item.days), seenAt: item.unseen ? null : createdAt, channel: item.channel, paid, origin, projectId: null, createdAt, tagIds: (item.tags ?? []).map((tag) => `tag-${tag}`), form: form && { state: form.state, step: form.step, total: form.total, version: form.version }, activities });
+    state.data.deals.push({ id, contactId: contact.id, contact, funnel, stageId: stage.id, furthest: stage.position, status: item.status ?? "aberto", service: item.service ?? null, monthCents: item.month ?? 0, onceCents: item.once ?? 0, months: item.service ? 3 : null, ownerId: item.owner === undefined ? "m1" : item.owner, expectedOn: item.closes ? addDays(todayIso(), item.closes) : null, chat: null, lostReason: item.reason ?? null, lostNote: null, closedAt, stageSince: past(item.touched ?? item.days), touchedAt: past(item.touched ?? item.closed ?? item.days), seenAt: item.unseen ? null : createdAt, channel: item.channel, paid, origin, projectId: null, createdAt, tagIds: (item.tags ?? []).map((tag) => `tag-${tag}`), form: form && { state: form.state, step: form.step, total: form.total, version: form.version }, activities });
     state.forms[id] = form ? [form] : [];
     const event = (kind: string, text: string, createdAt: string, data = {}): CrmEvent => ({ id: uid(), kind, text, data, memberId: kind === "entrou" || kind === "formulario" ? null : "m1", createdAt });
     state.events[id] = [
-      ...(item.status === "ganho" ? [event("ganhou", "", closedAt!, { month: item.month, once: item.once ?? 0 })] : item.status === "perdido" ? [event("perdeu", item.reason!, closedAt!, { auto: item.form === "desistiu" })] : []),
-      ...(item.stage > 1 ? [event("nota", "Atende duas cidades e já tentou outra agência. Quer começar pelo WhatsApp.", past(item.days * 0.4))] : []),
-      ...(item.stage ? [event("etapa", stage.name, past(item.days * 0.5), { from: stages[item.stage - 1].name })] : []),
+      ...(item.status === "ganho" ? [event("ganhou", "", closedAt!, { month: item.month, once: item.once ?? 0, funnel })] : item.status === "perdido" ? [event("perdeu", item.reason!, closedAt!, { auto: item.form === "desistiu", funnel })] : []),
+      ...(item.stage > 1 && funnel === "aquisicao" ? [event("nota", "Atende duas cidades e já tentou outra agência. Quer começar pelo WhatsApp.", past(item.days * 0.4))] : []),
+      ...(item.stage && pool[item.stage - 1] ? [event("etapa", stage.name, past(item.days * 0.5), { from: pool[item.stage - 1].name })] : []),
       ...(item.form === "completo" ? [event("formulario", "", createdAt, { form_id: form!.id })] : []),
-      event(form ? "entrou" : "criou", "", createdAt, form ? { form_id: form.id, channel: item.channel, version: form.version } : {}),
+      event(funnel === "recorrencia" ? "entrou" : form ? "entrou" : "criou", funnel === "recorrencia" ? "Passou para Recorrência após venda fechada" : "", createdAt, funnel === "recorrencia" ? { funnel: "recorrencia" } : form ? { form_id: form.id, channel: item.channel, version: form.version } : {}),
     ];
     if (item.chat) addChat(state, `conversa-${index}`, contact.phone, contact.name, contact.id, item.chat, item.unread ?? 0);
   });
@@ -112,7 +136,7 @@ function create(state: State, body: Record<string, unknown>): Lead {
   const at = data.stages.find((item) => item.id === body.stageId) ?? data.stages[0];
   const channel = String(body.channel ?? "direto");
   const status = (body.status as CrmDeal["status"]) ?? "aberto";
-  data.deals.unshift({ id, contactId: contact.id, contact, stageId: at.id, furthest: at.position, status, service: (body.service as string) || null, monthCents: Number(body.monthCents) || 0, onceCents: Number(body.onceCents) || 0, months: (body.months as number) ?? null, expectedOn: null, lostReason: null, lostNote: null, closedAt: status === "aberto" ? null : createdAt, stageSince: past(0), touchedAt: past(0), seenAt: past(0), channel, paid: channelInfo(channel).paid, origin: {}, projectId: null, createdAt, ownerId: (body.ownerId as string) ?? null, tagIds: (body.tagIds as string[]) ?? [], chat: null, form: null, activities: [] });
+  data.deals.unshift({ id, contactId: contact.id, contact, funnel: at.funnel, stageId: at.id, furthest: at.position, status, service: (body.service as string) || null, monthCents: Number(body.monthCents) || 0, onceCents: Number(body.onceCents) || 0, months: (body.months as number) ?? null, expectedOn: null, lostReason: null, lostNote: null, closedAt: status === "aberto" ? null : createdAt, stageSince: past(0), touchedAt: past(0), seenAt: past(0), channel, paid: channelInfo(channel).paid, origin: {}, projectId: null, createdAt, ownerId: (body.ownerId as string) ?? null, tagIds: (body.tagIds as string[]) ?? [], chat: null, form: null, activities: [] });
   if (chat) chat.contactId = contact.id;
   const event = (kind: string, text = "", extra = {}) => (state.events[id] ??= []).push({ id: uid(), kind, text, data: extra, memberId: "m1", createdAt: past(0) });
   event("criou", "", { chat: Boolean(chat), imported: Boolean(body.imported) });
@@ -199,7 +223,7 @@ export const crmRequest: SendRequest = async (url, init) => {
     if (!deal) return fail("Este lead não existe mais.", 404);
     const forms = state.forms[dealId] ?? [];
     const detail: CrmDetail = {
-      deal, forms, others: data.deals.filter((item) => item.contactId === deal.contactId && item.id !== dealId).map(({ id, status, service, createdAt }) => ({ id, status, service, createdAt })),
+      deal, forms, others: data.deals.filter((item) => item.contactId === deal.contactId && item.id !== dealId).map(({ id, funnel, status, service, createdAt }) => ({ id, funnel, status, service, createdAt })),
       consents: forms.map((form) => ({ id: form.id, text: "Autorizo a Vizantu a falar comigo pelo WhatsApp sobre o meu negócio.", policy: null, policyVersion: "exemplo", acceptedAt: form.createdAt, place: "formulario", page: form.page, browser: null, ip: "203.0.113.10", receivedAt: form.createdAt })),
       events: [...(state.events[dealId] ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), chatId: state.chats.find((chat) => chat.contactId === deal.contactId)?.id ?? null,
     };
@@ -222,10 +246,42 @@ export const crmRequest: SendRequest = async (url, init) => {
     case "resposta": { const old = state.replies.find((item) => item.id === body.replyId); if (old) Object.assign(old, { title: body.title, text: body.text }); else state.replies.push({ id: uid(), title: body.title, text: body.text }); return ok(); }
     case "apagarResposta": state.replies = state.replies.filter((item) => item.id !== body.replyId); return ok();
     case "visto": deal!.seenAt = past(0); return ok();
-    case "mover": log(deal!.id, "etapa", stage!.name, { from: data.stages.find((item) => item.id === deal!.stageId)?.name }); Object.assign(deal!, { stageId: stage!.id, stageSince: past(0), furthest: Math.max(deal!.furthest, stage!.position), seenAt: deal!.seenAt ?? past(0) }); return ok();
-    case "ganhar": Object.assign(deal!, { status: "ganho", monthCents: body.monthCents, onceCents: body.onceCents, months: body.months, service: body.service || null, closedAt: `${body.closedOn}T15:00:00.000Z` }); log(deal!.id, "ganhou", "", { month: body.monthCents, once: body.onceCents }); return ok();
-    case "perder": Object.assign(deal!, { status: "perdido", lostReason: body.reason, lostNote: body.note || null, closedAt: past(0) }); log(deal!.id, "perdeu", body.reason, { note: body.note }); return ok();
-    case "reabrir": Object.assign(deal!, { status: "aberto", lostReason: null, lostNote: null, closedAt: null, stageSince: past(0) }); log(deal!.id, "reabriu"); return ok();
+    case "mover": if (deal!.funnel !== stage!.funnel) return fail(deal!.funnel === "aquisicao" ? "Para ir para a Recorrência, marque como vendido." : "Para voltar para a Aquisição, marque que perdeu o cliente."); log(deal!.id, "etapa", stage!.name, { from: data.stages.find((item) => item.id === deal!.stageId)?.name, ...(deal!.funnel !== stage!.funnel ? { funnel: stage!.funnel } : {}) }); Object.assign(deal!, { funnel: stage!.funnel, stageId: stage!.id, stageSince: past(0), furthest: deal!.funnel !== stage!.funnel ? stage!.position : Math.max(deal!.furthest, stage!.position), seenAt: deal!.seenAt ?? past(0) }); return ok();
+    case "ganhar": {
+      const recompra = deal!.funnel === "recorrencia";
+      Object.assign(deal!, { status: "ganho", monthCents: body.monthCents, onceCents: body.onceCents, months: body.months, service: body.service || null, closedAt: `${body.closedOn}T15:00:00.000Z` });
+      log(deal!.id, "ganhou", recompra ? "Recompra / nova venda" : "", { month: body.monthCents, once: body.onceCents, funnel: deal!.funnel, ...(recompra ? { recompra: true } : {}) });
+      const posVenda = data.stages.find((item) => item.funnel === "recorrencia");
+      if (posVenda && !data.deals.some((item) => item.contactId === deal!.contactId && item.funnel === "recorrencia" && item.status === "aberto")) {
+        const nextId = uid();
+        data.deals.unshift({ ...deal!, id: nextId, funnel: "recorrencia", onceCents: 0, stageId: posVenda.id, furthest: posVenda.position, status: "aberto", closedAt: null, lostReason: null, lostNote: null, stageSince: past(0), touchedAt: past(0), seenAt: past(0), createdAt: past(0), activities: [] });
+        log(nextId, "entrou", recompra ? "Voltou para Pós-venda após nova venda" : "Passou para Recorrência após venda fechada", { funnel: "recorrencia", fromDealId: deal!.id, recompra });
+        return ok({ nextDealId: nextId, nextFunnel: "recorrencia", nextStageName: posVenda.name });
+      }
+      return ok();
+    }
+    case "perder": {
+      Object.assign(deal!, { status: "perdido", lostReason: body.reason, lostNote: body.note || null, closedAt: past(0) });
+      log(deal!.id, "perdeu", body.reason, { funnel: deal!.funnel, note: body.note });
+      if (deal!.funnel === "recorrencia") {
+        const acq = data.stages.filter((item) => item.funnel === "aquisicao");
+        const reactivate = acq.find((item) => /reativa/i.test(item.name)) ?? acq[0];
+        if (reactivate && !data.deals.some((item) => item.contactId === deal!.contactId && item.funnel === "aquisicao" && item.status === "aberto")) {
+          const nextId = uid();
+          data.deals.unshift({ ...deal!, id: nextId, funnel: "aquisicao", channel: "reativacao", paid: false, origin: {}, stageId: reactivate.id, furthest: reactivate.position, status: "aberto", closedAt: null, lostReason: null, lostNote: null, stageSince: past(0), touchedAt: past(0), seenAt: past(0), createdAt: past(0), activities: [] });
+          log(nextId, "entrou", `Saiu da Recorrência (${body.reason}) · em Reativação`, { funnel: "aquisicao", fromDealId: deal!.id, reativacao: true });
+          return ok({ nextDealId: nextId, nextFunnel: "aquisicao", nextStageName: reactivate.name });
+        }
+      }
+      return ok();
+    }
+    case "reabrir": {
+      const open = data.deals.filter((item) => item.contactId === deal!.contactId && item.id !== deal!.id && item.status === "aberto");
+      const untouched = open.every((item) => state.events[item.id]?.length === 1 && state.events[item.id][0].data.fromDealId === deal!.id && !item.activities.length);
+      if (!untouched) return fail(`Esta pessoa já está em aberto na ${funnelLabel(open[0].funnel)}. Continue por lá.`);
+      data.deals = data.deals.filter((item) => !open.includes(item));
+      Object.assign(deal!, { status: "aberto", lostReason: null, lostNote: null, closedAt: null, stageSince: past(0) }); log(deal!.id, "reabriu"); return ok();
+    }
     case "editarNegocio": Object.assign(deal!, body.patch); return ok();
     case "editarContato": for (const item of data.deals) if (item.contactId === body.contactId) Object.assign(item.contact, body.patch, "phone" in body.patch ? { phone: normalizePhone(body.patch.phone) } : {}); return ok();
     case "etiquetas": deal!.tagIds = body.tagIds; return ok();
@@ -241,9 +297,11 @@ export const crmRequest: SendRequest = async (url, init) => {
     case "concluir": { const step = deal!.activities.find((item) => item.id === body.activityId)!; step.doneAt = body.done === false ? null : past(0); if (step.doneAt) log(deal!.id, "fez", step.title, { kind: step.kind }); return ok(); }
     case "apagarAtividade": deal!.activities = deal!.activities.filter((item) => item.id !== body.activityId); return ok();
     case "funil": {
-      const next = body.stages.map((item: { id?: string; name: string; chance: number; staleDays: number | null }, index: number) => ({ ...item, id: item.id ?? uid(), position: index + 1 }));
-      for (const item of data.deals) if (!next.some((one: { id: string }) => one.id === item.stageId)) item.stageId = next[0].id;
-      data.stages = next;
+      const target: CrmFunnel = body.funnel === "recorrencia" ? "recorrencia" : "aquisicao";
+      const next: CrmStage[] = body.stages.map((item: { id?: string; name: string; chance: number; staleDays: number | null; color: CrmStage["color"]; icon: CrmStage["icon"] }, index: number) => ({ ...item, id: item.id ?? uid(), funnel: target, position: index + 1 }));
+      const kept = data.stages.filter((item) => item.funnel !== target);
+      for (const item of data.deals) if (item.funnel === target && !next.some((one) => one.id === item.stageId)) item.stageId = next[0].id;
+      data.stages = target === "aquisicao" ? [...next, ...kept] : [...kept, ...next];
       data.settings = { lostReasons: body.lostReasons.filter(Boolean), goalCents: body.goalCents, defaultOwnerId: body.defaultOwnerId };
       return ok();
     }

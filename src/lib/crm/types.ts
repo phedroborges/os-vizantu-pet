@@ -1,6 +1,12 @@
 import type { LookColor, StageIconId, TagIconId } from "./looks";
 
-export type CrmStage = { id: string; name: string; position: number; chance: number; staleDays: number | null; color: LookColor; icon: StageIconId };
+export type CrmFunnel = "aquisicao" | "recorrencia";
+export const CRM_FUNNELS: { id: CrmFunnel; label: string; hint: string }[] = [
+  { id: "aquisicao", label: "Aquisição", hint: "Novos leads e reativação de ex-clientes até fechar venda." },
+  { id: "recorrencia", label: "Recorrência", hint: "Clientes ativos: pós-venda, relacionamento, oferta e recompra." },
+];
+
+export type CrmStage = { id: string; funnel: CrmFunnel; name: string; position: number; chance: number; staleDays: number | null; color: LookColor; icon: StageIconId };
 export type CrmTag = { id: string; name: string; color: LookColor; icon: TagIconId };
 export type DealStatus = "aberto" | "ganho" | "perdido";
 export type ActivityKind = "tarefa" | "whatsapp" | "ligacao" | "reuniao" | "email";
@@ -23,7 +29,7 @@ export type CrmForm = {
 };
 
 export type CrmDeal = {
-  id: string; contactId: string; contact: CrmContact; stageId: string; furthest: number; status: DealStatus;
+  id: string; contactId: string; contact: CrmContact; funnel: CrmFunnel; stageId: string; furthest: number; status: DealStatus;
   service: string | null; monthCents: number; onceCents: number; months: number | null; expectedOn: string | null;
   lostReason: string | null; lostNote: string | null; closedAt: string | null;
   stageSince: string; touchedAt: string; seenAt: string | null;
@@ -46,7 +52,7 @@ export type CrmData = {
   /** Mensagens agendadas que ainda não saíram, de todas as conversas. */
   scheduled: CrmScheduled[];
 };
-export type CrmDetail = { deal: CrmDeal; others: { id: string; status: DealStatus; service: string | null; createdAt: string }[]; forms: CrmForm[]; consents: CrmConsent[]; events: CrmEvent[]; chatId: string | null };
+export type CrmDetail = { deal: CrmDeal; others: { id: string; funnel: CrmFunnel; status: DealStatus; service: string | null; createdAt: string }[]; forms: CrmForm[]; consents: CrmConsent[]; events: CrmEvent[]; chatId: string | null };
 
 export type MessageKind = "texto" | "imagem" | "video" | "audio" | "documento" | "figurinha" | "contato" | "local" | "outro" | "apagada" | "nota";
 export type MessageMedia = { mime?: string; name?: string; seconds?: number; voice?: boolean; size?: number };

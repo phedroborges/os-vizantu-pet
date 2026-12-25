@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attention, centsFrom, flows, forecast, heat, results, stalledDays, suggestions, timeline, toCsv } from "@/lib/crm/figures";
+import { attention, centsFrom, flows, forecast, funnelStages, nextStage, heat, results, stalledDays, suggestions, timeline, toCsv } from "@/lib/crm/figures";
 import { limiter, readForm } from "@/lib/crm/form";
 import { historyMessages, readAccountMessage, readMessage, readReceipt } from "@/lib/crm/message";
 import { adOrigin, buildLink, channelOf, cleanOrigin, LINKS, slug } from "@/lib/crm/origin";
@@ -130,11 +130,12 @@ describe("mensagem do WhatsApp", () => {
   });
 });
 
-const stages: CrmStage[] = [{ id: "s1", name: "Novo", position: 1, chance: 10, staleDays: 1, color: "violet", icon: "entrada" }, { id: "s2", name: "Reunião", position: 2, chance: 50, staleDays: 7, color: "amber", icon: "reuniao" }];
+const stages: CrmStage[] = [{ id: "s1", funnel: "aquisicao", name: "Novo", position: 1, chance: 10, staleDays: 1, color: "violet", icon: "entrada" }, { id: "s2", funnel: "aquisicao", name: "Reunião", position: 2, chance: 50, staleDays: 7, color: "amber", icon: "reuniao" }];
+const recStages: CrmStage[] = [{ id: "r1", funnel: "recorrencia", name: "Pós-venda", position: 1, chance: 30, staleDays: 7, color: "green", icon: "foguete" }, { id: "r2", funnel: "recorrencia", name: "Possível recompra", position: 2, chance: 85, staleDays: 5, color: "amber", icon: "negociacao" }];
 const NOW = Date.parse("2026-12-24T15:00:00Z");
 const deal = (over: Partial<CrmDeal>): CrmDeal => ({
   id: "d", contactId: "c", contact: { id: "c", name: "Ana", phone: null, email: null, instagram: null, business: null, businessTypes: [], city: null, uf: null, team: null, revenue: null, pains: [], createdAt: "" },
-  stageId: "s1", furthest: 1, status: "aberto", service: null, monthCents: 100000, onceCents: 0, months: null, expectedOn: null, lostReason: null, lostNote: null, closedAt: null,
+  funnel: "aquisicao", stageId: "s1", furthest: 1, status: "aberto", service: null, monthCents: 100000, onceCents: 0, months: null, expectedOn: null, lostReason: null, lostNote: null, closedAt: null,
   stageSince: "2026-12-20T12:00:00Z", touchedAt: "2026-12-20T12:00:00Z", seenAt: "2026-12-20T12:00:00Z", channel: "direto", paid: false, origin: {}, projectId: null, createdAt: "2026-12-20T12:00:00Z", tagIds: [], ownerId: null, chat: null, form: null, activities: [], ...over,
 });
 const step = (dueOn: string) => ({ id: "a", dealId: "d", kind: "ligacao" as const, title: "Ligar", dueOn, dueTime: null, doneAt: null });
@@ -192,6 +193,25 @@ describe("contas", () => {
   });
   it("a planilha não executa nada que veio do formulário", () => {
     expect(toCsv([['=1+1', 'a"b']])).toBe('\ufeff"\'=1+1";"a""b"');
+  });
+  it("separa etapas e resultados entre Aquisição e Recorrência e sugere passos do ciclo", () => {
+    const allStages = [...stages, ...recStages];
+    expect(funnelStages(allStages, "aquisicao").map((item) => item.id)).toEqual(["s1", "s2"]);
+    expect(funnelStages(allStages, "recorrencia").map((item) => item.id)).toEqual(["r1", "r2"]);
+    expect(suggestions(recStages[0])[0].title).toContain("pós-venda");
+    expect(suggestions({ id: "rx", funnel: "aquisicao", name: "Reativação", position: 2, chance: 20, staleDays: 5, color: "orange", icon: "espera" })[0].title).toContain("reativação");
+    const mixed = [
+      deal({ id: "a1", funnel: "aquisicao", stageId: "s1", status: "ganho", closedAt: "2026-12-24T12:00:00Z" }),
+      deal({ id: "r1", funnel: "recorrencia", stageId: "r1", status: "aberto" }),
+    ];
+    const acq = results(mixed, allStages, { from: "2026-12-01", to: "2026-12-31" }, "aquisicao");
+    const rec = results(mixed, allStages, { from: "2026-12-01", to: "2026-12-31" }, "recorrencia");
+    expect([acq.arrived, acq.won.count, rec.arrived, rec.won.count]).toEqual([1, 1, 1, 0]);
+    expect(rec.funnel.at(-1)?.label).toBe("Recomprou");
+    const back = { ...stages[1], id: "volta", name: "Reativação", position: 2 };
+    const full = [stages[0], back, { ...stages[1], position: 3 }, ...recStages];
+    expect([nextStage(full, stages[0])?.id, nextStage(full, back)?.id, nextStage(full, recStages[1])]).toEqual(["s2", "s2", undefined]);
+    expect(results(mixed, full, { from: null, to: null }, "aquisicao").funnel.map((item) => item.id)).toEqual(["s1", "s2", "ganho"]);
   });
 });
 

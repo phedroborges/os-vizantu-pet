@@ -1,6 +1,15 @@
 // As contas do CRM. Nenhuma tela soma nada por conta própria.
 import { isoDateInSaoPaulo } from "@/lib/dates";
-import type { ActivityKind, CrmActivity, CrmContact, CrmDeal, CrmStage } from "./types";
+import type { ActivityKind, CrmActivity, CrmContact, CrmDeal, CrmFunnel, CrmStage } from "./types";
+
+export const funnelStages = (stages: CrmStage[], funnel: CrmFunnel) =>
+  stages.filter((stage) => stage.funnel === funnel).sort((a, b) => a.position - b.position);
+/** Reativação é porta de entrada de ex-cliente, não degrau: lead novo não passa por ela. */
+export const isReactivation = (stage: Pick<CrmStage, "funnel" | "name">) => stage.funnel === "aquisicao" && /reativa/i.test(stage.name);
+/** A etapa para onde o negócio avança. */
+export const nextStage = (stages: CrmStage[], stage: CrmStage) =>
+  funnelStages(stages, stage.funnel).find((item) => item.position > stage.position && !isReactivation(item));
+export const funnelLabel = (funnel: CrmFunnel) => (funnel === "recorrencia" ? "Recorrência" : "Aquisição");
 
 const DAY = 86_400_000;
 export const daysSince = (iso: string, now = Date.now()) => Math.max(0, Math.floor((now - Date.parse(iso)) / DAY));
@@ -61,8 +70,26 @@ const NEXT: Partial<Record<CrmStage["icon"], Suggestion[]>> = {
   espera: [{ kind: "whatsapp", title: "Perguntar se é um bom momento", inDays: 7 }, { kind: "whatsapp", title: "Mandar uma novidade", inDays: 15 }],
 };
 /** Os próximos passos que fazem sentido na etapa, prontos para um clique. */
-export const suggestions = (stage: CrmStage | undefined): Suggestion[] =>
-  (stage && NEXT[stage.icon]) ?? [{ kind: "whatsapp", title: "Falar no WhatsApp", inDays: 1 }, { kind: "ligacao", title: "Ligar", inDays: 1 }, { kind: "tarefa", title: "Preparar o próximo passo", inDays: 1 }];
+export const suggestions = (stage: CrmStage | undefined): Suggestion[] => {
+  if (stage?.funnel === "recorrencia") {
+    if (/p[oó]s/i.test(stage.name) || stage.icon === "foguete") {
+      return [{ kind: "whatsapp", title: "Fazer check-in de pós-venda", inDays: 2 }, { kind: "ligacao", title: "Conferir satisfação com início", inDays: 3 }, { kind: "reuniao", title: "Alinhar primeiras entregas", inDays: 5 }];
+    }
+    if (/relaciona/i.test(stage.name) || stage.icon === "conversa") {
+      return [{ kind: "reuniao", title: "Apresentar resultados do mês", inDays: 7 }, { kind: "whatsapp", title: "Mandar mensagem de relacionamento", inDays: 5 }, { kind: "ligacao", title: "Checar se está tudo bem", inDays: 7 }];
+    }
+    if (/oferta|novos|produto/i.test(stage.name) || stage.icon === "proposta") {
+      return [{ kind: "reuniao", title: "Apresentar novo serviço/upgrade", inDays: 2 }, { kind: "tarefa", title: "Montar oferta de novo produto", inDays: 1 }, { kind: "whatsapp", title: "Perguntar interesse no novo produto", inDays: 2 }];
+    }
+    if (/recompra|renova/i.test(stage.name) || stage.icon === "negociacao") {
+      return [{ kind: "ligacao", title: "Fechar condições da recompra", inDays: 1 }, { kind: "whatsapp", title: "Enviar proposta de recompra", inDays: 1 }, { kind: "tarefa", title: "Preparar novo contrato", inDays: 1 }];
+    }
+  }
+  if (stage && isReactivation(stage)) {
+    return [{ kind: "whatsapp", title: "Retomar contato para reativação", inDays: 1 }, { kind: "ligacao", title: "Ligar para saber como está o negócio", inDays: 2 }, { kind: "whatsapp", title: "Mandar novidade ou case recente", inDays: 5 }];
+  }
+  return (stage && NEXT[stage.icon]) ?? [{ kind: "whatsapp", title: "Falar no WhatsApp", inDays: 1 }, { kind: "ligacao", title: "Ligar", inDays: 1 }, { kind: "tarefa", title: "Preparar o próximo passo", inDays: 1 }];
+};
 
 export type Heat = { level: "quente" | "morno" | "frio"; reasons: { good: boolean; text: string }[] };
 /** Quanto vale correr atrás agora. São sinais simples, e a tela mostra quais
@@ -80,7 +107,7 @@ export function heat(deal: CrmDeal, now = Date.now()): Heat {
   else if (deal.chat?.lastAt && quiet! < 3) signs.push([true, 1, "Conversa em andamento"]);
   else if (deal.chat?.lastAt && deal.chat.lastMine && quiet! >= 3) signs.push([false, -1, `Sem responder há ${quiet} dias`]);
   if (openActivities(deal).some((item) => item.kind === "reuniao")) signs.push([true, 2, "Tem reunião marcada"]);
-  if (deal.furthest >= 4) signs.push([true, 1, "Já avançou no funil"]);
+  if (deal.furthest >= (deal.funnel === "aquisicao" ? 5 : 4)) signs.push([true, 1, "Já avançou no funil"]);
   const still = daysSince(deal.touchedAt, now);
   if (still >= 7) signs.push([false, -2, `Nada aconteceu nos últimos ${still} dias`]);
   const total = signs.reduce((sum, [, points]) => sum + points, 0);
@@ -156,17 +183,19 @@ function table(deals: CrmDeal[], key: (deal: CrmDeal) => string): Row[] {
   return [...rows.values()].sort((a, b) => b.month + b.once - (a.month + a.once) || b.won - a.won || b.leads - a.leads || a.id.localeCompare(b.id));
 }
 
-export function results(deals: CrmDeal[], stages: CrmStage[], period: Period) {
+export function results(deals: CrmDeal[], stages: CrmStage[], period: Period, funnel?: CrmFunnel) {
+  const scopedDeals = funnel ? deals.filter((deal) => deal.funnel === funnel) : deals;
+  const scopedStages = funnel ? funnelStages(stages, funnel) : stages;
   // Funil e origem olham quem CHEGOU no período; venda e perda, quem FECHOU nele.
-  const arrived = deals.filter((deal) => inPeriod(deal.createdAt, period));
-  const won = deals.filter((deal) => deal.status === "ganho" && inPeriod(deal.closedAt, period));
-  const lost = deals.filter((deal) => deal.status === "perdido" && inPeriod(deal.closedAt, period));
-  const last = Math.max(0, ...stages.map((stage) => stage.position));
-  const reached = (deal: CrmDeal) => (deal.status === "ganho" ? last + 1 : Math.max(deal.furthest, stages.find((stage) => stage.id === deal.stageId)?.position ?? 1));
-  const first = Math.min(...stages.map((stage) => stage.position));
-  const funnel = [
-    ...stages.map((stage) => ({ id: stage.id, label: stage.name, count: stage.position === first ? arrived.length : arrived.filter((deal) => reached(deal) >= stage.position).length })),
-    { id: "ganho", label: "Fechou", count: arrived.filter((deal) => deal.status === "ganho").length },
+  const arrived = scopedDeals.filter((deal) => inPeriod(deal.createdAt, period));
+  const won = scopedDeals.filter((deal) => deal.status === "ganho" && inPeriod(deal.closedAt, period));
+  const lost = scopedDeals.filter((deal) => deal.status === "perdido" && inPeriod(deal.closedAt, period));
+  const last = Math.max(0, ...scopedStages.map((stage) => stage.position));
+  const reached = (deal: CrmDeal) => (deal.status === "ganho" ? last + 1 : Math.max(deal.furthest, scopedStages.find((stage) => stage.id === deal.stageId)?.position ?? 1));
+  const first = scopedStages.length ? Math.min(...scopedStages.map((stage) => stage.position)) : 1;
+  const funnelSteps = [
+    ...scopedStages.filter((stage) => !isReactivation(stage)).map((stage) => ({ id: stage.id, label: stage.name, count: stage.position === first ? arrived.length : arrived.filter((deal) => reached(deal) >= stage.position).length })),
+    { id: "ganho", label: funnel === "recorrencia" ? "Recomprou" : "Fechou", count: arrived.filter((deal) => deal.status === "ganho").length },
   ];
   const reasons = new Map<string, number>();
   for (const deal of lost) reasons.set(deal.lostReason || "Sem motivo", (reasons.get(deal.lostReason || "Sem motivo") ?? 0) + 1);
@@ -176,7 +205,7 @@ export function results(deals: CrmDeal[], stages: CrmStage[], period: Period) {
     /** De cada 100 decididos no período, quantos fecharam. */
     winRate: won.length + lost.length ? Math.round((won.length / (won.length + lost.length)) * 100) : null,
     cycleDays: cycle.length ? Math.round(cycle.reduce((total, days) => total + days, 0) / cycle.length) : null,
-    funnel, channels: table(arrived, (deal) => deal.channel),
+    funnel: funnelSteps, channels: table(arrived, (deal) => deal.channel),
     campaigns: table(arrived.filter((deal) => deal.origin.utm_campaign), (deal) => `${deal.channel}\n${deal.origin.utm_campaign}`),
     ads: table(arrived.filter((deal) => deal.paid && deal.origin.utm_content), (deal) => `${deal.channel}\n${deal.origin.utm_content}`),
     pages: table(arrived.filter((deal) => deal.form), (deal) => deal.form!.version),

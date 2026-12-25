@@ -9,9 +9,9 @@ import { ChannelMark, DoorMark, doorLabel, StageIcon } from "@/components/crm-ic
 import { ago, worth } from "@/components/crm-parts";
 import { MonthPicker, plural, reais, shortMonth } from "@/components/finance-month";
 import { shortDate } from "@/lib/contract-summary";
-import { flows, forecast, inPeriod, results, timeline, type Door, type Flow } from "@/lib/crm/figures";
+import { flows, forecast, funnelStages, inPeriod, results, timeline, type Door, type Flow } from "@/lib/crm/figures";
 import { CHANNELS, channelInfo } from "@/lib/crm/origin";
-import type { DealStatus } from "@/lib/crm/types";
+import { CRM_FUNNELS, type CrmFunnel, type DealStatus } from "@/lib/crm/types";
 import { currentMonthKey } from "@/lib/dates";
 import { monthAdd } from "@/lib/finance/calculations";
 import { addDays } from "@/lib/plan-schedule";
@@ -25,21 +25,25 @@ export function CrmChannels({ showLeads, links }: { showLeads: Pick; links: () =
   const now = currentMonthKey();
   const [month, setMonth] = useState(now);
   const [span, setSpan] = useState<(typeof SPANS)[number]["id"]>("mes");
+  const [funnel, setFunnel] = useState<CrmFunnel>("aquisicao");
   const [focus, setFocus] = useState("");
   const period = useMemo(() => span === "tudo" ? { from: null, to: null } : span === "ano" ? { from: `${now.slice(0, 4)}-01-01`, to: null } : { from: `${month}-01`, to: addDays(monthAdd(`${month}-01`, 1), -1) }, [span, month, now]);
-  const arrived = useMemo(() => data.deals.filter((deal) => inPeriod(deal.createdAt, period)), [data.deals, period]);
-  const report = results(data.deals, data.stages, period);
-  const next = forecast(data.deals, data.stages);
+  const funnelDeals = useMemo(() => data.deals.filter((deal) => deal.funnel === funnel), [data.deals, funnel]);
+  const activeStages = useMemo(() => funnelStages(data.stages, funnel), [data.stages, funnel]);
+  const arrived = useMemo(() => funnelDeals.filter((deal) => inPeriod(deal.createdAt, period)), [funnelDeals, period]);
+  const report = results(data.deals, data.stages, period, funnel);
+  const next = forecast(funnelDeals, activeStages);
   const sold = report.won.month + report.won.once;
-  const goal = span === "mes" ? data.settings.goalCents : 0;
+  const goal = span === "mes" && funnel === "aquisicao" ? data.settings.goalCents : 0;
   const part = Math.min(100, percent(sold, goal));
   const kpis: [LucideIcon, string, string, ReactNode][] = [
-    [Inbox, "violet", "Leads que chegaram", report.arrived], [Trophy, "green", "Vendas", report.won.count], [Percent, "teal", "Fecham a cada 100", report.winRate ?? "–"],
+    [Inbox, "violet", funnel === "recorrencia" ? "Entraram no ciclo" : "Leads que chegaram", report.arrived], [Trophy, "green", funnel === "recorrencia" ? "Recompras" : "Vendas", report.won.count], [Percent, "teal", "Fecham a cada 100", report.winRate ?? "–"],
     [Clock, "amber", "Tempo até fechar", report.cycleDays === null ? "–" : report.cycleDays === 0 ? "No dia" : plural(report.cycleDays, "dia", "dias")], [TrendingUp, "blue", "Previsão do funil", reais(Math.round((next.month + next.once) / 100) * 100)],
   ];
   return (
     <div className="crm-channels">
       <div className="crm-span">
+        <div className="os-segment" role="group" aria-label="Funil">{CRM_FUNNELS.map((item) => <button type="button" key={item.id} aria-pressed={funnel === item.id} onClick={() => setFunnel(item.id)}>{item.label}</button>)}</div>
         <div className="os-segment" role="group" aria-label="Período">{SPANS.map((item) => <button type="button" key={item.id} aria-pressed={span === item.id} onClick={() => setSpan(item.id)}>{item.label}</button>)}</div>
         {span === "mes" ? <MonthPicker value={month} change={setMonth} latest={now} /> : null}
       </div>
@@ -48,7 +52,7 @@ export function CrmChannels({ showLeads, links }: { showLeads: Pick; links: () =
           <h2>Vendido {span === "mes" ? `em ${shortMonth(month)}` : span === "ano" ? "este ano" : "até hoje"}</h2>
           <p className="fn-big">{reais(sold)}</p>
           <p className="fn-move">{report.won.count ? worth(report.won) : "Nenhuma venda no período"}</p>
-          {span !== "mes" ? null : goal ? <div className="crm-goal"><i role="progressbar" aria-label="Meta do mês" aria-valuemin={0} aria-valuemax={100} aria-valuenow={part}><b style={{ width: `${part}%` }} /></i><small><Target size={13} />{sold >= goal ? `Meta de ${reais(goal)} batida` : `${percent(sold, goal)}% da meta de ${reais(goal)}`}</small></div> : <button type="button" className="pl-text" onClick={adjust}><Target size={15} /> Definir meta do mês</button>}
+          {span !== "mes" || funnel !== "aquisicao" ? null : goal ? <div className="crm-goal"><i role="progressbar" aria-label="Meta do mês" aria-valuemin={0} aria-valuemax={100} aria-valuenow={part}><b style={{ width: `${part}%` }} /></i><small><Target size={13} />{sold >= goal ? `Meta de ${reais(goal)} batida` : `${percent(sold, goal)}% da meta de ${reais(goal)}`}</small></div> : <button type="button" className="pl-text" onClick={adjust}><Target size={15} /> Definir meta do mês</button>}
         </div>
         <dl className="crm-kpis">{kpis.map(([Icon, look, label, value]) => <div key={label}><span className="crm-mark" data-look={look}><Icon size={17} /></span><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       </section>
@@ -73,7 +77,7 @@ export function CrmChannels({ showLeads, links }: { showLeads: Pick; links: () =
           {report.arrived ? <footer>A porcentagem é de quem passou da etapa anterior.</footer> : null}
         </section>
         <section className="pl-surface crm-steps">
-          <header><h2>Por que não fecharam</h2></header>
+          <header><h2>{funnel === "recorrencia" ? "Por que saíram" : "Por que não fecharam"}</h2></header>
           {report.reasons.length ? <ol>{report.reasons.map((reason) => <li key={reason.label} data-look="red"><span className="crm-mark" data-look="red"><ThumbsDown size={15} /></span><div><p><b>{reason.label}</b><strong>{reason.count}</strong></p><i><b style={{ width: `${percent(reason.count, report.reasons[0].count)}%` }} /></i></div><small>{percent(reason.count, report.lost)}%</small></li>)}</ol> : <p className="crm-nothing">Nenhum lead perdido no período.</p>}
         </section>
       </div>

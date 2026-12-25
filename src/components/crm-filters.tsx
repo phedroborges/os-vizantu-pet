@@ -8,10 +8,10 @@ import { TagIcon } from "@/components/crm-icons";
 import { channelOptions, leadText, ManyChoice } from "@/components/crm-parts";
 import { foldText, type TaskOption } from "@/components/task-options";
 import { attention } from "@/lib/crm/figures";
-import type { CrmData, CrmDeal, CrmTag, DealStatus } from "@/lib/crm/types";
+import type { CrmData, CrmDeal, CrmFunnel, CrmTag, DealStatus } from "@/lib/crm/types";
 
-export type LeadFilter = { query: string; status: DealStatus | "todos"; attention: boolean; stageIds: string[]; channels: string[]; tagIds: string[]; owners: string[] };
-export const EMPTY_FILTER: LeadFilter = { query: "", status: "aberto", attention: false, stageIds: [], channels: [], tagIds: [], owners: [] };
+export type LeadFilter = { query: string; status: DealStatus | "todos"; funnel: CrmFunnel | "todos"; attention: boolean; stageIds: string[]; channels: string[]; tagIds: string[]; owners: string[] };
+export const EMPTY_FILTER: LeadFilter = { query: "", status: "aberto", funnel: "todos", attention: false, stageIds: [], channels: [], tagIds: [], owners: [] };
 export const NOBODY = "ninguem";
 
 export function pickDeals(data: CrmData, filter: LeadFilter, today: string): CrmDeal[] {
@@ -19,6 +19,7 @@ export function pickDeals(data: CrmData, filter: LeadFilter, today: string): Crm
   const words = foldText(filter.query);
   const any = (wanted: string[], has: (id: string) => boolean) => !wanted.length || wanted.some(has);
   return data.deals.filter((deal) => (filter.status === "todos" || deal.status === filter.status)
+    && (filter.funnel === "todos" || deal.funnel === filter.funnel)
     && any(filter.stageIds, (id) => deal.stageId === id) && any(filter.channels, (id) => deal.channel === id) && any(filter.tagIds, (id) => deal.tagIds.includes(id)) && any(filter.owners, (id) => (deal.ownerId ?? NOBODY) === id)
     && (!filter.attention || attention(deal, stageOf.get(deal.stageId), today)) && (!words || leadText(deal).includes(words)));
 }

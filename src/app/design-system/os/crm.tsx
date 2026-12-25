@@ -7,7 +7,7 @@ import { USUARIO } from "../previa/mock";
 import { crmRequest, DEMO_MEMBERS, demoCrm, demoFiles } from "./demo-crm";
 
 const subscribe = () => () => {};
-type Start = { aba?: string; lead?: string; ficha?: string; conversa?: string };
+type Start = { aba?: string; funil?: string; lead?: string; ficha?: string; conversa?: string };
 function Ready({ start }: { start: Start }) {
   const [initial] = useState(demoCrm);
   return <CrmView initial={initial} start={start} members={DEMO_MEMBERS} me="m1" files={demoFiles} base="/design-system/os" request={crmRequest} />;

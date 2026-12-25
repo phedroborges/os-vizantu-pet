@@ -25,6 +25,9 @@ import { TagPickerPopover } from "@/components/tag-picker";
 import { CLIENT_ASSIGNEE, producedByClient } from "@/lib/assignee-inheritance";
 import { MemberChoice, StatusChoice, foldText } from "./task-options";
 import { TaskBoard } from "./task-board";
+import { BulkBar } from "./bulk-bar";
+import { useConfirm } from "./confirm-dialog";
+import { batchMessage, countTasks, runBatch } from "@/lib/run-batch";
 import { usePreferences } from "@/lib/use-preferences";
 import { useScreenRefresh } from "@/lib/use-live-refresh";
 import { mergeFreshTasks } from "@/lib/merge-fresh-tasks";
@@ -517,11 +520,12 @@ export function TarefasView({
     showToast("Tarefa duplicada.");
   }
 
-  async function patchTask(taskId: string, payload: Record<string, unknown>, origin?: HTMLElement | null) {
+  /** Salva uma tarefa. Devolve o motivo quando não deu, ou vazio. */
+  async function saveTask(taskId: string, payload: Record<string, unknown>): Promise<string> {
     if (preview) {
       const before = tasks.find((t) => t.id === taskId);
       const blocked = before && approvalBlock({ ...before, ...payload }, before);
-      if (blocked) return showToast(blocked);
+      if (blocked) return blocked;
       setTasks((current) =>
         current.map((t) => {
           if (t.id !== taskId) return t;
@@ -531,24 +535,97 @@ export function TarefasView({
           return { ...t, ...payload, ...history, updatedAt: now };
         }),
       );
-      return;
+      return "";
     }
-    const anterior = tasks.find((item) => item.id === taskId)?.status;
     const response = await fetch(`/api/tasks/${taskId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }).catch(() => null);
-    if (!response) return showToast("Sem conexão. A alteração não foi salva.");
-    if (!response.ok) return showToast(await responseError(response, "salvar a alteração"));
-    const result = await response.json();
-    setTasks((current) => current.map((item) => (item.id === taskId ? result.task : item)));
+    if (!response) return "Sem conexão. A alteração não foi salva.";
+    if (!response.ok) return responseError(response, "salvar a alteração");
+    const { task } = (await response.json()) as { task: Task };
+    setTasks((current) => current.map((item) => (item.id === taskId ? task : item)));
+    return "";
+  }
+
+  async function patchTask(taskId: string, payload: Record<string, unknown>, origin?: HTMLElement | null) {
+    const anterior = tasks.find((item) => item.id === taskId)?.status;
+    const problem = await saveTask(taskId, payload);
+    if (problem) return showToast(problem);
     // Entrou em "Para aprovação" agora (e não já estava lá): a demanda saiu da
     // mão do time. Mesmo confete que o cliente vê ao aprovar.
-    if (result.task.status === "para_aprovacao" && anterior !== "para_aprovacao") {
+    if (!preview && payload.status === "para_aprovacao" && anterior !== "para_aprovacao") {
       celebrateFrom(origin);
       showToast("Enviada para aprovação!");
     }
+  }
+
+  // Seleção: vale só para o que está na lista com os filtros de agora. Tarefa
+  // que o filtro escondeu nunca é alterada nem apagada sem a pessoa ver.
+  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
+  const [bulkDone, setBulkDone] = useState<number | null>(null);
+  const lastMarked = useRef<string | undefined>(undefined);
+  const { confirm, ConfirmDialog } = useConfirm();
+  const selected = visibleTasks.filter((task) => marked.has(task.id));
+  const pageMarked = tableTasks.filter((task) => marked.has(task.id)).length;
+
+  function mark(ids: string[], on: boolean) {
+    setMarked((current) => {
+      const next = new Set(current);
+      for (const id of ids) if (on) next.add(id); else next.delete(id);
+      return next;
+    });
+  }
+  /** Com Shift, marca tudo entre a última clicada e esta. */
+  function markTask(id: string, on: boolean, range: boolean) {
+    const from = range ? tableTasks.findIndex((task) => task.id === lastMarked.current) : -1;
+    const to = tableTasks.findIndex((task) => task.id === id);
+    lastMarked.current = id;
+    mark(from < 0 ? [id] : tableTasks.slice(Math.min(from, to), Math.max(from, to) + 1).map((task) => task.id), on);
+  }
+
+  async function bulk(verb: "alterada" | "excluída", limit: number, work: (id: string) => Promise<string>) {
+    setBulkDone(0);
+    const result = await runBatch(selected.map((task) => task.id), limit, work, setBulkDone);
+    setBulkDone(null);
+    // Sobra marcado só o que não deu, para a pessoa resolver.
+    setMarked(new Set(result.failed.keys()));
+    showToast(batchMessage(result, verb));
+  }
+  async function bulkProject(projectId: string) {
+    const name = projectById.get(projectId)?.name ?? "outro projeto";
+    const accepted = await confirm({
+      title: "Mudar de projeto",
+      message: `Mudar ${countTasks(selected.length)} para ${name}? Elas entram no plano deste mês e recebem um código novo.`,
+      confirmLabel: "Mudar",
+    });
+    if (!accepted) return;
+    // Uma por vez: o código (V1, V2…) segue a ordem da lista. Quem já é do
+    // projeto fica como está.
+    const already = new Set(selected.filter((task) => task.projectId === projectId).map((task) => task.id));
+    await bulk("alterada", 1, async (id) => (already.has(id) ? "" : saveTask(id, { projectId })));
+  }
+  async function bulkDelete() {
+    const names = selected.slice(0, 4).map((task) => `“${task.name}”`).join(", ");
+    const rest = selected.length > 4 ? ` e mais ${selected.length - 4}` : "";
+    const accepted = await confirm({
+      title: `Excluir ${countTasks(selected.length)}`,
+      message: `${names}${rest}. Essa ação não pode ser desfeita.`,
+      confirmLabel: `Excluir ${selected.length}`,
+      danger: true,
+    });
+    if (!accepted) return;
+    await bulk("excluída", 4, async (id) => {
+      if (!preview) {
+        const response = await fetch(`/api/tasks/${id}`, { method: "DELETE" }).catch(() => null);
+        if (!response) return "Sem conexão.";
+        // 404: outra pessoa já tinha apagado.
+        if (!response.ok && response.status !== 404) return responseError(response, "excluir a tarefa");
+      }
+      setTasks((current) => current.filter((task) => task.id !== id));
+      return "";
+    });
   }
 
   // Play, pausa e volta: a tela muda no clique e o servidor confirma depois. Se
@@ -823,7 +900,21 @@ export function TarefasView({
                   <table className="vz-table task-table vz-table--fixed">
                     <thead>
                       <tr>
-                        <th style={{ width: larguraDe("name") }}>
+                        <th style={{ width: larguraDe("name") }} className={canEdit ? "has-pick" : undefined}>
+                          {canEdit && (
+                            <label className="vz-check task-pick">
+                              <input
+                                type="checkbox"
+                                aria-label="Selecionar as tarefas desta página"
+                                checked={pageMarked > 0 && pageMarked === tableTasks.length}
+                                ref={(input) => {
+                                  if (input) input.indeterminate = pageMarked > 0 && pageMarked < tableTasks.length;
+                                }}
+                                disabled={bulkDone !== null}
+                                onChange={(event) => mark(tableTasks.map((task) => task.id), event.target.checked)}
+                              />
+                            </label>
+                          )}
                           Tarefa
                           <button
                             type="button"
@@ -866,8 +957,22 @@ export function TarefasView({
                           className={isOverdue(task.dueDate, task.status) ? "is-overdue" : ""}
                           data-demanda
                           data-timer={timerState(task) ?? undefined}
+                          data-marked={marked.has(task.id) || undefined}
                         >
-                          <td className="task-name-cell">
+                          <td className={canEdit ? "task-name-cell has-pick" : "task-name-cell"}>
+                            {canEdit && (
+                              <label className="vz-check task-pick">
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Selecionar: ${task.name}`}
+                                  checked={marked.has(task.id)}
+                                  disabled={bulkDone !== null}
+                                  onChange={(event) =>
+                                    markTask(task.id, event.target.checked, (event.nativeEvent as MouseEvent).shiftKey)
+                                  }
+                                />
+                              </label>
+                            )}
                             <button
                               type="button"
                               className="task-open"
@@ -976,7 +1081,26 @@ export function TarefasView({
             </Button>
           </nav>
         ) : null}
+        {view === "lista" && canEdit && selected.length > 0 && (
+          <BulkBar
+            count={selected.length}
+            total={visibleTasks.length}
+            progress={bulkDone}
+            projects={fixedProject || planScope ? [] : initialProjects}
+            members={activeMembers}
+            formats={formatTags}
+            channels={channelTags}
+            colors={colorByStatus}
+            canDelete={canDelete && (planScope?.canCreate ?? true)}
+            onProject={(id) => void bulkProject(id)}
+            onChange={(payload) => void bulk("alterada", 4, (id) => saveTask(id, payload))}
+            onDelete={() => void bulkDelete()}
+            onSelectAll={() => mark(visibleTasks.map((task) => task.id), true)}
+            onClear={() => setMarked(new Set())}
+          />
+        )}
       </Container>
+      {ConfirmDialog}
       {/* Criar = modal enxuto (nome/descrição + pílulas). Abrir uma tarefa
           existente = modal completo, com comentários e tempo por status. */}
 

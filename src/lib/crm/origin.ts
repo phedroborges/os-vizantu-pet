@@ -23,6 +23,7 @@ export const CHANNELS = {
   email: { label: "E-mail", short: "E-mail", paid: false },
   indicacao: { label: "Indicação", short: "Indicação", paid: false },
   prospeccao: { label: "Prospecção", short: "Prospecção", paid: false },
+  reativacao: { label: "Reativação de ex-cliente", short: "Reativação", paid: false },
   evento: { label: "Evento ou impresso", short: "Evento", paid: false },
   outro: { label: "Outro site", short: "Outro site", paid: false },
   direto: { label: "Sem origem", short: "Sem origem", paid: false },

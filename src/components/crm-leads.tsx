@@ -10,11 +10,12 @@ import { ago, dealWorth, DealOwner, HeatDot, LeadPhoto, ManyChoice, OwnerChoice,
 import { ExportDialog, ImportDialog } from "@/components/crm-sheets";
 import { plural } from "@/components/finance-month";
 import { SingleChoice } from "@/components/task-options";
-import { attention, contactTitle, heat, nextStep } from "@/lib/crm/figures";
+import { attention, contactTitle, funnelLabel, heat, nextStep } from "@/lib/crm/figures";
 import { showPhone } from "@/lib/crm/phone";
-import type { CrmDeal, DealStatus } from "@/lib/crm/types";
+import type { CrmDeal, CrmFunnel, DealStatus } from "@/lib/crm/types";
 
-const STATUS: { id: DealStatus | "todos"; label: string }[] = [{ id: "aberto", label: "Em aberto" }, { id: "ganho", label: "Clientes" }, { id: "perdido", label: "Perdidos" }, { id: "todos", label: "Todos" }];
+const STATUS: { id: DealStatus | "todos"; label: string }[] = [{ id: "aberto", label: "Em aberto" }, { id: "ganho", label: "Vendas" }, { id: "perdido", label: "Perdidos" }, { id: "todos", label: "Todos" }];
+const FUNNEL_OPTS: { id: CrmFunnel | "todos"; label: string }[] = [{ id: "todos", label: "Todos os funis" }, { id: "aquisicao", label: "Aquisição" }, { id: "recorrencia", label: "Recorrência" }];
 type Sort = "nome" | "etapa" | "valor" | "passo" | "chegou";
 const PAGE = 60;
 const HEAT = { quente: 0, morno: 1, frio: 2 };
@@ -52,10 +53,13 @@ export function CrmLeads({ filter, setFilter, current }: { filter: LeadFilter; s
   return (
     <section className="pl-surface crm-work crm-leads">
       <div className="crm-leadsbar">
-        <div className="os-segment" role="group" aria-label="Situação">{STATUS.map((item) => <button type="button" key={item.id} aria-pressed={filter.status === item.id} onClick={() => { setFilter({ ...filter, status: item.id, attention: false }); setLimit(PAGE); }}>{item.label} <small>{item.id === "todos" ? data.deals.length : data.deals.filter((deal) => deal.status === item.id).length}</small></button>)}</div>
+        <div className="crm-leadsgroup">
+          <div className="os-segment" role="group" aria-label="Situação">{STATUS.map((item) => <button type="button" key={item.id} aria-pressed={filter.status === item.id} onClick={() => { setFilter({ ...filter, status: item.id, attention: false }); setLimit(PAGE); }}>{item.label} <small>{item.id === "todos" ? data.deals.filter((deal) => filter.funnel === "todos" || deal.funnel === filter.funnel).length : data.deals.filter((deal) => deal.status === item.id && (filter.funnel === "todos" || deal.funnel === filter.funnel)).length}</small></button>)}</div>
+          <div className="os-segment" role="group" aria-label="Funil">{FUNNEL_OPTS.map((item) => <button type="button" key={item.id} aria-pressed={filter.funnel === item.id} onClick={() => { setFilter({ ...filter, funnel: item.id, stageIds: [] }); setLimit(PAGE); }}>{item.label}</button>)}</div>
+        </div>
         <div><button type="button" className="pc-manage" onClick={() => setSheet("importar")}><FileUp size={16} /> Importar</button><button type="button" className="pc-manage" disabled={!data.deals.length} onClick={() => setSheet("exportar")}><Download size={16} /> Exportar</button></div>
       </div>
-      <FilterBar filter={filter} setFilter={setFilter} before={<ManyChoice title="Etapa" all="Etapa" icon={<Flag size={15} />} value={filter.stageIds} change={(stageIds) => setFilter({ ...filter, stageIds })} options={stageOptions(data.stages)} />} />
+      <FilterBar filter={filter} setFilter={setFilter} before={<ManyChoice title="Etapa" all="Etapa" icon={<Flag size={15} />} value={filter.stageIds} change={(stageIds) => setFilter({ ...filter, stageIds })} options={stageOptions(data.stages, filter.funnel === "todos" ? undefined : filter.funnel)} />} />
       <Found filter={filter} count={list.length} clear={() => setFilter({ ...EMPTY_FILTER, status: filter.status })} />
 
       {list.length ? (
@@ -75,7 +79,7 @@ export function CrmLeads({ filter, setFilter, current }: { filter: LeadFilter; s
                     <td><button type="button" className="crm-tick" role="checkbox" aria-checked={on} aria-label={`Marcar ${contactTitle(deal.contact)}`} onClick={() => mark(deal.id)}>{on ? <Check size={12} strokeWidth={3} /> : null}</button></td>
                     <th scope="row"><button type="button" className="crm-who" onClick={() => peek(deal.id)}><LeadPhoto deal={deal} size={36} /><span><strong>{contactTitle(deal.contact)}{deal.status === "aberto" ? <HeatDot deal={deal} /> : null}</strong><small>{[deal.contact.business ? deal.contact.name : showPhone(deal.contact.phone), place(deal)].filter(Boolean).join(" · ")}</small></span></button></th>
                     <td data-label="Responsável"><DealOwner deal={deal} buttonClass="crm-ownerbutton"><Owner id={deal.ownerId} size={28} /></DealOwner></td>
-                    <td data-label="Etapa">{deal.status === "aberto" && stage ? <StageChoice value={deal.stageId} buttonClass="crm-pillchoice" choose={async (stageId) => { const { error } = await act({ action: "mover", dealId: deal.id, stageId }); say(error ?? `${contactTitle(deal.contact)} mudou de etapa`); }}><StagePill stage={stage} /></StageChoice> : <span className="crm-pill" data-look={deal.status === "ganho" ? "green" : "red"}><span>{deal.status === "ganho" ? "Vendido" : deal.lostReason || "Perdido"}</span></span>}</td>
+                    <td data-label="Etapa">{deal.status === "aberto" && stage ? <StageChoice funnel={deal.funnel} value={deal.stageId} buttonClass="crm-pillchoice" choose={async (stageId) => { const { error } = await act({ action: "mover", dealId: deal.id, stageId }); say(error ?? `${contactTitle(deal.contact)} mudou de etapa`); }}><StagePill stage={stage} /></StageChoice> : <span className="crm-pill" data-look={deal.status === "ganho" ? "green" : "red"}><span>{deal.status === "ganho" ? "Vendido" : deal.lostReason || (deal.funnel === "recorrencia" ? "Saiu" : "Perdido")}</span></span>}{filter.funnel === "todos" ? <small style={{ display: "block", marginTop: 2, opacity: 0.7 }}>{funnelLabel(deal.funnel)}</small> : null}</td>
                     <td data-label="Etiquetas"><span className="crm-tags"><TagChips ids={deal.tagIds} tags={data.tags} max={2} /></span></td>
                     <td data-label="Chegou"><ChannelTag id={deal.channel} /><small>{ago(deal.createdAt)}</small></td>
                     <td data-label="Valor" data-empty={!dealWorth(deal) && !deal.service}><b>{dealWorth(deal) || "–"}</b>{deal.service ? <small>{deal.service}</small> : null}</td>
@@ -94,7 +98,7 @@ export function CrmLeads({ filter, setFilter, current }: { filter: LeadFilter; s
       {marked.length ? (
         <div className="crm-bulk" role="toolbar" aria-label="Ações para os marcados">
           <strong>{plural(marked.length, "marcado", "marcados")}</strong>
-          <StageChoice value="" buttonClass="crm-bulkitem" choose={(stageId) => void bulk({ action: "mover", stageId }, "Etapa mudada")}><StageIcon icon="etapa" size={16} /><span>Etapa</span></StageChoice>
+          <StageChoice funnel={marked.every((deal) => deal.funnel === marked[0].funnel) ? marked[0].funnel : undefined} value="" buttonClass="crm-bulkitem" choose={(stageId) => void bulk({ action: "mover", stageId }, "Etapa mudada")}><StageIcon icon="etapa" size={16} /><span>Etapa</span></StageChoice>
           <OwnerChoice value={null} buttonClass="crm-bulkitem" choose={(ownerId) => void bulk({ action: "responsavel", ownerId }, "Responsável definido")}><UserRound size={16} /><span>Responsável</span></OwnerChoice>
           <TagMenu className="crm-bulkitem" selected={data.tags.filter((tag) => marked.every((deal) => deal.tagIds.includes(tag.id))).map((tag) => tag.id)} toggle={async (tagId, on) => { const { error } = await act({ action: "lote", dealIds: marked.slice(0, 200).map((deal) => deal.id), each: { action: "etiquetar", tagId, on } }); if (error) say(error); }}><Tag size={16} /><span>Etiqueta</span></TagMenu>
           <button type="button" className="crm-bulkitem" onClick={() => setSheet("exportar")}><Download size={16} /><span>Exportar</span></button>

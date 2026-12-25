@@ -6,19 +6,20 @@ import { useCrm } from "@/components/crm-context";
 import { FilterBar, Found, isFiltered, pickDeals, type LeadFilter } from "@/components/crm-filters";
 import { ChannelTag, StagePill, WhatsappGlyph } from "@/components/crm-icons";
 import { ago, dealWorth, HeatDot, LeadPhoto, Owner, place, StageChoice, StepLine, TagChips, worth } from "@/components/crm-parts";
-import { attention, contactTitle, nextStep, sum } from "@/lib/crm/figures";
-import type { CrmDeal } from "@/lib/crm/types";
+import { attention, contactTitle, funnelStages, nextStep, sum } from "@/lib/crm/figures";
+import type { CrmDeal, CrmFunnel } from "@/lib/crm/types";
 
 const ORDER = ["novo", "responder", "atrasado", "hoje", "parado", "sem-passo", null];
-export function CrmBoard({ filter, setFilter, move, current }: { filter: LeadFilter; setFilter: (filter: LeadFilter) => void; move: (deal: CrmDeal, stageId: string) => void; current: string }) {
+export function CrmBoard({ funnel, filter, setFilter, move, current }: { funnel: CrmFunnel; filter: LeadFilter; setFilter: (filter: LeadFilter) => void; move: (deal: CrmDeal, stageId: string) => void; current: string }) {
   const { data, today, win, lose, adjust, register } = useCrm();
   const [drag, setDrag] = useState<CrmDeal | null>(null);
   const [target, setTarget] = useState("");
   const rail = useRef<HTMLDivElement>(null);
-  const stageOf = new Map(data.stages.map((stage) => [stage.id, stage]));
+  const stages = funnelStages(data.stages, funnel);
+  const stageOf = new Map(stages.map((stage) => [stage.id, stage]));
   const why = (deal: CrmDeal) => attention(deal, stageOf.get(deal.stageId), today);
-  // O quadro é sempre do que está em aberto. Vendido e perdido moram na lista.
-  const board = { ...filter, status: "aberto" as const, stageIds: [] };
+  // O quadro é sempre do que está em aberto no funil escolhido.
+  const board = { ...filter, status: "aberto" as const, funnel, stageIds: [] };
   const shown = pickDeals(data, board, today).sort((a, b) => ORDER.indexOf(why(a)) - ORDER.indexOf(why(b)) || (nextStep(a)?.dueOn ?? "9").localeCompare(nextStep(b)?.dueOn ?? "9") || b.createdAt.localeCompare(a.createdAt));
   const scroll = (way: number) => rail.current?.scrollBy({ left: way * 290, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   const end = () => { setDrag(null); setTarget(""); };
@@ -32,13 +33,13 @@ export function CrmBoard({ filter, setFilter, move, current }: { filter: LeadFil
       </FilterBar>
       <Found filter={board} count={shown.length} clear={() => setFilter({ ...board, query: "", attention: false, channels: [], tagIds: [], owners: [] })} />
       <div className="crm-board">
-        <div className="board-rail" ref={rail} tabIndex={0} aria-label="Funil de vendas" onDragOver={(event) => {
+        <div className="board-rail" ref={rail} tabIndex={0} aria-label={funnel === "recorrencia" ? "Funil de recorrência" : "Funil de aquisição"} onDragOver={(event) => {
           if (!drag) return;
           const { left, right } = event.currentTarget.getBoundingClientRect();
           if (event.clientX > right - 55) event.currentTarget.scrollLeft += 18;
           if (event.clientX < left + 55) event.currentTarget.scrollLeft -= 18;
         }}>
-          {data.stages.map((stage) => {
+          {stages.map((stage) => {
             const items = shown.filter((deal) => deal.stageId === stage.id);
             return (
               <section key={stage.id} className="task-lane" data-look={stage.color} aria-label={stage.name} data-drop={target === stage.id}
@@ -46,10 +47,10 @@ export function CrmBoard({ filter, setFilter, move, current }: { filter: LeadFil
                 onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setTarget(""); }}
                 onDrop={(event) => { event.preventDefault(); if (drag && drag.stageId !== stage.id) move(drag, stage.id); end(); }}>
                 <header>
-                  <div><StagePill stage={stage} /><b>{items.length}</b><button type="button" className="crm-icon" aria-label={`Novo lead em ${stage.name}`} title="Novo lead aqui" onClick={() => register({ stageId: stage.id })}><Plus size={15} /></button></div>
-                  <small>{worth(sum(items)) || "Sem valor ainda"}<span title="Chance de fechar nesta etapa">{stage.chance}%</span></small>
+                  <div><StagePill stage={stage} /><b>{items.length}</b><button type="button" className="crm-icon" aria-label={`Novo em ${stage.name}`} title={funnel === "recorrencia" ? "Adicionar cliente aqui" : "Novo lead aqui"} onClick={() => register({ stageId: stage.id })}><Plus size={15} /></button></div>
+                  <small>{worth(sum(items)) || "Sem valor ainda"}<span title={funnel === "recorrencia" ? "Chance de recompra nesta etapa" : "Chance de fechar nesta etapa"}>{stage.chance}%</span></small>
                 </header>
-                {!items.length ? <small>{isFiltered(board) ? "Nenhum com esse filtro" : "Arraste um lead para cá"}</small> : null}
+                {!items.length ? <small>{isFiltered(board) ? "Nenhum com esse filtro" : funnel === "recorrencia" ? "Arraste um cliente para cá" : "Arraste um lead para cá"}</small> : null}
                 {items.map((deal) => <Card key={deal.id} deal={deal} why={why(deal)} move={move} current={current === deal.id} dragging={drag?.id === deal.id} start={() => setDrag(deal)} end={end} />)}
               </section>
             );
@@ -57,7 +58,10 @@ export function CrmBoard({ filter, setFilter, move, current }: { filter: LeadFil
         </div>
         {drag ? (
           <div className="crm-drop">
-            {([["ganho", "Vendeu", Trophy, win], ["perdido", "Não fechou", ThumbsDown, lose]] as const).map(([id, label, Icon, run]) => (
+            {(funnel === "recorrencia"
+              ? [["ganho", "Nova venda → Pós-venda", Trophy, win], ["perdido", "Perdeu cliente → Reativação", ThumbsDown, lose]] as const
+              : [["ganho", "Vendeu → Recorrência", Trophy, win], ["perdido", "Não fechou", ThumbsDown, lose]] as const
+            ).map(([id, label, Icon, run]) => (
               <div key={id} data-kind={id} data-drop={target === id} onDragOver={(event) => { event.preventDefault(); setTarget(id); }} onDragLeave={() => setTarget("")} onDrop={(event) => { event.preventDefault(); const deal = drag; end(); run(deal); }}><Icon size={18} /> {label}</div>
             ))}
           </div>
@@ -81,7 +85,7 @@ function Card({ deal, why, move, current, dragging, start, end }: { deal: CrmDea
       </button>
       <span className="crm-cardacts">
         {deal.contact.phone ? <button type="button" className="crm-icon" aria-label={`Conversar com ${deal.contact.name}`} title="Conversar" data-unread={Boolean(deal.chat?.unread)} onClick={() => talkTo(deal)}><WhatsappGlyph size={15} />{deal.chat?.unread ? <b>{deal.chat.unread}</b> : null}</button> : null}
-        <StageChoice value={deal.stageId} choose={(stageId) => move(deal, stageId)} buttonClass="crm-icon"><ArrowRightLeft size={14} /><span className="sr-only">Mover {deal.contact.name}</span></StageChoice>
+        <StageChoice funnel={deal.funnel} value={deal.stageId} choose={(stageId) => move(deal, stageId)} buttonClass="crm-icon"><ArrowRightLeft size={14} /><span className="sr-only">Mover {deal.contact.name}</span></StageChoice>
       </span>
     </article>
   );
