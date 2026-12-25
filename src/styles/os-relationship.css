@@ -768,7 +768,7 @@ body:has(.os-shell) .os-confirm [data-slot="dialog-title"] {
 }
 .bc-list > :is(button, a) {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) 20px;
+  grid-template-columns: 32px minmax(0, 1fr) 21px;
   align-items: center;
   gap: 11px;
   padding: 9px 11px;
@@ -780,20 +780,6 @@ body:has(.os-shell) .os-confirm [data-slot="dialog-title"] {
 }
 .bc-list > [aria-pressed="true"] {
   background: var(--pc-soft);
-}
-.bc-list i {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border: 1.5px solid color-mix(in srgb, var(--quiet) 55%, transparent);
-  border-radius: 6px;
-  color: transparent;
-}
-.bc-list [aria-pressed="true"] i {
-  border-color: var(--violet);
-  background: var(--violet);
-  color: #fff;
 }
 .bc-list a {
   opacity: 0.72;

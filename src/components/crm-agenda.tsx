@@ -1,7 +1,8 @@
 "use client";
 // A agenda do CRM no mesmo calendário das tarefas e dos planos: próximos passos,
 // mensagens agendadas e vendas que devem fechar.
-import { CalendarClock, Check, ChevronLeft, ChevronRight, HandCoins, Plus } from "lucide-react";
+import { CalendarClock, ChevronLeft, ChevronRight, HandCoins, Plus } from "lucide-react";
+import { CompletionMark } from "@/components/project-controls";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useCrm } from "@/components/crm-context";
 import { KindIcon, KindMark, kindLabel } from "@/components/crm-icons";
@@ -82,7 +83,7 @@ export function CrmAgenda() {
           <h2>{late.length === 1 ? "1 passo atrasado" : `${late.length} passos atrasados`}<small>Conclua, ou arraste para um dia</small></h2>
           <ul>{late.map((item) => item.type === "passo" ? (
             <li key={item.id} {...grab(item)}>
-              <button type="button" className="crm-check" aria-label={`Concluir ${item.title}`} title="Feito" onClick={async () => { const { error } = await act({ action: "concluir", activityId: item.id }); say(error ?? "Feito", error ? undefined : () => void act({ action: "concluir", activityId: item.id, done: false })); }}><Check size={14} strokeWidth={3} /></button>
+              <button type="button" className="crm-check" aria-label={`Concluir ${item.title}`} title="Feito" onClick={async () => { const { error } = await act({ action: "concluir", activityId: item.id }); say(error ?? "Feito", error ? undefined : () => void act({ action: "concluir", activityId: item.id, done: false })); }}><CompletionMark done={false} filled /></button>
               <button type="button" onClick={() => show(item)}><LeadPhoto deal={item.deal!} size={28} /><span><strong>{item.title}</strong><small>{item.who} · {stepWhen(item.step, today)}</small></span></button>
             </li>
           ) : null)}</ul>

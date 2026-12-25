@@ -1240,20 +1240,21 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-:is(.pc-page, .ps-root, .pl-dialog) .pc-completion {
+/* O check do sistema inteiro: círculo cinza, verde quando marcado. */
+.pc-completion.pc-completion {
   flex: none;
-  color: var(--quiet);
+  color: var(--quiet, var(--vz-text-faint));
 }
-:is(.pc-page, .ps-root, .pl-dialog) .pc-completion[data-done="true"],
+.pc-completion.pc-completion[data-done="true"],
 .ob-end span {
   color: var(--pc-green, var(--vz-green-ink));
 }
-:is(.pc-page, .ps-root, .pl-dialog) .pc-completion[data-filled="true"] {
+.pc-completion.pc-completion[data-filled="true"] {
   color: white;
   fill: #21946b;
   stroke-width: 2;
 }
-:is(.pc-page, .ps-root, .pl-dialog) .pc-completion[data-filled="true"] circle {
+.pc-completion.pc-completion[data-filled="true"] circle {
   stroke: #21946b;
 }
 .ob-setup .mg-index {

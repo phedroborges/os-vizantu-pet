@@ -11,10 +11,11 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { useCrm } from "@/components/crm-context";
 import { ActivityDialog } from "@/components/crm-dialogs";
 import { ChannelMark, DoorMark, KindIcon, KindMark, StageIcon, WhatsappGlyph } from "@/components/crm-icons";
+import { Glance } from "@/components/crm-message";
 import { ago, ChannelChoice, dayWord, DealOwner, DealTags, dealWorth, FactLine, HeatPill, LeadPhoto, ManyFact, MoneyFact, Owner, PickFact, Picks, PlainText, SERVICES, ServiceChoice, servicePrice, stepWhen, TextFact, worth } from "@/components/crm-parts";
 import { LeadChat } from "@/components/crm-talk";
 import { reais } from "@/components/finance-month";
-import { InlineNotes } from "@/components/project-controls";
+import { CompletionMark, InlineNotes } from "@/components/project-controls";
 import { MenuTitle, TaskDatePicker } from "@/components/task-options";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { VzLoading } from "@/components/vz/loading";
@@ -220,12 +221,12 @@ function Now({ deal }: { deal: CrmDeal }) {
   return (
     <section className="crm-now">
       <h3><Lightbulb size={16} /> O que fazer agora</h3>
-      {deal.chat?.unread ? <button type="button" className="crm-answer" onClick={() => talkTo(deal)}><MessageSquareReply size={17} /><span><b>Esperando a sua resposta</b><small>{deal.chat.lastText}</small></span><ChevronRight size={16} /></button> : null}
+      {deal.chat?.unread ? <button type="button" className="crm-answer" onClick={() => talkTo(deal)}><MessageSquareReply size={17} /><span><b>Esperando a sua resposta</b><small><Glance text={deal.chat.lastText ?? ""} /></small></span><ChevronRight size={16} /></button> : null}
       {steps.length ? (
         <ul className="crm-todo">
           {steps.map((item) => (
             <li key={item.id} data-late={item.dueOn < today}>
-              <button type="button" className="crm-check" aria-label={`Concluir ${item.title}`} title="Feito" onClick={() => void run({ action: "concluir", activityId: item.id })}><Check size={14} strokeWidth={3} /></button>
+              <button type="button" className="crm-check" aria-label={`Concluir ${item.title}`} title="Feito" onClick={() => void run({ action: "concluir", activityId: item.id })}><CompletionMark done={false} filled /></button>
               <button type="button" className="crm-todoname" title="Mudar" onClick={() => setEditing(item)}><strong>{item.title}</strong><small><KindIcon kind={item.kind} size={13} />{stepWhen(item, today)}{item.dueOn < today ? " · atrasado" : ""}</small></button>
               <button type="button" className="crm-icon" aria-label={`Apagar ${item.title}`} title="Apagar" onClick={() => void run({ action: "apagarAtividade", activityId: item.id })}><Trash2 size={14} /></button>
             </li>

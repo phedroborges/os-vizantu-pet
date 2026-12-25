@@ -1,17 +1,21 @@
 "use client";
 // O balão da conversa e o que cabe dentro dele: texto, foto, vídeo, áudio e arquivo.
 import { Ban, CalendarPlus, Check, CheckCheck, ChevronDown, Clock, Copy, Download, FileText, MapPin, Pause, Pencil, Play, Reply, RotateCcw, StickyNote, Trash2, UserRound } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { clock } from "@/components/crm-parts";
 import { useCrm } from "@/components/crm-context";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { KIND_LABEL } from "@/lib/crm/message";
 import type { CrmMessage, MessageKind } from "@/lib/crm/types";
 
+const marked = (text: string) => text.split(/(\*\S(?:[^*\n]*\S)?\*|\b_\S(?:[^_\n]*\S)?_\b|~\S(?:[^~\n]*\S)?~)/g).map((bit, at) => (at % 2 ? (bit[0] === "*" ? <strong key={at}>{bit.slice(1, -1)}</strong> : bit[0] === "_" ? <em key={at}>{bit.slice(1, -1)}</em> : <s key={at}>{bit.slice(1, -1)}</s>) : bit));
 /** *negrito*, _itálico_ e ~riscado~ do WhatsApp, e endereço que vira link. */
 export function Words({ text }: { text: string }) {
-  return text.split(/(https?:\/\/[^\s<>"]+)/g).map((part, index) => (index % 2 ? <a key={index} href={part} target="_blank" rel="noopener noreferrer nofollow">{part}</a>
-    : part.split(/(\*\S(?:[^*\n]*\S)?\*|\b_\S(?:[^_\n]*\S)?_\b|~\S(?:[^~\n]*\S)?~)/g).map((bit, at) => (at % 2 ? (bit[0] === "*" ? <strong key={at}>{bit.slice(1, -1)}</strong> : bit[0] === "_" ? <em key={at}>{bit.slice(1, -1)}</em> : <s key={at}>{bit.slice(1, -1)}</s>) : bit))));
+  return text.split(/(https?:\/\/[^\s<>"]+)/g).map((part, index) => (index % 2 ? <a key={index} href={part} target="_blank" rel="noopener noreferrer nofollow">{part}</a> : <Fragment key={index}>{marked(part)}</Fragment>));
+}
+/** A mesma formatação numa linha só, sem link. O texto guardado é cortado em 160 letras e pode perder o asterisco do fim. */
+export function Glance({ text }: { text: string }) {
+  return marked(text.length < 160 ? text : text.replace(/(^|\s)[*_~](?=\S)([^*_~]*)$/, "$1$2"));
 }
 const ONLY_EMOJI = /^(?:\p{Extended_Pictographic}(?:\u200d\p{Extended_Pictographic}|[\ufe0f\u{1f3fb}-\u{1f3ff}])*\s*){1,3}$/u;
 export const seconds = (total = 0) => `${Math.floor(total / 60)}:${String(Math.floor(total) % 60).padStart(2, "0")}`;
@@ -59,7 +63,7 @@ function Media({ message, view }: { message: CrmMessage; view: (message: CrmMess
   if (kind === "documento") return <a className="crm-file" href={files.media(message.id, true)} target="_blank" rel="noopener"><i>{/\.(\w{2,4})$/.exec(media?.name ?? "")?.[1] ?? <FileText size={18} />}</i><span><b>{media?.name || "Documento"}</b><small>{size(media?.size) || "Baixar"}</small></span><Download size={17} /></a>;
   return <span className="crm-media">{kind === "local" ? <MapPin size={17} /> : kind === "contato" ? <UserRound size={17} /> : <FileText size={17} />} {KIND_LABEL[kind]}</span>;
 }
-export const Quote = ({ mine, who, kind, text }: { mine?: boolean; who: string; kind: MessageKind; text: string }) => <span className="crm-quote" data-mine={mine}><b>{who}</b><span>{text || KIND_LABEL[kind]}</span></span>;
+export const Quote = ({ mine, who, kind, text }: { mine?: boolean; who: string; kind: MessageKind; text: string }) => <span className="crm-quote" data-mine={mine}><b>{who}</b><span>{text ? <Glance text={text} /> : KIND_LABEL[kind]}</span></span>;
 
 const EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
 export type Sending = "saindo" | "falhou";

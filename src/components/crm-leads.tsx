@@ -1,6 +1,7 @@
 "use client";
 // Todos os leads e clientes em uma lista, com ações para vários de uma vez.
-import { ArrowDown, ArrowUp, Check, ContactRound, Download, FileUp, Flag, Tag, ThumbsDown, Trash2, UserRound, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ContactRound, Download, FileUp, Flag, Tag, ThumbsDown, Trash2, UserRound, X } from "lucide-react";
+import { CompletionMark } from "@/components/project-controls";
 import { useState } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useCrm } from "@/components/crm-context";
@@ -66,7 +67,7 @@ export function CrmLeads({ filter, setFilter, current }: { filter: LeadFilter; s
         <div className="crm-leadtable" role="region" aria-label="Lista de leads" tabIndex={0}>
           <table>
             <thead><tr>
-              <th><button type="button" className="crm-tick" role="checkbox" aria-checked={all} aria-label="Marcar todos" onClick={() => setChosen(all ? [] : [...new Set([...chosen, ...shown.map((deal) => deal.id)])])}>{all ? <Check size={12} strokeWidth={3} /> : null}</button></th>
+              <th><button type="button" className="crm-tick" role="checkbox" aria-checked={all} aria-label="Marcar todos" onClick={() => setChosen(all ? [] : [...new Set([...chosen, ...shown.map((deal) => deal.id)])])}><CompletionMark done={all} filled /></button></th>
               {head("nome", "Lead")}<th>Responsável</th>{head("etapa", "Etapa")}<th>Etiquetas</th>{head("chegou", "Chegou")}{head("valor", "Valor")}{head("passo", "Próximo passo")}<th><span className="sr-only">Conversa</span></th>
             </tr></thead>
             <tbody>
@@ -76,7 +77,7 @@ export function CrmLeads({ filter, setFilter, current }: { filter: LeadFilter; s
                 const stage = stageOf.get(deal.stageId);
                 return (
                   <tr key={deal.id} data-on={on} data-current={current === deal.id} data-new={why === "novo"} onClick={(event) => { if (!(event.target as HTMLElement).closest("button, a, input")) peek(deal.id); }}>
-                    <td><button type="button" className="crm-tick" role="checkbox" aria-checked={on} aria-label={`Marcar ${contactTitle(deal.contact)}`} onClick={() => mark(deal.id)}>{on ? <Check size={12} strokeWidth={3} /> : null}</button></td>
+                    <td><button type="button" className="crm-tick" role="checkbox" aria-checked={on} aria-label={`Marcar ${contactTitle(deal.contact)}`} onClick={() => mark(deal.id)}><CompletionMark done={on} filled /></button></td>
                     <th scope="row"><button type="button" className="crm-who" onClick={() => peek(deal.id)}><LeadPhoto deal={deal} size={36} /><span><strong>{contactTitle(deal.contact)}{deal.status === "aberto" ? <HeatDot deal={deal} /> : null}</strong><small>{[deal.contact.business ? deal.contact.name : showPhone(deal.contact.phone), place(deal)].filter(Boolean).join(" · ")}</small></span></button></th>
                     <td data-label="Responsável"><DealOwner deal={deal} buttonClass="crm-ownerbutton"><Owner id={deal.ownerId} size={28} /></DealOwner></td>
                     <td data-label="Etapa">{deal.status === "aberto" && stage ? <StageChoice funnel={deal.funnel} value={deal.stageId} buttonClass="crm-pillchoice" choose={async (stageId) => { const { error } = await act({ action: "mover", dealId: deal.id, stageId }); say(error ?? `${contactTitle(deal.contact)} mudou de etapa`); }}><StagePill stage={stage} /></StageChoice> : <span className="crm-pill" data-look={deal.status === "ganho" ? "green" : "red"}><span>{deal.status === "ganho" ? "Vendido" : deal.lostReason || (deal.funnel === "recorrencia" ? "Saiu" : "Perdido")}</span></span>}{filter.funnel === "todos" ? <small style={{ display: "block", marginTop: 2, opacity: 0.7 }}>{funnelLabel(deal.funnel)}</small> : null}</td>

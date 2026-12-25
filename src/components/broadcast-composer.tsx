@@ -7,13 +7,13 @@
 // mesma mensagem, idêntica, disparada em sequência para vários grupos é o
 // comportamento que faz o WhatsApp bloquear um número.
 
-import { Check, ImagePlus, Plus, Search, Trash2, X } from "lucide-react";
+import { ImagePlus, Plus, Search, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { Avatar } from "@/components/avatar";
 import type { BroadcastClient } from "@/components/broadcasts-view";
 import { useConfirm } from "@/components/confirm-dialog";
-import { InlineNotes } from "@/components/project-controls";
+import { CompletionMark, InlineNotes } from "@/components/project-controls";
 import { foldText } from "@/components/task-options";
 import { ChatBubble, PhonePreview, Stepper } from "@/components/whatsapp-parts";
 import { clearDraft, saveDraft, useDraft } from "@/lib/draft";
@@ -148,7 +148,7 @@ export function BroadcastComposer({ clients, blocked, minGapMinutes, preview, re
                   <button key={client.id} type="button" aria-pressed={selected.includes(client.id)} onClick={() => update({ selected: selected.includes(client.id) ? selected.filter((id) => id !== client.id) : [...selected, client.id] })}>
                     <Avatar name={client.name} imageUrl={client.avatarUrl} color={client.avatarColor} size={32} />
                     <span className="cm-cell"><strong>{client.name}</strong><small>{client.groupName}</small></span>
-                    <i><Check size={13} /></i>
+                    <CompletionMark done={selected.includes(client.id)} filled />
                   </button>
                 ) : (
                   <Link key={client.id} prefetch={false} href={(preview ? "/design-system/os/projetos/" : "/projetos/") + client.id + "?aba=comunicacao"}>

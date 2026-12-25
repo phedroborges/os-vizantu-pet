@@ -10,7 +10,7 @@ import { Avatar } from "@/components/avatar";
 import { useConfirm } from "@/components/confirm-dialog";
 import { CopyButton } from "@/components/copy-button";
 import { LiveMarkdownEditor } from "@/components/live-markdown-editor";
-import { renderMarkdownLite } from "@/components/markdown-lite";
+import { DocText } from "@/components/doc-text";
 import { ProjectSelect } from "@/components/project-choice";
 import { CompletionMark, InlineNotes } from "@/components/project-controls";
 import { SaveState, type Ask, type SettingsStart } from "@/components/settings-view";
@@ -266,7 +266,7 @@ function DocPage({ doc, tools }: { doc: KnowledgeDoc; tools: Tools }) {
   if (!data.canEdit) return (
     <>
       <Back go={go} />
-      <article className="pl-surface st-paper"><header><small>{topic.label}</small><h2>{doc.title}</h2></header><div className="st-text">{doc.content.trim() ? renderMarkdownLite(doc.content) : "Este documento ainda está vazio."}</div></article>
+      <article className="pl-surface st-paper"><header><small>{topic.label}</small><h2>{doc.title}</h2></header><div className="st-text">{doc.content.trim() ? <DocText text={doc.content} /> : "Este documento ainda está vazio."}</div></article>
     </>
   );
   return (
@@ -281,7 +281,7 @@ function DocPage({ doc, tools }: { doc: KnowledgeDoc; tools: Tools }) {
       {error ? <div className="rl-alert" role="alert"><span>{error}</span><button type="button" onClick={() => void flush()}>Tentar de novo</button></div> : null}
       <article className="pl-surface st-paper">
         <div className="mg-field rl-headline"><InlineNotes aria-label="Título" placeholder="Título do documento" maxLength={140} value={draft.title} onChange={(e) => change({ title: e.target.value.replace(/\n/g, " ") })} onBlur={() => { if (!draft.title.trim()) setDraft({ ...draft, title: doc.title }); }} /></div>
-        <LiveMarkdownEditor className="st-text" value={draft.content} onChange={(content) => change({ content })} placeholder="Escreva como você explicaria para alguém novo na equipe. Frases curtas e exemplos do que fazer e do que não fazer ajudam mais." />
+        <LiveMarkdownEditor doc className="st-text" value={draft.content} onChange={(content) => change({ content })} placeholder="Escreva como você explicaria para alguém novo na equipe. Frases curtas e exemplos do que fazer e do que não fazer ajudam mais." />
       </article>
       <p className="st-note">{!draft.shared ? "Enquanto estiver só com você, nenhuma IA usa este documento." : topic.brief ? `Entra sempre que uma IA vai criar conteúdo${draft.topic === "formatos" ? ". Coloque o formato no título, como Reels ou Carrossel, para ela ler só o que precisa" : ""}.` : "A IA não recebe este assunto ao criar. Ela só lê se perguntarem."} Não escreva senhas aqui.</p>
       {ConfirmDialog}
@@ -322,7 +322,7 @@ function ClientPage({ client, tools, base }: { client: KnowledgeClient; tools: T
         <div className="st-clientgrid">
           <section className="pl-surface st-block">
             <header className="st-head"><h2>Do guia</h2><Link className="pl-text" href={`${project}?aba=gestao`}>Editar no guia <ExternalLink size={14} /></Link></header>
-            {known.answers.length ? <dl className="st-answers">{known.answers.map((answer) => <div key={answer.key}><dt>{answer.question}</dt><dd>{answer.text}</dd></div>)}</dl> : <p className="st-note">O guia deste cliente ainda está vazio. Sem ele, a IA cria no escuro.</p>}
+            {known.answers.length ? <dl className="st-answers">{known.answers.map((answer) => <div key={answer.key}><dt>{answer.question}</dt><dd><DocText text={answer.text} /></dd></div>)}</dl> : <p className="st-note">O guia deste cliente ainda está vazio. Sem ele, a IA cria no escuro.</p>}
           </section>
           <div className="st-column">
             {known.missing.length ? <section className="pl-surface st-block"><h2>Falta saber</h2><p className="st-note">A IA recebe esta lista e é orientada a perguntar, não a supor.</p><ul className="st-missing">{known.missing.map((question) => <li key={question}>{question}</li>)}</ul></section> : null}
@@ -365,7 +365,7 @@ function WhatAiGets({ tools, client }: { tools: Tools; client?: KnowledgeClient 
       {error ? <div className="rl-alert" role="alert"><span>{error}</span></div> : null}
       {!id ? <div className="rl-empty pl-surface"><Sparkles size={28} /><h2>Escolha um cliente</h2><p>Você vê exatamente o que a IA vai ler antes de criar para ele.</p></div> : !brief ? (error ? null : <VzLoading label="Montando…" />) : (
         <div className="pl-surface st-brief">
-          {brief.sections.map((section) => <section key={section.title}><header><h3>{section.title}</h3><small>{section.from}</small></header><div className="st-text">{renderMarkdownLite(section.text)}</div></section>)}
+          {brief.sections.map((section) => <section key={section.title}><header><h3>{section.title}</h3><small>{section.from}</small></header><div className="st-text"><DocText text={section.text} /></div></section>)}
           {brief.missing.length ? <section><header><h3>O que ainda não sabemos</h3><small>A IA é orientada a perguntar</small></header><ul className="st-missing">{brief.missing.map((question) => <li key={question}>{question}</li>)}</ul></section> : null}
         </div>
       )}

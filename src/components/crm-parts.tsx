@@ -1,6 +1,7 @@
 "use client";
 // As peças pequenas que todas as telas do CRM dividem.
 import { CalendarDays, Check, ChevronLeft, Clock, Flame, Info, MessageCircle, Pencil, Plus, Search, Snowflake, Sparkles, Tag, Thermometer, Trash2, UserRound, type LucideIcon } from "lucide-react";
+import { CompletionMark } from "@/components/project-controls";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "@/components/avatar";
 import { useCrm } from "@/components/crm-context";
@@ -180,7 +181,7 @@ export function TagMenu({ selected, toggle, children, className = "crm-tagadd" }
               <ul>
                 {shown.map((tag) => {
                   const on = selected.includes(tag.id);
-                  return <li key={tag.id}><button type="button" aria-pressed={on} onClick={() => void toggle(tag.id, !on)}><i>{on ? <Check size={12} strokeWidth={3} /> : null}</i><TagPill tag={tag} /></button><button type="button" className="crm-icon" aria-label={`Mudar a etiqueta ${tag.name}`} title="Mudar" onClick={() => setDraft({ tagId: tag.id, name: tag.name, color: tag.color, icon: tag.icon })}><Pencil size={14} /></button></li>;
+                  return <li key={tag.id}><button type="button" aria-pressed={on} onClick={() => void toggle(tag.id, !on)}><CompletionMark done={on} filled /><TagPill tag={tag} /></button><button type="button" className="crm-icon" aria-label={`Mudar a etiqueta ${tag.name}`} title="Mudar" onClick={() => setDraft({ tagId: tag.id, name: tag.name, color: tag.color, icon: tag.icon })}><Pencil size={14} /></button></li>;
                 })}
               </ul>
             ) : null}
@@ -262,7 +263,7 @@ export function ManyChoice({ title, all, value, change, options, icon, align = "
       </PopoverTrigger>
       <PopoverContent align={align} sideOffset={7} className="choice-popup !p-0 !gap-0">
         <MenuTitle title={title} close={() => setOpen(false)} />
-        <ChoiceList title={title} options={options} selected={value} choose={(id) => change(value.includes(id) ? value.filter((item) => item !== id) : [...value, id])} search={options.length > 7} />
+        <ChoiceList many title={title} options={options} selected={value} choose={(id) => change(value.includes(id) ? value.filter((item) => item !== id) : [...value, id])} search={options.length > 7} />
         {value.length ? <div className="choice-foot"><button type="button" onClick={() => { change([]); setOpen(false); }}>Limpar</button></div> : null}
       </PopoverContent>
     </Popover>

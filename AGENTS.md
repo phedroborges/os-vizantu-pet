@@ -22,3 +22,8 @@ Depois de gravar, confira o projeto salvo e informe qual foi.
 
 Antes de interpretar feedback do cliente, revisar textos, reenviar peças ou alterar aprovações, leia `docs/validacao-ajustes-cliente.md`.
 Classifique cada pedido pelo significado do comentário, não apenas pelo status registrado. Ajuste explícito executado, mudança de data e adaptação de fala na gravação não exigem automaticamente nova aprovação. Mudança relevante de mensagem exige reavaliação. Preserve textos aceitos, registre a origem da decisão e confira o resultado salvo antes de informar conclusão.
+
+## Visual
+
+Existe um check só no sistema: o círculo com o check dentro, cinza vazio e verde (#21946b) quando marcado. Use `CompletionMark` (`src/components/project-controls.tsx`) ou a classe `vz-check` no `<input>`. Nunca desenhe caixinha quadrada; `tests/check-mark.test.ts` barra.
+Documento da base usa `DocText` para ler e `LiveMarkdownEditor doc` para escrever. O texto salvo não muda só por abrir: `tests/markdown-doc.test.tsx` barra.

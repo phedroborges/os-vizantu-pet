@@ -1,5 +1,6 @@
 "use client";
 import { useState, type ReactNode, type Ref } from "react";
+import { CompletionMark } from "@/components/project-controls";
 import { DayPicker } from "react-day-picker";
 import { ptBR } from "react-day-picker/locale";
 import { parseISO, format, addDays } from "date-fns";
@@ -66,12 +67,15 @@ export function ChoiceList({
   selected,
   choose,
   search = true,
+  many = false,
 }: {
   title: string;
   options: TaskOption[];
   selected: string[];
   choose: (id: string) => void;
   search?: boolean;
+  /** Dá para marcar mais de um: cada linha mostra o círculo do check. */
+  many?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const matches = options.filter((o) => foldText(o.label + " " + (o.hint ?? "")).includes(foldText(query)));
@@ -107,7 +111,7 @@ export function ChoiceList({
                 {o.label}
                 {o.hint && <small>{o.hint}</small>}
               </span>
-              {selected.includes(o.id) && <Check size={17} />}
+              {many ? <CompletionMark done={selected.includes(o.id)} filled /> : selected.includes(o.id) && <Check size={17} />}
             </button>
             {o.action}
           </div>

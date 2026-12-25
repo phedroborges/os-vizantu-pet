@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { CompletionMark } from "@/components/project-controls"
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 
 import { cn } from "@/lib/utils"
@@ -169,10 +170,7 @@ function DropdownMenuCheckboxItem({
         className="pointer-events-none absolute right-2 flex items-center justify-center"
         data-slot="dropdown-menu-checkbox-item-indicator"
       >
-        <MenuPrimitive.CheckboxItemIndicator>
-          <CheckIcon
-          />
-        </MenuPrimitive.CheckboxItemIndicator>
+        <CompletionMark done={Boolean(checked)} filled />
       </span>
       {children}
     </MenuPrimitive.CheckboxItem>

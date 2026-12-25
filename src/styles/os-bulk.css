@@ -3,16 +3,12 @@
   position: relative;
   padding-left: 52px;
 }
-/* A área de toque é a faixa inteira à esquerda do nome, não só o quadradinho. */
+/* A área de toque é a faixa inteira à esquerda do nome, não só o círculo. */
 .task-pick {
   position: absolute;
   inset: 0 auto 0 4px;
   width: 46px;
   justify-content: center;
-}
-.task-pick input:indeterminate {
-  border-color: var(--vz-brand);
-  background: linear-gradient(#fff, #fff) center / 9px 2px no-repeat var(--vz-brand);
 }
 .os-tasks .task-table tr[data-marked] td {
   background: color-mix(in srgb, var(--violet) 11%, var(--vz-panel));
@@ -133,7 +129,8 @@ body:has(.bulk-bar) .task-toast {
   .os-tasks .task-table tr[data-marked] {
     background: color-mix(in srgb, var(--violet) 11%, var(--vz-panel));
   }
-  .os-tasks .task-table tr[data-marked] td {
+  /* Em cartão, a cor é da linha inteira: na célula virava um retângulo atrás do texto. */
+  .os-tasks .task-table tr:is([data-marked], :hover) td {
     background: none;
   }
   .os-tasks .task-table tr td.has-pick:first-child {

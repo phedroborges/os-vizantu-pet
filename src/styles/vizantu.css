@@ -350,9 +350,14 @@
 .vz-check input[type="radio"] { border-radius: var(--vz-r-pill); }
 .vz-check input:hover { border-color: var(--vz-brand); }
 .vz-check input:focus-visible { outline: none; box-shadow: var(--vz-ring); }
-.vz-check input:checked { background: var(--vz-brand); border-color: var(--vz-brand);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
-  background-repeat: no-repeat; background-position: center; }
+.vz-check input[type="radio"]:checked { background: var(--vz-brand); border-color: var(--vz-brand); }
+/* O mesmo desenho do CompletionMark: círculo cinza com o check, verde quando marcado. */
+.vz-check input[type="checkbox"] { width: 21px; height: 21px; border: 0; border-radius: 50%; background: var(--quiet, var(--vz-text-faint)); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m9 12 2 2 4-4'/%3E%3C/svg%3E") center / 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m9 12 2 2 4-4'/%3E%3C/svg%3E") center / 100% no-repeat; transition: background var(--vz-fast) var(--vz-ease); }
+.vz-check input[type="checkbox"]:hover { background: var(--vz-green-ink); }
+.vz-check input[type="checkbox"]:is(:checked, :indeterminate, :focus-visible) { -webkit-mask: none; mask: none; }
+.vz-check input[type="checkbox"]:focus-visible { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a8794' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m9 12 2 2 4-4'/%3E%3C/svg%3E") center / 100% no-repeat; }
+.vz-check input[type="checkbox"]:checked { background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 12 2 2 4-4'/%3E%3C/svg%3E") center / 100% no-repeat #21946b; }
+.vz-check input[type="checkbox"]:indeterminate { background: linear-gradient(#fff, #fff) center / 9px 2px no-repeat #21946b; }
 .vz-check input[type="radio"]:checked { background-image: none; box-shadow: inset 0 0 0 3.5px var(--vz-panel); }
 
 .vz-switch { position: relative; display: inline-flex; align-items: center; gap: var(--vz-s-2); cursor: pointer; font-size: var(--vz-t-sm); color: var(--vz-text-soft); }

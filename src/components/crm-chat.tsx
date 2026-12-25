@@ -9,6 +9,7 @@ import { useCrm } from "@/components/crm-context";
 import { NOBODY, ownerFilterOptions, SearchBox, tagOptions } from "@/components/crm-filters";
 import { ChannelMark, StagePill, TagIcon, WhatsappGlyph } from "@/components/crm-icons";
 import { CallMenu, LeadSide } from "@/components/crm-lead";
+import { Glance } from "@/components/crm-message";
 import { ManyChoice, moment } from "@/components/crm-parts";
 import { ChatPane, usePolling } from "@/components/crm-talk";
 import { ChoiceList, foldText, MenuTitle } from "@/components/task-options";
@@ -130,7 +131,7 @@ export function CrmChats({ changeLink, openId, choose, move }: { changeLink: (bo
                     <Avatar name={nameOf(chat)} imageUrl={files.photo(chat.id)} size={49} />
                     <span>
                       <span><strong>{nameOf(chat)}</strong><time>{chat.lastAt ? moment(chat.lastAt, today) : ""}</time></span>
-                      <span><small>{chat.lastMine ? "Você: " : ""}{chat.lastText || "Sem mensagens"}</small>{chat.scheduled ? <Clock size={14} aria-label="Tem mensagem agendada" /> : null}{chat.pinned ? <Pin size={14} aria-label="Fixada" /> : null}{chat.unread && chat.id !== openId ? <b>{chat.unread}<span className="sr-only"> não lidas</span></b> : null}</span>
+                      <span><small>{chat.lastMine ? "Você: " : ""}{chat.lastText ? <Glance text={chat.lastText} /> : "Sem mensagens"}</small>{chat.scheduled ? <Clock size={14} aria-label="Tem mensagem agendada" /> : null}{chat.pinned ? <Pin size={14} aria-label="Fixada" /> : null}{chat.unread && chat.id !== openId ? <b>{chat.unread}<span className="sr-only"> não lidas</span></b> : null}</span>
                       <span className="crm-chatmarks">{stage ? <StagePill stage={stage} /> : mine ? <span className="crm-pill" data-look={mine.status === "ganho" ? "green" : "red"}><span>{mine.status === "ganho" ? "Vendido" : "Perdido"}</span></span> : <span className="crm-pill" data-look="gray"><span>Fora do funil</span></span>}{chat.ad && !mine ? <span className="crm-pill" data-look="blue"><Megaphone size={11} /><span>Anúncio</span></span> : null}{tags.slice(0, 4).map((tag) => <span key={tag.id} className="crm-mark" data-look={tag.color} title={tag.name} style={{ width: 19, height: 19 }}><TagIcon icon={tag.icon} size={11} /><span className="sr-only">{tag.name}</span></span>)}</span>
                     </span>
                   </button>

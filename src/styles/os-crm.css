@@ -219,22 +219,10 @@ button.crm-pill:hover {
   font-size: 13px;
   line-height: 1.6;
 }
-.crm-tick, .crm-tagpop li i, .crm-groups i {
+.crm-tick {
   display: grid;
   flex: none;
   place-items: center;
-  width: 18px;
-  height: 18px;
-  border: 1.5px solid var(--vz-line-strong);
-  border-radius: 5px;
-  color: #fff;
-}
-.crm-tick:hover {
-  border-color: var(--violet);
-}
-.crm-tick[aria-checked="true"], .crm-tagpop [aria-pressed="true"] i, .crm-groups [aria-pressed="true"] i {
-  border-color: #7333e9;
-  background: #7333e9;
 }
 
 /* Escolher com um clique */
@@ -1861,13 +1849,8 @@ button.crm-pill:hover {
   place-items: center;
   width: 24px;
   height: 24px;
-  border: 1.5px solid var(--vz-line-strong);
-  border-radius: 50%;
-  color: transparent;
 }
-.crm-check:hover {
-  border-color: var(--vz-green-ink);
-  background: var(--vz-green-bg);
+.crm-check:hover .pc-completion.pc-completion {
   color: var(--vz-green-ink);
 }
 .crm-ideasnow {
@@ -5365,4 +5348,11 @@ details[open] > summary > svg:last-child {
 }
 .crm-check-table td:first-child:has(small) {
   min-width: 190px;
+}
+
+/* Negrito do WhatsApp na prévia: só o peso muda, não o tamanho nem a cor. */
+.crm-page .crm-list li small strong, .crm-answer small strong, .crm-quote span strong {
+  color: inherit;
+  font-size: inherit;
+  font-weight: 600;
 }

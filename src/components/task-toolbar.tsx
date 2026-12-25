@@ -11,8 +11,8 @@ import {
   CircleDot,
   CircleDashed,
   Clock3,
-  Check as Tick,
 } from "lucide-react";
+import { CompletionMark } from "@/components/project-controls";
 import { useState } from "react";
 import { TagGlyph } from "@/components/tag-icon";
 import { ChoiceList, MenuTitle, projectOptions, memberOptions, statusOptions, type TaskOption } from "./task-options";
@@ -90,6 +90,7 @@ function FilterBrowser({
           ))}
         </nav>
         <ChoiceList
+          many
           key={field}
           title={group.title}
           selected={selected}
@@ -105,7 +106,7 @@ function FilterBrowser({
           aria-pressed={filters.showFinalized}
           onClick={() => onFiltersChange({ showFinalized: !filters.showFinalized })}
         >
-          <i>{filters.showFinalized && <Tick size={13} />}</i>Incluir finalizadas e descartadas
+          <CompletionMark done={filters.showFinalized} filled />Incluir finalizadas e descartadas
         </button>
         <button type="button" onClick={reset} disabled={!countActiveFilters(filters)}>
           Limpar filtros

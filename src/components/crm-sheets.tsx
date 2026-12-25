@@ -2,6 +2,7 @@
 // Trazer leads de uma planilha e levar para uma. A conferência acontece aqui,
 // linha a linha, antes de qualquer coisa ir para o banco.
 import { ArrowLeft, Check, CircleAlert, CircleCheck, ClipboardPaste, Download, FileSpreadsheet, FileUp, Info, Tag, TriangleAlert, UserRound, Waypoints } from "lucide-react";
+import { CompletionMark } from "@/components/project-controls";
 import { useMemo, useRef, useState } from "react";
 import { useCrm } from "@/components/crm-context";
 import { Shell } from "@/components/crm-dialogs";
@@ -210,7 +211,7 @@ export function ExportDialog({ filter, chosen, close }: { filter: LeadFilter; ch
           <Field label="Chegou em">{() => <><Picks label="Chegou em" value={span} choose={setSpan} options={SPANS} />{span === "datas" ? <div className="crm-quick"><TaskDatePicker title="De" value={from} onChange={(next) => next && setFrom(next)} className="crm-other">De {shortDate(from)}</TaskDatePicker><TaskDatePicker title="Até" value={to} onChange={(next) => next && setTo(next)} className="crm-other">Até {shortDate(to)}</TaskDatePicker></div> : null}</>}</Field>
         </>
       )}
-      <fieldset className="crm-groups"><legend className="vz-label">O que vai na planilha</legend>{columns.map((group) => { const on = groups.includes(group.id); return <button type="button" key={group.id} aria-pressed={on} onClick={() => setGroups(on ? groups.filter((id) => id !== group.id) : [...groups, group.id])}><i>{on ? <Check size={12} strokeWidth={3} /> : null}</i><span><b>{group.label}</b><small>{group.hint}</small></span></button>; })}</fieldset>
+      <fieldset className="crm-groups"><legend className="vz-label">O que vai na planilha</legend>{columns.map((group) => { const on = groups.includes(group.id); return <button type="button" key={group.id} aria-pressed={on} onClick={() => setGroups(on ? groups.filter((id) => id !== group.id) : [...groups, group.id])}><CompletionMark done={on} filled /><span><b>{group.label}</b><small>{group.hint}</small></span></button>; })}</fieldset>
     </Shell>
   );
 }

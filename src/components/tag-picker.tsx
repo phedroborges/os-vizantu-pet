@@ -1,6 +1,7 @@
 "use client";
 
-import { Check, Plus, Radio, Shapes, Trash2, Tag as TagIcon } from "lucide-react";
+import { Plus, Radio, Shapes, Trash2, Tag as TagIcon } from "lucide-react";
+import { CompletionMark } from "@/components/project-controls";
 import { MenuTitle, foldText } from "./task-options";
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -151,7 +152,7 @@ export function TagPickerPopover({
                   >
                     <TagGlyph kind={kind} label={tag.label} size={16} />
                     <span>{tag.label}</span>
-                    {isSelected ? <Check size={15} /> : null}
+                    <CompletionMark done={isSelected} filled />
                   </button>
                   {!readOnlyCatalog && kind !== "categoria" ? (
                     <button
