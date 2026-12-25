@@ -22,6 +22,8 @@ export async function GET(request: NextRequest) {
   const started = !!state && !!verifier && query.get("state") === state;
   const target = destinoDoLogin(Buffer.from(next, "base64url").toString("utf8"));
 
+  // Demorou demais no Google, ou reabriu a volta: não dá para saber o que era.
+  if (!use) return home("/login?error=google");
   if (use === "entrar") {
     const login = (error?: string) => home(`/login?${new URLSearchParams({ ...(error ? { error } : {}), ...(target === "/" ? {} : { next: target }) })}`);
     if (query.get("error")) return login();

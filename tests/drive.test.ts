@@ -135,6 +135,10 @@ it("permissão cancelada no Google vira aviso para conectar de novo", async () =
   answer = () => Response.json({ error: "invalid_grant" }, { status: 400 });
   await expect((await google()).listDrives()).rejects.toThrow("precisa conectar de novo");
 });
+it("falha nossa no Google não derruba a conexão de ninguém", async () => {
+  answer = () => Response.json({ error: "invalid_client" }, { status: 401 });
+  await expect((await google()).listDrives()).rejects.toThrow("não respondeu");
+});
 it("desconectar apaga aqui e tira a permissão no Google", async () => {
   await (await connection()).removeConnection();
   expect(saved).toBeNull();

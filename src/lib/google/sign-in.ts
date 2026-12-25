@@ -13,7 +13,8 @@ export async function signInWithGoogle(email: string): Promise<boolean> {
   const member = members.find((item) => item.email?.trim().toLowerCase() === wanted);
   if (!member) return false;
   // O login é outro cadastro. Pedir o acesso de um e-mail que não existe lá criaria um novo.
-  const { data: login } = await db.auth.admin.getUserById(member.id);
+  const { data: login, error: unread } = await db.auth.admin.getUserById(member.id);
+  if (unread && unread.status !== 404) throw new Error(unread.message);
   if (login.user?.email?.toLowerCase() !== wanted) return false;
   const { data: pass, error: refused } = await db.auth.admin.generateLink({ type: "magiclink", email: login.user.email! });
   if (refused) throw new Error(refused.message);

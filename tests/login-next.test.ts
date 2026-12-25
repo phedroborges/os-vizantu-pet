@@ -8,7 +8,7 @@ describe("destino depois do login", () => {
   });
 
   it("sem link, ou com link para fora do app, vai para a tela inicial", () => {
-    for (const next of [null, undefined, "", "https://exemplo.com", "//exemplo.com", "/\\exemplo.com", "tarefas/1", "/login", "/login?next=/x"]) {
+    for (const next of [null, undefined, "", "https://exemplo.com", "//exemplo.com", "/\\exemplo.com", "tarefas/1", "/login", "/login?next=/x", "/\t/exemplo.com", "/\n/exemplo.com"]) {
       expect(destinoDoLogin(next)).toBe("/");
     }
   });

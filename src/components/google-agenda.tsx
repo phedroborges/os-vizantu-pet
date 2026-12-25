@@ -37,7 +37,7 @@ export function GoogleAgenda({ ask, preview, result }: { ask: Ask; preview: bool
     : <a className="os-new" href="/api/google/connect?para=agenda">{label}</a>;
   const on = Boolean(data?.connectedAt);
   const count = data?.count ?? 0;
-  const detail = !on ? "Os próximos passos, as mensagens agendadas e as vendas previstas dos seus leads aparecem no seu Google Agenda. Tarefas ficam de fora."
+  const detail = !on ? "Os próximos passos, as mensagens agendadas e as vendas previstas dos seus leads aparecem no seu Google Agenda. As tarefas dos projetos ficam de fora."
     : [data?.email, count === 1 ? "1 compromisso" : `${count} compromissos`, data?.syncedAt ? `atualizada ${formatDateTime(data.syncedAt)}` : ""].filter(Boolean).join(" · ");
   return (
     <section className="pl-surface st-block">

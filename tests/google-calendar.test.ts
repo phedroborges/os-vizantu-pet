@@ -45,7 +45,7 @@ it("manda uma vez, muda só o que mudou e tira o que saiu", async () => {
   const first = await sendChanges("passe", "agenda", {}, events);
   expect(calls).toEqual(["POST "]);
   calls = [];
-  expect(await sendChanges("passe", "agenda", first.sent, events)).toEqual({ sent: first.sent, problem: null });
+  expect(await sendChanges("passe", "agenda", first.sent, events)).toEqual({ sent: first.sent, problem: null, done: true });
   expect(calls).toEqual([]);
   await sendChanges("passe", "agenda", first.sent, [{ ...events[0], summary: "Outro" }]);
   expect(calls).toEqual([`PUT /${code}`]);
@@ -63,8 +63,25 @@ it("compromisso que voltou reaproveita o código, e o apagado lá é refeito", a
 });
 it("agenda apagada no Google vira aviso; falha passageira tenta depois", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
-  answers = { "POST ": 404 };
+  answers = { "POST ": 404, "GET undefined": 404 };
   expect((await sendChanges("passe", "agenda", {}, events)).problem).toContain("apagada no Google");
   answers = { "POST ": 503 };
-  expect(await sendChanges("passe", "agenda", {}, events)).toEqual({ sent: {}, problem: null });
+  expect(await sendChanges("passe", "agenda", {}, events)).toEqual({ sent: {}, problem: null, done: false });
+});
+it("para no meio sem esquecer o que já foi, e um recusado não trava os outros", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const three = [2, 3, 4].map((n) => ({ ...events[0], id: `a${n}000` }));
+  let turn = 0;
+  vi.stubGlobal("fetch", async () => { if (++turn === 2) throw new Error("tempo"); return new Response(null, { status: 200 }); });
+  const cut = await sendChanges("passe", "agenda", {}, three);
+  expect([Object.keys(cut.sent), cut.done]).toEqual([["a2000"], false]);
+  turn = 0;
+  vi.stubGlobal("fetch", async () => new Response(null, { status: ++turn === 1 ? 400 : 200 }));
+  const skipped = await sendChanges("passe", "agenda", { velho: "x" }, three);
+  expect([Object.keys(skipped.sent), skipped.done]).toEqual([["a3000", "a4000"], false]);
+});
+it("recusa com a agenda de pé não vira agenda apagada", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  answers = { "POST ": 403 };
+  expect((await sendChanges("passe", "agenda", {}, events)).problem).toBeNull();
 });

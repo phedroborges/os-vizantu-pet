@@ -64,7 +64,8 @@ export async function renewPass(refreshToken: string): Promise<{ value: string; 
     method: "POST", cache: "no-store", signal: AbortSignal.timeout(10_000),
     body: new URLSearchParams({ ...needClient(), refresh_token: refreshToken, grant_type: "refresh_token" }),
   });
-  if (response.status === 400 || response.status === 401) return "caiu";
+  // Só isto quer dizer que a pessoa tirou a permissão. O resto é falha nossa ou do Google, e passa.
+  if (response.status === 400 && ((await response.json().catch(() => null)) as { error?: string } | null)?.error === "invalid_grant") return "caiu";
   if (!response.ok) throw new GoogleError("O Google não respondeu. Tente de novo em alguns segundos.", 502);
   const { access_token, expires_in } = await response.json() as { access_token: string; expires_in: number };
   return { value: access_token, until: Date.now() + (expires_in - 120) * 1000 };

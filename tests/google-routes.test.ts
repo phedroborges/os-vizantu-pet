@@ -33,7 +33,7 @@ it("a volta só termina com o mesmo estado", async () => {
   expect(drive).toHaveBeenCalledWith(grant);
   finish.mockClear();
   expect((await back("code=c&state=outro")).headers.get("location")).toContain("falhou");
-  expect((await back("code=c&state=estado", "")).headers.get("location")).toContain("falhou");
+  expect((await back("code=c&state=estado", "")).headers.get("location")).toContain("/login?error=google");
   expect((await back("error=access_denied&state=estado")).headers.get("location")).toContain("cancelado");
   expect(finish).not.toHaveBeenCalled();
 });
