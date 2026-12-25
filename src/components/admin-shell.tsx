@@ -8,6 +8,7 @@ import {
   FileQuestion,
   FileText,
   Folders,
+  Funnel,
   LogOut,
   Megaphone,
   Menu,
@@ -49,7 +50,8 @@ export type AdminShellActive =
   | "notificacoes"
   | "comunicados"
   | "ia"
-  | "mcp";
+  | "mcp"
+  | "crm";
 
 // A ordem aqui é a ordem do menu. A área de cada item é o que decide quem o
 // enxerga — nenhum `if` de cargo espalhado pelo JSX.
@@ -62,6 +64,7 @@ const ITENS_DO_MENU: { area: AppArea; href: string; label: string; Icone: typeof
   { area: "planos", href: "/planos", label: "Planos", Icone: ClipboardList },
   { area: "ia", href: "/ia", label: "IA", Icone: Sparkles },
   { area: "mcp", href: "/mcp", label: "MCP", Icone: PlugZap },
+  { area: "crm", href: "/crm", label: "CRM", Icone: Funnel },
   { area: "pesquisas", href: "/pesquisas", label: "Pesquisas", Icone: FileQuestion },
   { area: "comunicados", href: "/comunicados", label: "Comunicação", Icone: Megaphone },
   { area: "financeiro", href: "/financeiro", label: "Financeiro", Icone: Wallet },
@@ -86,11 +89,12 @@ const PREVIEW_PAGES: Partial<Record<AppArea, string>> = {
   configuracoes: OS_PREVIEW + "/configuracoes",
   ia: OS_PREVIEW + "/ia",
   mcp: OS_PREVIEW + "/mcp",
+  crm: OS_PREVIEW + "/crm",
 };
 
 const GRUPOS: { title: string; items: AppArea[] }[] = [
   { title: "Operação", items: ["dashboard", "tarefas", "projetos", "planos", "ia", "mcp", "ranking"] },
-  { title: "Relacionamento", items: ["notificacoes", "comunicados", "pesquisas"] },
+  { title: "Relacionamento", items: ["crm", "notificacoes", "comunicados", "pesquisas"] },
   { title: "Gestão", items: ["financeiro", "meu_financeiro", "contratos", "configuracoes"] },
 ];
 

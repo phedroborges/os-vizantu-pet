@@ -7,7 +7,7 @@ import type { UserRole } from "./types";
 
 export type AppArea =
   | "dashboard" | "ranking" | "projetos" | "tarefas" | "notificacoes" | "planos"
-  | "financeiro" | "meu_financeiro" | "pesquisas" | "contratos" | "membros" | "conhecimento" | "comunicados" | "configuracoes" | "ia" | "mcp";
+  | "financeiro" | "meu_financeiro" | "pesquisas" | "contratos" | "membros" | "conhecimento" | "comunicados" | "configuracoes" | "ia" | "mcp" | "crm";
 
 type RoleProfile = {
   areas: AppArea[];
@@ -35,6 +35,8 @@ const TODAS_AS_AREAS: AppArea[] = [
   "ia",
   // Página dedicada do servidor MCP (conexões, ferramentas e simulador).
   "mcp",
+  // Leads, valores e a conversa do WhatsApp da Vizantu: só o dono, por enquanto.
+  "crm",
 ];
 
 export const ROLE_PROFILES: Record<UserRole, RoleProfile> = {

@@ -24,7 +24,7 @@ const PREVIEW_AREAS: Record<string, string> = {
   "": "", login: "entrar", "forgot-password": "entrar?tela=esqueci", "reset-password": "entrar?tela=nova", dashboard: "", ranking: "ranking", tarefas: "tarefas", projetos: "projetos", planos: "planos",
   notificacoes: "notificacoes", comunicados: "comunicacao", pesquisas: "pesquisas", financeiro: "financeiro",
   "meu-financeiro": "meu-financeiro", contratos: "contratos", ia: "ia", configuracoes: "configuracoes",
-  membros: "configuracoes?aba=membros", conhecimento: "configuracoes?aba=conhecimento", marcas: "planos",
+  membros: "configuracoes?aba=membros", conhecimento: "configuracoes?aba=conhecimento", marcas: "planos", crm: "crm",
 };
 
 /** O endereço equivalente na prévia; nulo quando a rota não é uma área do sistema. */

@@ -1,0 +1,18 @@
+import { AdminShell } from "@/components/admin-shell";
+import { CrmView } from "@/components/crm-view";
+import { loadCrm } from "@/lib/crm/storage";
+import { requirePageAccess } from "@/lib/page-guard";
+import { listMembers } from "@/lib/storage";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "CRM · Vizantu OS" };
+
+export default async function CrmPage({ searchParams }: { searchParams: Promise<{ aba?: string; lead?: string; conversa?: string }> }) {
+  const [user, start] = await Promise.all([requirePageAccess("crm"), searchParams]);
+  const [initial, members] = await Promise.all([loadCrm(), listMembers()]);
+  return (
+    <AdminShell active="crm" user={user}>
+      <CrmView initial={initial} start={start} members={members.map(({ id, name }) => ({ id, name }))} />
+    </AdminShell>
+  );
+}

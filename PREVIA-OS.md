@@ -101,6 +101,22 @@ Um conteúdo reprovado sai da lista do cliente quando a página é recarregada.
 
 Em [Notificações](http://127.0.0.1:31112/design-system/os/notificacoes), cada tarefa atrasada aparece uma vez, mesmo que tenha gerado vários avisos. O sino mostra o mesmo total de não lidas. A página funciona como histórico.
 
+## CRM
+
+Fica em Relacionamento, só para o dono. Tem cinco abas:
+
+- **Funil**: quadro por etapa, com valor e próximo passo em cada cartão. Arraste para mudar de etapa, para "Vendeu" ou para "Não fechou". Também tem lista, busca, filtros por origem e etiqueta e exportação para planilha. O botão de ajuste muda etapas, chance, dias parado, meta e motivos de perda.
+- **Conversas**: o WhatsApp da Vizantu. Quem ainda não é lead tem o botão "Cadastrar lead".
+- **Agenda**: ligações, reuniões e tarefas, com o que está atrasado em cima.
+- **Resultados**: vendas, meta, até onde os leads chegam, motivos de perda, origem e campanhas.
+- **Links**: monta o endereço com UTM no padrão da casa. Todo link de anúncio sai daqui.
+
+Os formulários de `lp.vizantu.pet` e `lps.vizantu.pet` mandam para `/api/leads`. Cada etapa respondida completa o mesmo lead, e a autorização de contato fica guardada numa tabela que não aceita edição (texto, hora, página, navegador e IP).
+
+As mensagens chegam por `/api/webhooks/whatsapp`, assinadas com um segredo que o próprio sistema cria ao ligar o número. Só entram conversas de uma pessoa; grupos ficam de fora. Na prévia, todos os dados são inventados e nada é enviado.
+
+Banco: `supabase/migrations/20261225030000_crm.sql`. Só cria tabelas `crm_*`, pode ser rodada de novo e não mexe em nada do Vizantu Tarefas.
+
 ## Comunicação
 
 Em [Comunicação](http://127.0.0.1:31112/design-system/os/comunicacao), **Clientes** mostra quem ainda precisa ser avisado. **Comunicados** envia uma mensagem para vários grupos. **Mensagens automáticas** guarda os textos e os horários, que só mudam depois de **Salvar**. **Grupo da equipe** controla os avisos internos. Todos os envios são simulados e nenhuma mensagem sai do computador.
@@ -125,7 +141,7 @@ O contrato sai do cadastro. Enquanto é rascunho, acompanha a ficha do cliente. 
 
 Em [Contratos](http://127.0.0.1:31112/design-system/os/contratos) há onze exemplos fictícios: três rascunhos, um enviado, cinco assinados e dois encerrados. O PDF tem capa, uma página de resumo, as cláusulas e as assinaturas.
 
-A assinatura é marcada à mão. Os modelos precisam da revisão de um advogado antes do uso real. O banco precisa da migração `20261224100000_cadastro_que_vira_contrato.sql`, que ainda não foi executada.
+A assinatura é marcada à mão. Os modelos precisam da revisão de um advogado antes do uso real. O banco precisa da migração `20261224100000_cadastro_que_vira_contrato.sql`, já aplicada no banco real em 24/12/2026.
 
 ## Financeiro
 
@@ -155,4 +171,4 @@ Membros e Base de conhecimento ficam em **Gestão > Configurações**: [abrir](h
 
 Para ver como a equipe vê, abra [a visão da Erika](http://127.0.0.1:31112/design-system/os/configuracoes?como=equipe&aba=conhecimento).
 
-Na prévia a conexão é simulada e a chave é de exemplo. Uma IA de verdade só alcança o sistema publicado, com a migração `20261224110000_base_de_conhecimento.sql`, que ainda não foi executada. Documentos que já existiam entram como "Só você" até o dono liberar. O Claude aceita a conexão em todos os planos; o ChatGPT, só nos planos de empresa, e falta confirmar se ele aceita este tipo de chave.
+Na prévia a conexão é simulada e a chave é de exemplo. Uma IA de verdade só alcança o sistema publicado, com a migração `20261224110000_base_de_conhecimento.sql`, já aplicada no banco real em 24/12/2026. Documentos que já existiam entram como "Só você" até o dono liberar. O Claude aceita a conexão em todos os planos; o ChatGPT, só nos planos de empresa, e falta confirmar se ele aceita este tipo de chave.

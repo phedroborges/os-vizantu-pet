@@ -17,6 +17,7 @@ import "../styles/os-package.css";
 import "../styles/os-portal.css";
 import "../styles/os-auth.css";
 import "../styles/os-ai.css";
+import "../styles/os-crm.css";
 import "../styles/os-mobile.css";
 
 // A Mona Sans (a fonte da casa) é servida do próprio domínio, declarada em

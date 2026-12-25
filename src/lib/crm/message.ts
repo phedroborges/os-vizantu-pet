@@ -1,0 +1,116 @@
+// A mensagem do WhatsApp do jeito que o serviço entrega, virando a nossa. O
+// formato é o do próprio WhatsApp e muda sem aviso: o que não se reconhece é
+// ignorado, nunca derruba o recebimento.
+import { normalizePhone, phoneKey } from "./phone";
+import type { CrmAd, MessageKind } from "./types";
+
+type Bag = Record<string, unknown>;
+const bag = (value: unknown): Bag => (value && typeof value === "object" && !Array.isArray(value) ? (value as Bag) : {});
+/** O mesmo campo aparece como `ID`, `Id` ou `id` conforme a rota. */
+function pick(from: Bag, ...names: string[]): unknown {
+  for (const name of names) {
+    const key = Object.keys(from).find((item) => item.toLowerCase() === name.toLowerCase());
+    if (key && from[key] !== undefined && from[key] !== null) return from[key];
+  }
+}
+const str = (value: unknown, max = 8000) => (typeof value === "string" ? value.replace(/\u0000/g, "").slice(0, max) : "");
+
+export type MessageInput = {
+  jid: string; phone?: string; phone_key?: string; name?: string; wa_id: string; mine: boolean; kind: MessageKind; text: string; preview: string;
+  media?: { mime?: string; name?: string; seconds?: number; voice?: boolean }; ad?: CrmAd; sent_at: string; past?: boolean; member_id?: string;
+};
+export type MessageChange = { change: "apagar" | "editar"; wa_id: string; text: string };
+
+export const KIND_LABEL: Record<MessageKind, string> = { texto: "Mensagem", imagem: "Foto", video: "Vídeo", audio: "Áudio", documento: "Documento", figurinha: "Figurinha", contato: "Contato", local: "Localização", outro: "Mensagem que só abre no celular", apagada: "Mensagem apagada" };
+export const previewOf = (kind: MessageKind, text: string) => (kind === "texto" ? text : text ? `${KIND_LABEL[kind]}: ${text}` : KIND_LABEL[kind]).replace(/\s+/g, " ").slice(0, 160);
+
+const MEDIA: [string, MessageKind][] = [["imageMessage", "imagem"], ["videoMessage", "video"], ["ptvMessage", "video"], ["audioMessage", "audio"], ["documentMessage", "documento"], ["stickerMessage", "figurinha"], ["contactMessage", "contato"], ["contactsArrayMessage", "contato"], ["locationMessage", "local"], ["liveLocationMessage", "local"]];
+const WRAPPERS = ["ephemeralMessage", "viewOnceMessage", "viewOnceMessageV2", "viewOnceMessageV2Extension", "documentWithCaptionMessage", "editedMessage"];
+
+function unwrapMessage(message: Bag): Bag {
+  for (let depth = 0; depth < 4; depth++) {
+    const inner = WRAPPERS.map((name) => bag(bag(pick(message, name)).message)).find((item) => Object.keys(item).length);
+    if (!inner) break;
+    message = inner;
+  }
+  return message;
+}
+
+function content(message: Bag): Pick<MessageInput, "kind" | "text" | "media" | "ad"> | null {
+  const extended = bag(pick(message, "extendedTextMessage"));
+  const plain = str(pick(message, "conversation")) || str(pick(extended, "text"));
+  const found = MEDIA.map(([name, kind]) => ({ kind, body: bag(pick(message, name)), has: pick(message, name) !== undefined })).find((item) => item.has);
+  const source = found ? found.body : extended;
+  const info = bag(pick(source, "contextInfo"));
+  const reply = bag(pick(info, "externalAdReply"));
+  const clid = str(pick(reply, "ctwaClid"), 300);
+  const ad = clid || str(pick(reply, "sourceType")) === "ad" ? clean({ title: str(pick(reply, "title"), 200), body: str(pick(reply, "body"), 400), url: str(pick(reply, "sourceURL"), 500), sourceId: str(pick(reply, "sourceID"), 80), clid, app: str(pick(reply, "sourceApp"), 40) }) : undefined;
+  if (plain && !found) return { kind: "texto", text: plain, ad };
+  if (found) {
+    const { kind, body } = found;
+    const seconds = Number(pick(body, "seconds"));
+    const media = clean({ mime: str(pick(body, "mimetype"), 100), name: str(pick(body, "fileName", "title"), 200), seconds: Number.isFinite(seconds) && seconds > 0 ? seconds : undefined, voice: pick(body, "PTT") === true || undefined });
+    return { kind, text: str(pick(body, "caption")) || (kind === "contato" ? str(pick(body, "displayName"), 200) : kind === "local" ? str(pick(body, "name", "address"), 200) : ""), media: Object.keys(media).length ? media : undefined, ad };
+  }
+  const answer = str(pick(bag(pick(message, "buttonsResponseMessage")), "selectedDisplayText")) || str(pick(bag(pick(message, "listResponseMessage")), "title")) || str(pick(bag(pick(message, "templateButtonReplyMessage")), "selectedDisplayText"));
+  if (answer) return { kind: "texto", text: answer };
+  const known = Object.keys(message).filter((key) => !/^(messageContextInfo|senderKeyDistributionMessage|reactionMessage|encReactionMessage|protocolMessage|pollUpdateMessage|keepInChatMessage|pinInChatMessage)$/i.test(key) && message[key]);
+  return known.length ? { kind: "outro", text: "" } : null;
+}
+function clean<T extends Bag>(value: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
+  return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined && item !== "")) as { [K in keyof T]?: Exclude<T[K], undefined> };
+}
+
+/** 5564999990000:12@s.whatsapp.net é o aparelho 12 da mesma pessoa. */
+const person = (jid: string) => jid.replace(/:\d+(?=@)/, "").replace(/@c\.us$/, "@s.whatsapp.net");
+const phoneOf = (jid: string) => (/^\d+@s\.whatsapp\.net$/.test(jid) ? normalizePhone("+" + jid.split("@")[0]) : null);
+function when(value: unknown): string | null {
+  const number = Number(typeof value === "object" ? pick(bag(value), "low") : value);
+  const date = Number.isFinite(number) && number > 0 ? new Date(number < 1e12 ? number * 1000 : number) : new Date(String(value));
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+/** Lê uma mensagem, no formato do aviso ({ Info, Message }) ou no do histórico
+ * ({ key, message, messageTimestamp }). Nulo = não é conversa individual. */
+export function readMessage(raw: unknown, past = false): MessageInput | MessageChange | null {
+  const data = bag(raw);
+  const info = Object.keys(bag(pick(data, "Info"))).length ? bag(pick(data, "Info")) : bag(pick(data, "key"));
+  const flat = Object.keys(info).length ? info : data;
+  const chat = person(str(pick(flat, "Chat", "remoteJid", "chatJid"), 100));
+  if (!/^\d+@(s\.whatsapp\.net|lid)$/.test(chat) || pick(flat, "IsGroup") === true) return null;
+  for (const flag of ["isStatus", "isReaction", "pollVote"]) if (pick(data, flag) && pick(data, flag) !== "false") return null;
+  const mine = pick(flat, "IsFromMe", "fromMe") === true;
+  const wa_id = str(pick(flat, "ID"), 120);
+  const message = bag(pick(data, "Message"));
+  const protocol = bag(pick(message, "protocolMessage"));
+  const target = str(pick(bag(pick(protocol, "key")), "ID"), 120);
+  if (target) {
+    const edited = bag(pick(protocol, "editedMessage"));
+    const next = Object.keys(edited).length ? content(unwrapMessage(edited)) : null;
+    if (next) return { change: "editar", wa_id: target, text: next.text };
+    const type = pick(protocol, "type");
+    return type === undefined || type === 0 || type === "REVOKE" ? { change: "apagar", wa_id: target, text: "" } : null;
+  }
+  const body = content(unwrapMessage(message));
+  const sent_at = when(pick(flat, "Timestamp") ?? pick(data, "messageTimestamp", "Timestamp"));
+  if (!wa_id || !body || !sent_at) return null;
+  // Contato que chega pelo código interno (@lid): o número vem ao lado.
+  const other = person(str(pick(flat, mine ? "RecipientAlt" : "SenderAlt", "remoteJidAlt", "senderPn"), 100));
+  const phone = phoneOf(chat) ?? phoneOf(other);
+  return {
+    jid: chat, ...(phone ? { phone, phone_key: phoneKey(phone) } : {}), name: mine ? undefined : str(pick(flat, "PushName") ?? pick(data, "pushName"), 120).trim() || undefined,
+    wa_id, mine, ...body, preview: previewOf(body.kind, body.text), sent_at, ...(past ? { past: true } : {}),
+  };
+}
+
+/** A resposta do histórico não tem formato publicado: procura a primeira lista
+ * que pareça de mensagens. */
+export function historyMessages(payload: unknown, depth = 0): unknown[] {
+  if (Array.isArray(payload)) return payload.some((item) => pick(bag(item), "Info", "key", "Message") !== undefined) ? payload : [];
+  if (depth > 4 || !payload || typeof payload !== "object") return [];
+  for (const value of Object.values(payload)) {
+    const found = historyMessages(value, depth + 1);
+    if (found.length) return found;
+  }
+  return [];
+}

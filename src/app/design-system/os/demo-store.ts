@@ -1,6 +1,6 @@
 // Planos e tarefas da prévia valem para todas as abas. No sessionStorage, o que
 // foi criado em uma aba não existia na outra, e parecia trabalho perdido.
-const SHARED = /^(demo-tasks-|demo-plans-|os-packages-|demo-notices-|demo-whats-|demo-surveys-|demo-knowledge-)/;
+const SHARED = /^(demo-tasks-|demo-plans-|os-packages-|demo-notices-|demo-whats-|demo-surveys-|demo-knowledge-|demo-crm-)/;
 
 export function readDemo<T>(key: string, fallback: T): T {
   try {

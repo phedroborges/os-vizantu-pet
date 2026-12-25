@@ -1,0 +1,156 @@
+import { describe, expect, it } from "vitest";
+import { attention, centsFrom, forecast, results, stalledDays, toCsv } from "@/lib/crm/figures";
+import { limiter, readForm } from "@/lib/crm/form";
+import { historyMessages, readMessage } from "@/lib/crm/message";
+import { buildLink, channelOf, cleanOrigin, LINKS, slug } from "@/lib/crm/origin";
+import { normalizePhone, phoneKey, showPhone } from "@/lib/crm/phone";
+import { callerIp, publicOrigin } from "@/lib/crm/site";
+import type { CrmDeal, CrmStage } from "@/lib/crm/types";
+
+const channel = (origin: Record<string, string>) => channelOf(cleanOrigin(origin)).channel;
+
+describe("origem", () => {
+  it("separa anúncio de link comum", () => {
+    expect(channel({ utm_source: "ig", utm_medium: "paid_social" })).toBe("meta_ads");
+    expect(channel({ utm_source: "fb", utm_medium: "cpc" })).toBe("meta_ads");
+    expect(channel({ utm_source: "instagram", utm_medium: "social", utm_content: "bio" })).toBe("instagram");
+    expect(channel({ fbclid: "x", referrer: "https://l.instagram.com/" })).toBe("instagram");
+    expect(channel({ gclid: "x" })).toBe("google_ads");
+    expect(channel({ utm_source: "google", utm_medium: "cpc" })).toBe("google_ads");
+    expect(channel({ referrer: "https://www.google.com.br/" })).toBe("google");
+    expect(channel({ utm_source: "tiktok", utm_medium: "paid_social" })).toBe("tiktok_ads");
+    expect(channel({ utm_source: "vizantu.pet", utm_medium: "organico" })).toBe("site");
+    expect(channel({ utm_source: "jornal", utm_medium: "paid" })).toBe("outro_ads");
+    expect(channel({ referrer: "https://blogdopet.com.br/a" })).toBe("outro");
+    expect(channel({ referrer: "https://lp.vizantu.pet/" })).toBe("direto");
+    expect(channel({})).toBe("direto");
+  });
+  it("todo link pronto volta para o canal certo", () => {
+    const expected: Record<string, string> = { meta: "meta_ads", google: "google_ads", tiktok: "tiktok_ads", instagram: "instagram", "tiktok-bio": "tiktok", whatsapp: "whatsapp", email: "email", indicacao: "indicacao", evento: "evento" };
+    for (const { id } of LINKS) {
+      const { url } = buildLink(id, "https://lp.vizantu.pet/", { campaign: "Dia das Mães", content: "bio" });
+      const origin = Object.fromEntries(new URL(url.replace("{{site_source_name}}", "ig")).searchParams);
+      expect([id, channel(origin)]).toEqual([id, expected[id]]);
+    }
+  });
+  it("campo que a plataforma não preencheu não vira campanha", () => {
+    expect(cleanOrigin({ utm_campaign: "{{campaign.name}}", utm_term: "{keyword}", utm_content: "__CID_NAME__", utm_source: "ig", outro: "x" })).toEqual({ utm_source: "ig" });
+    expect(slug("Dia das Mães 2027!")).toBe("dia-das-maes-2027");
+    expect(buildLink("google", "https://lp.vizantu.pet/", {}).missing).toBe(true);
+    expect(buildLink("meta", "https://lp.vizantu.pet/").params).toBe("utm_source={{site_source_name}}&utm_medium=paid_social&utm_campaign={{campaign.name}}&utm_term={{adset.name}}&utm_content={{ad.name}}");
+  });
+});
+
+it("o número é o mesmo escrito de qualquer jeito", () => {
+  expect(normalizePhone("(64) 99999-0001")).toBe("5564999990001");
+  expect(normalizePhone("+55 64 99999-0001")).toBe("5564999990001");
+  expect(phoneKey("5564999990001")).toBe(phoneKey("556499990001"));
+  expect(normalizePhone("123")).toBeNull();
+  expect(showPhone("5564999990001")).toBe("(64) 99999-0001");
+  expect(showPhone("351912345678")).toBe("+351912345678");
+});
+
+describe("formulário", () => {
+  const body = { evento: "lead_completo", lead_id: "abcdefgh-1", etapa: 1, total_etapas: 1, dados: { nome: " Ana ", whatsapp: "(64) 99999-0001", tipo: "Pet shop" }, consentimento: { aceito: true, texto: "ok", aceito_em: "2026-12-24T12:00:00Z" } };
+  const now = Date.parse("2026-12-24T12:00:00Z");
+  it("não guarda contato sem autorização, sem número ou de formato estranho", () => {
+    expect(readForm(body, undefined, now)).toHaveProperty("input.contact.name", "Ana");
+    expect(readForm({ ...body, consentimento: { aceito: "true", texto: "ok" } })).toEqual({ error: "Faltou a autorização." });
+    expect(readForm({ ...body, consentimento: undefined })).toEqual({ error: "Faltou a autorização." });
+    expect(readForm({ ...body, dados: { nome: "Ana", whatsapp: "12" } })).toHaveProperty("error");
+    for (const odd of [null, [], "x", { ...body, evento: "outro" }, { ...body, lead_id: "x; drop" }]) expect(readForm(odd)).toHaveProperty("error");
+  });
+  it("corta o que passa do tamanho e ignora campo desconhecido", () => {
+    const read = readForm({ ...body, dados: { ...body.dados, nome: "a".repeat(500), uf: "goiás", senha: "x" } }, undefined, now);
+    if (!("input" in read)) throw new Error();
+    expect(read.input.contact.name).toHaveLength(120);
+    expect(read.input.contact.uf).toBeUndefined();
+    expect(JSON.stringify(read.input)).not.toContain("senha");
+  });
+  it("segura enxurrada do mesmo endereço", () => {
+    const allow = limiter(2, 1000);
+    expect([allow("a", 0), allow("a", 1), allow("a", 2), allow("b", 2), allow("a", 1500)]).toEqual([true, true, false, true, true]);
+  });
+});
+
+describe("mensagem do WhatsApp", () => {
+  const info = { ID: "X1", Chat: "556499990001@s.whatsapp.net", IsFromMe: false, IsGroup: false, PushName: "Ana", Timestamp: "2026-12-24T12:00:00Z" };
+  it("lê texto, foto com legenda, áudio e anúncio de clique", () => {
+    expect(readMessage({ Info: info, Message: { conversation: "oi" } })).toMatchObject({ jid: info.Chat, phone: "556499990001", kind: "texto", text: "oi", mine: false, name: "Ana" });
+    expect(readMessage({ Info: info, Message: { imageMessage: { caption: "olha", mimetype: "image/jpeg" } } })).toMatchObject({ kind: "imagem", text: "olha", preview: "Foto: olha", media: { mime: "image/jpeg" } });
+    expect(readMessage({ Info: { ...info, Chat: "556499990001:7@s.whatsapp.net" }, Message: { audioMessage: { seconds: 12, PTT: true } } })).toMatchObject({ jid: info.Chat, kind: "audio", media: { seconds: 12, voice: true } });
+    expect(readMessage({ Info: info, Message: { extendedTextMessage: { text: "Quero saber mais", contextInfo: { externalAdReply: { title: "Pet lotado", sourceType: "ad", sourceID: "123", ctwaClid: "abc" } } } } })).toMatchObject({ text: "Quero saber mais", ad: { title: "Pet lotado", sourceId: "123", clid: "abc" } });
+    expect(readMessage({ Info: info, Message: { ephemeralMessage: { message: { conversation: "some" } } } })).toMatchObject({ text: "some" });
+  });
+  it("ignora grupo, status, reação e aviso interno", () => {
+    const ok = { conversation: "oi" };
+    expect(readMessage({ Info: { ...info, Chat: "123@g.us", IsGroup: true }, Message: ok })).toBeNull();
+    expect(readMessage({ Info: { ...info, Chat: "status@broadcast" }, Message: ok })).toBeNull();
+    expect(readMessage({ Info: info, Message: ok, isStatus: true })).toBeNull();
+    expect(readMessage({ Info: info, Message: { reactionMessage: { text: "👍" } } })).toBeNull();
+    expect(readMessage({ Info: info, Message: { senderKeyDistributionMessage: {} } })).toBeNull();
+    for (const odd of [null, "x", [], {}, { Info: 3 }]) expect(readMessage(odd)).toBeNull();
+  });
+  it("entende mensagem editada e apagada", () => {
+    expect(readMessage({ Info: info, Message: { protocolMessage: { type: 14, key: { ID: "X0" }, editedMessage: { conversation: "certo" } } } })).toEqual({ change: "editar", wa_id: "X0", text: "certo" });
+    expect(readMessage({ Info: info, Message: { protocolMessage: { type: 0, key: { id: "X0" } } } })).toEqual({ change: "apagar", wa_id: "X0", text: "" });
+  });
+  it("lê o histórico nos formatos conhecidos", () => {
+    const old = { key: { id: "H1", remoteJid: "556499990001@s.whatsapp.net", fromMe: true }, message: { conversation: "antes" }, messageTimestamp: 1766577600 };
+    expect(historyMessages({ data: { chat: "x", messages: [old] } })).toEqual([old]);
+    expect(readMessage(old, true)).toMatchObject({ wa_id: "H1", mine: true, text: "antes", past: true, sent_at: "2025-12-24T12:00:00.000Z" });
+    expect(historyMessages({ ok: true, list: [1, 2] })).toEqual([]);
+  });
+});
+
+const stages: CrmStage[] = [{ id: "s1", name: "Novo", position: 1, chance: 10, staleDays: 1 }, { id: "s2", name: "Reunião", position: 2, chance: 50, staleDays: 7 }];
+const NOW = Date.parse("2026-12-24T15:00:00Z");
+const deal = (over: Partial<CrmDeal>): CrmDeal => ({
+  id: "d", contactId: "c", contact: { id: "c", name: "Ana", phone: null, email: null, instagram: null, business: null, businessTypes: [], city: null, uf: null, team: null, revenue: null, pains: [], createdAt: "" },
+  stageId: "s1", furthest: 1, status: "aberto", service: null, monthCents: 100000, onceCents: 0, months: null, expectedOn: null, lostReason: null, lostNote: null, closedAt: null,
+  stageSince: "2026-12-20T12:00:00Z", touchedAt: "2026-12-20T12:00:00Z", seenAt: "2026-12-20T12:00:00Z", channel: "direto", paid: false, origin: {}, projectId: null, createdAt: "2026-12-20T12:00:00Z", tagIds: [], form: null, activities: [], ...over,
+});
+const step = (dueOn: string) => ({ id: "a", dealId: "d", kind: "ligacao" as const, title: "Ligar", dueOn, dueTime: null, doneAt: null });
+
+describe("contas", () => {
+  it("diz por que cada lead precisa de alguém", () => {
+    const why = (over: Partial<CrmDeal>) => attention(deal(over), stages[0], "2026-12-24", NOW);
+    expect(why({ seenAt: null })).toBe("novo");
+    expect(why({ activities: [step("2026-12-23")] })).toBe("atrasado");
+    expect(why({ activities: [step("2026-12-24")] })).toBe("hoje");
+    expect(why({ activities: [step("2026-12-30")] })).toBeNull();
+    expect(why({})).toBe("parado");
+    expect(why({ touchedAt: "2026-12-24T14:00:00Z" })).toBe("sem-passo");
+    expect(why({ status: "ganho" })).toBeNull();
+    expect(stalledDays(deal({}), stages[0], "2026-12-24", NOW)).toBe(4);
+  });
+  it("previsão usa a chance da etapa, e só do que está aberto", () => {
+    expect(forecast([deal({}), deal({ stageId: "s2", onceCents: 5000 }), deal({ status: "ganho" })], stages)).toEqual({ count: 2, month: 60000, once: 2500 });
+  });
+  it("resultado conta quem chegou e quem fechou no período", () => {
+    const all = [
+      deal({ id: "1", channel: "meta_ads", paid: true, origin: { utm_campaign: "A" }, status: "ganho", closedAt: "2026-12-24T12:00:00Z" }),
+      deal({ id: "2", channel: "meta_ads", paid: true, origin: { utm_campaign: "A" }, status: "perdido", lostReason: "Achou caro", closedAt: "2026-12-24T12:00:00Z", furthest: 2 }),
+      deal({ id: "3" }), deal({ id: "4", createdAt: "2026-11-01T12:00:00Z", status: "ganho", closedAt: "2026-12-05T12:00:00Z" }),
+    ];
+    const report = results(all, stages, { from: "2026-12-01", to: "2026-12-31" });
+    expect(report).toMatchObject({ arrived: 3, lost: 1, winRate: 67, cycleDays: 19, reasons: [{ label: "Achou caro", count: 1 }] });
+    expect(report.won).toEqual({ count: 2, month: 200000, once: 0 });
+    expect(report.funnel.map((item) => item.count)).toEqual([3, 2, 1]);
+    expect(report.channels[0]).toMatchObject({ id: "meta_ads", leads: 2, won: 1, lost: 1, month: 100000 });
+  });
+  it("lê dinheiro do jeito que se escreve aqui", () => {
+    expect(["1.990", "1990", "R$ 1.990,50", "", "1990.5", "abc", "1.99.0"].map(centsFrom)).toEqual([199000, 199000, 199050, 0, 199050, null, null]);
+  });
+  it("a planilha não executa nada que veio do formulário", () => {
+    expect(toCsv([['=1+1', 'a"b']])).toBe('\ufeff"\'=1+1";"a""b"');
+  });
+});
+
+it("o endereço de quem chamou vem do proxy, e a ligação do WhatsApp só do sistema publicado", () => {
+  const request = (headers: Record<string, string>) => new Request("http://x/", { headers });
+  expect(callerIp(request({ "x-forwarded-for": "1.1.1.1, 203.0.113.9" }))).toBe("203.0.113.9");
+  expect(callerIp(request({ "x-forwarded-for": "<script>" }))).toBeUndefined();
+  expect(publicOrigin(request({ "x-forwarded-host": "os.vizantu.pet", "x-forwarded-proto": "https" }))).toBe("https://os.vizantu.pet");
+  expect(publicOrigin(request({ host: "localhost:3000" }))).toBeNull();
+});
