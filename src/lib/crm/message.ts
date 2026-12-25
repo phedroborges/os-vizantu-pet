@@ -44,7 +44,11 @@ function content(message: Bag): Pick<MessageInput, "kind" | "text" | "media" | "
   const info = bag(pick(source, "contextInfo"));
   const reply = bag(pick(info, "externalAdReply"));
   const clid = str(pick(reply, "ctwaClid"), 300);
-  const ad = clid || str(pick(reply, "sourceType")) === "ad" ? clean({ title: str(pick(reply, "title"), 200), body: str(pick(reply, "body"), 400), url: str(pick(reply, "sourceURL"), 500), sourceId: str(pick(reply, "sourceID"), 80), clid, app: str(pick(reply, "sourceApp"), 40) }) : undefined;
+  // A Meta marca o clique em mais de um lugar, e nem sempre em todos. Uma prévia
+  // de link comum também vem em externalAdReply: sozinha, não prova anúncio.
+  const entry = str(pick(info, "entryPointConversionSource"), 80);
+  const fromAd = Boolean(clid) || str(pick(reply, "sourceType")) === "ad" || /^ctwa_ad/i.test(entry) || /^fb_ads/i.test(str(pick(info, "conversionSource"), 80));
+  const ad = fromAd ? { ...clean({ title: str(pick(reply, "title"), 200), body: str(pick(reply, "body"), 400), url: str(pick(reply, "sourceURL"), 500), sourceId: str(pick(reply, "sourceID"), 80), clid, app: str(pick(reply, "sourceApp"), 40) || str(pick(info, "entryPointConversionApp"), 40) }) } : undefined;
   if (plain && !found) return { kind: "texto", text: plain, ad };
   if (found) {
     const { kind, body } = found;

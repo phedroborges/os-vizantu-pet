@@ -791,6 +791,7 @@
 }
 .crm-talk > aside .pl-search {
   margin: 14px 14px 10px;
+  width: auto;
 }
 .crm-views {
   display: flex;
@@ -863,6 +864,10 @@
   color: var(--quiet);
   font-size: 11px;
   font-style: normal;
+}
+.crm-talk aside em[data-ad] {
+  color: var(--accent);
+  font-weight: 600;
 }
 .crm-talk aside li b {
   min-width: 20px;

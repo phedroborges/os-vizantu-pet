@@ -7,7 +7,7 @@
 // utm_campaign  a campanha
 // utm_term      o conjunto de anúncios (Meta, TikTok) ou a palavra (Google)
 // utm_content   o anúncio ou o lugar exato do link
-import type { Origin } from "./types";
+import type { CrmAd, Origin } from "./types";
 
 export const CHANNELS = {
   meta_ads: { label: "Anúncio no Instagram e Facebook", short: "Anúncio Meta", paid: true },
@@ -80,6 +80,14 @@ export function channelOf(origin: Origin): { channel: Channel; paid: boolean } {
   if (host === "vizantu.pet") return as("site");
   if (host) return as(HOSTS.find(([rule]) => rule.test(host))?.[1] ?? "outro");
   return as(origin.fbclid ? "facebook" : "direto");
+}
+
+/** A origem de quem chamou pelo botão de WhatsApp de um anúncio da Meta. A
+ * mensagem traz o título e o número do anúncio, não o nome da campanha. */
+export function adOrigin(ad: CrmAd): Origin {
+  const from = `${ad.app ?? ""} ${ad.url ?? ""}`.toLowerCase();
+  const name = [ad.title, ad.sourceId].filter(Boolean).join(" · ");
+  return { utm_source: from.includes("instagram") ? "instagram" : /facebook|fb\.(me|com)/.test(from) ? "facebook" : "meta", utm_medium: "paid_social", ...(name ? { utm_content: name } : {}) };
 }
 
 /** As linhas da origem que valem ler, já com nome de gente. */

@@ -8,9 +8,9 @@ import { accountHookActive, accountInstance, chatHistory, createAccountHook, has
 import { ACTIVITIES, contactTitle } from "./figures";
 import type { FormInput } from "./form";
 import { historyMessages, KIND_LABEL, previewOf, readAccountMessage, readMessage, type MessageChange, type MessageInput } from "./message";
-import { channelInfo, isChannel } from "./origin";
-import { normalizePhone, phoneKey } from "./phone";
-import type { CrmActivity, CrmChat, CrmConsent, CrmContact, CrmData, CrmDeal, CrmDetail, CrmEvent, CrmForm, CrmMessage, CrmStage, CrmTag, WhatsappLink } from "./types";
+import { adOrigin, channelInfo, isChannel } from "./origin";
+import { normalizePhone, phoneKey, showPhone } from "./phone";
+import type { CrmActivity, CrmAd, CrmChat, CrmConsent, CrmContact, CrmData, CrmDeal, CrmDetail, CrmEvent, CrmForm, CrmMessage, CrmStage, CrmTag, WhatsappLink } from "./types";
 
 /** O pedido veio errado: a frase vai para a tela. */
 export class CrmInputError extends Error {}
@@ -132,10 +132,10 @@ async function createLead(raw: Row, memberId: string): Promise<{ dealId: string;
   const stages = await readStages();
   const stage = stages.find((item) => item.id === raw.stageId) ?? stages[0];
   const channel = isChannel(raw.channel) ? raw.channel : chat ? "whatsapp" : "direto";
-  const ad = chat?.ad as { title?: string; sourceId?: string } | null;
+  const ad = chat?.ad as CrmAd | null | undefined;
   const deal = unwrap(await db().from("crm_deals").insert({
     contact_id: contactId, stage_id: stage.id, furthest: stage.position, service: text(raw.service, 80), month_cents: cents(raw.monthCents ?? 0), once_cents: cents(raw.onceCents ?? 0), months: months(raw.months),
-    channel, paid: channelInfo(channel).paid, origin: ad && channelInfo(channel).paid ? { utm_source: "whatsapp", ...(ad.title ? { utm_campaign: ad.title } : {}), ...(ad.sourceId ? { utm_content: ad.sourceId } : {}) } : {}, seen_at: now(), created_by: memberId,
+    channel, paid: channelInfo(channel).paid, origin: ad && channel === "meta_ads" ? adOrigin(ad) : {}, seen_at: now(), created_by: memberId,
   }).select("id").single()) as { id: string };
   await log(deal.id, "criou", memberId, "", { channel, ...(chat ? { chat: true } : {}) });
   if (text(raw.note, 4000)) await log(deal.id, "nota", memberId, text(raw.note, 4000)!);
@@ -341,9 +341,41 @@ export async function chatFor(contactId: unknown): Promise<string> {
   return (unwrap(await db().from("crm_chats").insert({ jid: `${contact!.phone}@s.whatsapp.net`, phone: contact!.phone, phone_key: contact!.phone_key, contact_id: contact!.id }).select("id").single()) as { id: string }).id;
 }
 
-async function storeMessage(input: MessageInput): Promise<{ added: boolean }> {
-  return unwrap(await db().rpc("crm_receive_message", { p: input })) as { added: boolean };
+async function storeMessage(input: MessageInput): Promise<{ chat_id: string; added: boolean }> {
+  return unwrap(await db().rpc("crm_receive_message", { p: input })) as { chat_id: string; added: boolean };
 }
+
+/** Quem chama por um anúncio já vira lead, com a origem certa. O serviço repete
+ * avisos: a mesma mensagem nunca cria nem anota duas vezes. */
+async function leadFromAd(chatId: string, ad: CrmAd, waId: string): Promise<void> {
+  const chat = unwrap(await db().from("crm_chats").select("id, name, phone, phone_key, contact_id").eq("id", chatId).single()) as { name: string | null; phone: string | null; phone_key: string | null; contact_id: string | null };
+  let contactId = chat.contact_id;
+  if (!contactId) {
+    contactId = (unwrap(await db().from("crm_contacts").insert({ name: (chat.name ?? "").trim().slice(0, 120) || showPhone(chat.phone) || "Sem nome", phone: chat.phone, phone_key: chat.phone_key }).select("id").single()) as { id: string }).id;
+    unwrap(await db().from("crm_chats").update({ contact_id: contactId }).eq("id", chatId));
+  }
+  const deals = unwrap(await db().from("crm_deals").select("id, status").eq("contact_id", contactId).order("created_at", { ascending: false })) as { id: string; status: string }[];
+  if (deals.length) {
+    const noted = unwrap(await db().from("crm_events").select("id").in("deal_id", deals.map((deal) => deal.id)).eq("data->>wa_id", waId).limit(1)) as Row[];
+    if (noted.length) return;
+  }
+  // Negócio aberto ou cliente que já comprou: a primeira origem fica, e o clique
+  // novo entra no histórico. Só quem estava perdido, ou é novo, abre outro.
+  let dealId = (deals.find((deal) => deal.status === "aberto") ?? deals.find((deal) => deal.status === "ganho"))?.id;
+  const again = Boolean(dealId);
+  if (!dealId) {
+    const [stage] = await readStages();
+    dealId = (unwrap(await db().from("crm_deals").insert({ contact_id: contactId, stage_id: stage.id, furthest: stage.position, channel: "meta_ads", paid: true, origin: adOrigin(ad) }).select("id").single()) as { id: string }).id;
+  }
+  unwrap(await db().from("crm_events").insert({ deal_id: dealId, kind: "anuncio", text: ad.title ?? "", data: { channel: "meta_ads", wa_id: waId, ...(again ? { again } : {}) } }));
+}
+// Uma de cada vez: duas mensagens no mesmo segundo não abrem dois negócios.
+let adQueue: Promise<unknown> = Promise.resolve();
+const queueAdLead = (chatId: string, ad: CrmAd, waId: string): Promise<void> => {
+  const next = adQueue.then(() => leadFromAd(chatId, ad, waId));
+  adQueue = next.catch(() => undefined);
+  return next;
+};
 async function changeMessage(change: MessageChange) {
   const patch = change.change === "apagar" ? { kind: "apagada", text: "", media: null } : { text: change.text };
   const rows = unwrap(await db().from("crm_messages").update(patch).eq("wa_id", change.wa_id).select("chat_id, sent_at")) as { chat_id: string; sent_at: string }[];
@@ -468,6 +500,9 @@ export async function receiveHook(event: { event?: unknown; data?: unknown } & R
   }
   if (!message) return;
   if ("change" in message) await changeMessage(message);
-  else await storeMessage(message);
+  else {
+    const { chat_id } = await storeMessage(message);
+    if (message.ad && !message.mine) await queueAdLead(chat_id, message.ad, message.wa_id);
+  }
   unwrap(await db().from("crm_settings").update({ hook_last_at: now() }).eq("id", 1));
 }

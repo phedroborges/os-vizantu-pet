@@ -26,6 +26,7 @@ function eventText({ kind, text, data }: CrmEvent): string {
   switch (kind) {
     case "entrou": return `${text ? "Preencheu o formulário de novo" : "Chegou pelo formulário"}${VERSION[String(data.version)] ? ` da ${VERSION[String(data.version)]}` : ""} · ${channelInfo(String(data.channel)).label}`;
     case "formulario": return "Terminou o formulário";
+    case "anuncio": return `${data.again ? "Voltou" : "Chamou no WhatsApp"} por um anúncio da Meta${text ? ` · ${text}` : ""}`;
     case "criou": return data.chat ? "Cadastrado pela conversa" : "Cadastrado à mão";
     case "etapa": return `${data.from ? `De ${data.from} para ` : "Foi para "}${text}`;
     case "ganhou": return `Venda fechada: ${worth({ month: Number(data.month) || 0, once: Number(data.once) || 0 })}`;

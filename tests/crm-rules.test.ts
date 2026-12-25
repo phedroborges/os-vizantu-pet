@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { attention, centsFrom, forecast, results, stalledDays, toCsv } from "@/lib/crm/figures";
 import { limiter, readForm } from "@/lib/crm/form";
 import { historyMessages, readMessage } from "@/lib/crm/message";
-import { buildLink, channelOf, cleanOrigin, LINKS, slug } from "@/lib/crm/origin";
+import { adOrigin, buildLink, channelOf, cleanOrigin, LINKS, slug } from "@/lib/crm/origin";
 import { normalizePhone, phoneKey, showPhone } from "@/lib/crm/phone";
 import { callerIp, publicOrigin } from "@/lib/crm/site";
 import type { CrmDeal, CrmStage } from "@/lib/crm/types";
@@ -81,6 +81,17 @@ describe("mensagem do WhatsApp", () => {
     expect(readMessage({ Info: { ...info, Chat: "556499990001:7@s.whatsapp.net" }, Message: { audioMessage: { seconds: 12, PTT: true } } })).toMatchObject({ jid: info.Chat, kind: "audio", media: { seconds: 12, voice: true } });
     expect(readMessage({ Info: info, Message: { extendedTextMessage: { text: "Quero saber mais", contextInfo: { externalAdReply: { title: "Pet lotado", sourceType: "ad", sourceID: "123", ctwaClid: "abc" } } } } })).toMatchObject({ text: "Quero saber mais", ad: { title: "Pet lotado", sourceId: "123", clid: "abc" } });
     expect(readMessage({ Info: info, Message: { ephemeralMessage: { message: { conversation: "some" } } } })).toMatchObject({ text: "some" });
+  });
+  it("sabe quando a conversa veio de anúncio da Meta", () => {
+    const adOf = (contextInfo: unknown) => { const read = readMessage({ Info: info, Message: { extendedTextMessage: { text: "oi", contextInfo } } }); return read && "ad" in read ? read.ad : undefined; };
+    for (const mark of [{ externalAdReply: { ctwaClid: "abc" } }, { externalAdReply: { sourceType: "ad" } }, { entryPointConversionSource: "ctwa_ad" }, { conversionSource: "FB_Ads" }]) expect(adOf(mark)).toBeDefined();
+    // Prévia de link e botão do perfil também trazem dados, e não são anúncio.
+    for (const other of [undefined, {}, { externalAdReply: { title: "Um site", sourceURL: "https://site.com" } }, { entryPointConversionSource: "click_to_chat_link" }]) expect(adOf(other)).toBeUndefined();
+    expect(adOrigin({ title: "Pet lotado", sourceId: "123", app: "instagram" })).toEqual({ utm_source: "instagram", utm_medium: "paid_social", utm_content: "Pet lotado · 123" });
+    for (const [ad, source] of [[{}, "meta"], [{ url: "https://fb.me/x" }, "facebook"], [{ url: "https://www.instagram.com/p/x" }, "instagram"]] as const) {
+      expect(adOrigin(ad).utm_source).toBe(source);
+      expect(channelOf(adOrigin(ad))).toEqual({ channel: "meta_ads", paid: true });
+    }
   });
   it("ignora grupo, status, reação e aviso interno", () => {
     const ok = { conversation: "oi" };

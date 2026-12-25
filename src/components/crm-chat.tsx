@@ -234,7 +234,7 @@ export function CrmChats({ data, link, changeLink, request, act, openId, choose,
                 <button type="button" aria-current={chat.id === openId} onClick={() => choose(chat.id)}>
                   <Avatar name={nameOf(chat)} size={42} />
                   <span><strong>{nameOf(chat)}</strong><small>{chat.lastMine ? "Você: " : ""}{chat.lastText}</small></span>
-                  <span><time>{chat.lastAt ? moment(chat.lastAt, today) : ""}</time>{chat.unread && chat.id !== openId ? <b>{chat.unread}</b> : !chat.contactId ? <em>Sem cadastro</em> : null}</span>
+                  <span><time>{chat.lastAt ? moment(chat.lastAt, today) : ""}</time>{chat.unread && chat.id !== openId ? <b>{chat.unread}</b> : !chat.contactId ? <em>Sem cadastro</em> : null}{chat.ad ? <em data-ad>Anúncio Meta</em> : null}</span>
                 </button>
               </li>
             ))}
@@ -252,7 +252,7 @@ export function CrmChats({ data, link, changeLink, request, act, openId, choose,
                 <button type="button" className="crm-icon" aria-label={open.archived ? "Tirar do arquivo" : "Arquivar conversa"} title={open.archived ? "Tirar do arquivo" : "Arquivar conversa"} onClick={() => void archive(open)}>{open.archived ? <ArchiveRestore size={17} /> : <Archive size={17} />}</button>
               </div>
             </header>
-            {deal ? <div className="crm-context">{deal.status === "aberto" ? <StageChoice stages={data.stages} value={deal.stageId} buttonClass="crm-stagepick" choose={(stageId) => void act({ action: "mover", dealId: deal.id, stageId })} /> : <span className="rl-tag" data-tone={deal.status === "ganho" ? "green" : "red"}>{deal.status === "ganho" ? "Vendido" : "Perdido"}</span>}<span>{dealWorth(deal) || "Sem valor ainda"}</span><span>{channelInfo(deal.channel).label}</span></div> : open.ad ? <div className="crm-context"><span className="rl-tag" data-tone="violet">Veio de anúncio</span><span>{open.ad.title || open.ad.body}</span></div> : null}
+            {deal ? <div className="crm-context">{deal.status === "aberto" ? <StageChoice stages={data.stages} value={deal.stageId} buttonClass="crm-stagepick" choose={(stageId) => void act({ action: "mover", dealId: deal.id, stageId })} /> : <span className="rl-tag" data-tone={deal.status === "ganho" ? "green" : "red"}>{deal.status === "ganho" ? "Vendido" : "Perdido"}</span>}<span>{dealWorth(deal) || "Sem valor ainda"}</span><span>{channelInfo(deal.channel).label}</span></div> : open.ad ? <div className="crm-context"><span className="rl-tag" data-tone="violet">Anúncio Meta</span><span>{open.ad.title || open.ad.body}</span></div> : null}
             <ChatPane key={open.id} chatId={open.id} request={request} canSend={Boolean(link?.configured)} members={members} changed={() => { void load(); void reload(); }} />
           </div>
         ) : (

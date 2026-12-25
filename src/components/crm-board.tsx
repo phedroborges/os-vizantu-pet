@@ -122,7 +122,7 @@ export function CrmBoard({ data, filter, setFilter, open, move, win, lose, adjus
               <span className="pl-person"><Avatar name={contactTitle(deal.contact)} size={40} /><span><strong>{contactTitle(deal.contact)}</strong><small>{[deal.contact.business ? deal.contact.name : "", place(deal)].filter(Boolean).join(" · ") || showPhone(deal.contact.phone)}</small></span></span>
               <span className="cm-cell">{filter.status === "aberto" ? <><strong>{stageOf.get(deal.stageId)?.name}</strong><StepLine deal={deal} why={why(deal)} today={today} /></> : filter.status === "ganho" ? <><strong>{shortDate(isoDateInSaoPaulo(Date.parse(deal.closedAt!)))}</strong><small>{deal.projectId ? "Projeto criado" : "Falta criar o projeto"}</small></> : <><strong>{deal.lostReason}</strong><small>{ago(deal.closedAt ?? deal.touchedAt)}</small></>}</span>
               <span className="cm-cell">{dealWorth(deal) ? <><strong>{dealWorth(deal)}</strong><small>{deal.service}</small></> : <small>Sem valor ainda</small>}</span>
-              <span className="cm-cell"><strong>{channelInfo(deal.channel).short}</strong><small>{deal.origin.utm_campaign}</small></span>
+              <span className="cm-cell"><strong>{channelInfo(deal.channel).short}</strong><small>{deal.origin.utm_campaign ?? (deal.paid ? deal.origin.utm_content : null)}</small></span>
             </button>
           ))}
         </>
