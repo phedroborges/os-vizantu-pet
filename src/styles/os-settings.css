@@ -208,7 +208,7 @@
   align-items: center;
   gap: 8px 14px;
 }
-:is(.st-page, .st-dialog) .avatar-picker-actions .secondary-button {
+:is(.st-page, .st-dialog) .avatar-picker-actions .pc-manage {
   display: inline-flex;
   align-items: center;
   gap: 8px;

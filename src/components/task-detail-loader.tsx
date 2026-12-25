@@ -2,8 +2,7 @@
 
 import { useEffect, useState, type ComponentProps } from "react";
 import { TaskModal } from "./task-modal";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
-import { Button } from "./vz";
+import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { VzLoading } from "./vz/loading";
 import { responseError } from "@/lib/request-error";
 import type { Task } from "@/lib/types";
@@ -37,10 +36,14 @@ export function TaskDetailLoader(props: ComponentProps<typeof TaskModal>) {
   }, [id, preview, attempt, fixedId]);
   if (!preview) return <TaskModal {...props} />;
   if (loaded?.id === id) return <TaskModal {...props} task={loaded} />;
-  return <Dialog open onOpenChange={(open) => { if (!open) props.onClose(); }}><DialogContent>
+  return <Dialog open onOpenChange={(open) => { if (!open) props.onClose(); }}><DialogContent className="os-create pl-dialog !max-w-[460px]">
     <DialogTitle>{props.task?.name || "Tarefa"}</DialogTitle>
-    <DialogDescription>{error || <VzLoading label="Carregando descrição e histórico…" />}</DialogDescription>
-    {error ? <Button onClick={() => { setError(""); setAttempt((value) => value + 1); }}>Tentar novamente</Button> : null}
-    <Button variant="secondary" onClick={props.onClose}>Fechar</Button>
+    {error ? <>
+      <p role="alert">{error}</p>
+      <footer>
+        <button type="button" className="pc-manage" onClick={props.onClose}>Fechar</button>
+        <button type="button" className="os-new" onClick={() => { setError(""); setAttempt((value) => value + 1); }}>Tentar novamente</button>
+      </footer>
+    </> : <VzLoading label="Abrindo a tarefa…" />}
   </DialogContent></Dialog>;
 }

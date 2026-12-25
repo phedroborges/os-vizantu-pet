@@ -3,6 +3,7 @@
 import { Palette } from "lucide-react";
 import { useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { MenuTitle } from "@/components/task-options";
 import { networkError, responseError } from "@/lib/request-error";
 import { STATUS_GROUPS, TASK_STATUSES } from "@/lib/types";
 import type { StatusColor, TaskStatus } from "@/lib/types";
@@ -36,7 +37,7 @@ export function StatusColorPicker({
         body: JSON.stringify({ colors: draft }),
       });
       // Uma resposta que não é JSON (erro de proxy, página de erro do
-      // servidor) explodia aqui e o botão ficava preso em "Salvando...".
+      // servidor) explodia aqui e o botão ficava preso em "Salvando…".
       if (!response.ok) {
         setError(await responseError(response, "salvar as cores"));
         return;
@@ -53,10 +54,11 @@ export function StatusColorPicker({
 
   return (
     <Popover open={open} onOpenChange={openPicker}>
-      <PopoverTrigger render={<button type="button" className="secondary-button" />}>
+      <PopoverTrigger render={<button type="button" className="pc-manage" />}>
         <Palette size={14} /> Cores
       </PopoverTrigger>
-      <PopoverContent className="!w-72 !rounded-none !p-0 !gap-0" align="end">
+      <PopoverContent className="choice-popup tk-colors !p-0 !gap-0" align="end">
+        <MenuTitle title="Cores das etapas" close={() => setOpen(false)} />
         <div className="status-color-list">
           {STATUS_GROUPS.map((group) => (
             <div className="status-color-group" key={group.value}>
@@ -76,8 +78,8 @@ export function StatusColorPicker({
         </div>
         <div className="status-color-actions">
           {error ? <p className="status-color-error" role="alert">{error}</p> : null}
-          <button type="button" className="primary-button" onClick={save} disabled={isSaving} style={{ width: "100%" }}>
-            {isSaving ? "Salvando..." : "Salvar cores"}
+          <button type="button" className="os-new" onClick={save} disabled={isSaving}>
+            {isSaving ? "Salvando…" : "Salvar cores"}
           </button>
         </div>
       </PopoverContent>

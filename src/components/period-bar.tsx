@@ -38,7 +38,7 @@ export function PeriodBar({ period, pastNote, compares = true, children }: { per
     <form className={`dash-period__custom${period.preset === "personalizado" ? " is-active" : ""}`} onSubmit={(event) => { event.preventDefault(); go({ ...(from ? { de: from } : {}), ...(to ? { ate: to } : {}) }, "período personalizado"); }}>
       <label><span>De</span><input type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} /></label>
       <label><span>Até</span><input type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} /></label>
-      <button type="submit" className="secondary-button" disabled={!from && !to}>Aplicar</button>
+      <button type="submit" className="pc-manage" disabled={!from && !to}>Aplicar</button>
     </form>
     {pending ? <p className="dash-period__summary"><VzLoading size="inline" label={`Carregando os dados de ${(loading ?? "período").toLowerCase()}…`} /></p> : <p className="dash-period__summary">
       <strong>{period.label}</strong>

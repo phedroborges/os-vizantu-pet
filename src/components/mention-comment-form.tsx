@@ -3,7 +3,6 @@
 import { ImagePlus, Loader2, Mic, Send, Square, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "@/components/avatar";
-import { IconButton } from "@/components/vz";
 import type { CommentAttachment, Member } from "@/lib/types";
 import { uploadAudioBlob } from "@/lib/upload-audio";
 import { imagesFromTransfer, isUploadableImage, uploadImageFile } from "@/lib/upload-image";
@@ -121,7 +120,7 @@ export function MentionCommentForm({ value, onChange, members, disabled, onSubmi
     setAttachments([]);
   }
 
-  return <form className="comment-form mention-composer" onSubmit={submit}>
+  return <form className="tk-composer" onSubmit={submit}>
     <textarea
       ref={inputRef}
       value={value}
@@ -139,12 +138,11 @@ export function MentionCommentForm({ value, onChange, members, disabled, onSubmi
         else if (event.key === "Escape") { event.preventDefault(); onChange(value.replace(/(?:^|\s)@[^@\s]*$/, "")); }
         else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) void submit(event);
       }}
-      placeholder="Escreva um comentário ou use @ para mencionar"
+      placeholder="Escreva um comentário. Use @ para chamar alguém"
       aria-label="Adicionar comentário"
-      rows={3}
+      rows={2}
       maxLength={MAX_COMMENT_LENGTH}
     />
-    <IconButton bare type="submit" disabled={!canSend} aria-label="Enviar comentário"><Send size={15} /></IconButton>
     {attachments.length || uploading ? <div className="comment-attachments is-draft">
       {attachments.map((attachment) => <span className={`comment-attachment is-${attachment.type}`} key={attachment.url}>
         {attachment.type === "image"
@@ -155,15 +153,15 @@ export function MentionCommentForm({ value, onChange, members, disabled, onSubmi
       </span>)}
       {uploading ? <span className="comment-attachment is-loading"><Loader2 size={13} className="ai-spin" /> Enviando…</span> : null}
     </div> : null}
-    <div className="mention-composer__tools">
+    <div className="tk-tools">
       <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden onChange={(event) => { const files = Array.from(event.target.files || []).filter(isUploadableImage); event.target.value = ""; if (files.length) attachImages(files); }} />
-      <button type="button" className="mention-composer__tool" disabled={disabled || full || isRecording} onClick={() => fileRef.current?.click()} title="Anexar imagem (ou cole com Ctrl+V)" aria-label="Anexar imagem"><ImagePlus size={14} /></button>
+      <button type="button" className="crm-icon" disabled={disabled || full || isRecording} onClick={() => fileRef.current?.click()} title="Anexar imagem (ou cole aqui)" aria-label="Anexar imagem"><ImagePlus size={18} /></button>
       {isRecording
-        ? <button type="button" className="mention-composer__tool is-recording" onClick={stopRecording} aria-label="Parar gravação"><Square size={11} fill="currentColor" /> {clock(recordingSeconds)} · parar</button>
-        : <button type="button" className="mention-composer__tool" disabled={disabled || full} onClick={startRecording} title="Gravar áudio" aria-label="Gravar áudio"><Mic size={14} /></button>}
-      <small className="mention-composer__hint">⌘ + Enter para enviar</small>
+        ? <button type="button" className="crm-icon" data-recording onClick={stopRecording} aria-label="Parar gravação"><Square size={12} fill="currentColor" /> {clock(recordingSeconds)} · parar</button>
+        : <button type="button" className="crm-icon" disabled={disabled || full} onClick={startRecording} title="Gravar áudio" aria-label="Gravar áudio"><Mic size={18} /></button>}
+      <button type="submit" className="os-new" disabled={!canSend} title="Enviar (⌘ ou Ctrl + Enter)"><Send size={15} /> Comentar</button>
     </div>
-    {problem ? <small className="mention-composer__problem" role="alert">{problem}</small> : null}
+    {problem ? <small className="tk-problem" role="alert">{problem}</small> : null}
     {options.length ? <div className="mention-menu" role="listbox" aria-label="Mencionar usuário">{options.map((member, index) => <button type="button" role="option" aria-selected={index === activeIndex} key={member.id} onMouseDown={(event) => event.preventDefault()} onClick={() => choose(member)}><Avatar name={member.name} imageUrl={member.avatarUrl} size={25} /><span><strong>{member.name}</strong><small>{member.email}</small></span></button>)}</div> : null}
   </form>;
 }

@@ -16,7 +16,7 @@ import { inheritsCaptureEditor } from "./assignee-inheritance";
 import { parseDescription } from "./description-sections";
 import { isGuideFieldKey } from "./client-guide";
 import { getSupabase, getSupabaseStorageBucket } from "./supabase-client";
-import { activityEventsFromComments, createActivityComments, trimMinorActivity } from "./task-activity";
+import { createActivityComments, taskActivity } from "./task-activity";
 import { questionsForTemplate, type SurveyTemplate } from "./survey-templates";
 import { isClientPlanAvailable, isPlanClosed, monthlyPlanTitle, planDisplayName } from "./plan-month";
 import { DEFAULT_STATUS_COLORS, OVERDUE_STATUSES, TASK_STATUSES } from "./types";
@@ -893,8 +893,7 @@ export async function listTaskActivity(taskId: string, mode: "timeline" | "full"
   const actorIds = [...new Set(events.map((event) => event.authorMemberId).filter(Boolean))] as string[];
   const members = actorIds.length ? unwrap(await getSupabase().from("members").select("id, name").in("id", actorIds)) as { id: string; name: string }[] : [];
   const names = new Map(members.map((member) => [member.id, member.name]));
-  const all = activityEventsFromComments(row?.comments ?? [], taskId, names, Infinity);
-  return mode === "full" ? all : trimMinorActivity(all);
+  return taskActivity(row?.comments ?? [], taskId, names, mode);
 }
 
 async function syncApprovalRoundFromTask(task: Pick<Task, "id" | "planId" | "status" | "driveLink">, legacyOnly = false) {

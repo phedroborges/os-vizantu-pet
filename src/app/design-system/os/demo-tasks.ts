@@ -7,6 +7,30 @@ import { dropOldDemo, readDemo as read } from "./demo-store";
 import { demoContents } from "./planos/demo";
 import { sampleReport } from "./sample";
 
+/** Uma tarefa com história: o mesmo volume de salvamentos que uma tarefa real tem. */
+function demoStory(task: Task, now: number): Task["comments"] {
+  const at = (hoursAgo: number, seconds = 0) => new Date(now - hoursAgo * 3_600_000 + seconds * 1000).toISOString();
+  const change = (id: string, who: string, fieldKey: string, oldValue: unknown, newValue: unknown, createdAt: string): Task["comments"][number] => ({ id: `${task.id}-${id}`, author: "Sistema", authorMemberId: who, kind: "activity", fieldKey, oldValue, newValue, createdAt, text: "" });
+  const full = task.description ?? "";
+  const start = full.indexOf("**Legenda**");
+  const typing = Array.from({ length: 24 }, (_, i) => {
+    const cut = (step: number) => full.slice(0, start + Math.round(((full.length - start) * step) / 24)).trim();
+    return change(`t${i}`, "m1", "description", cut(i), cut(i + 1), at(50, i * 40));
+  });
+  return [
+    change("new", "m1", "created", null, task.name, at(96)),
+    ...typing,
+    change("tag", "m1", "formatTagIds", [], task.formatTagIds, at(49.4)),
+    change("who", "m1", "assigneeId", "m1", "m2", at(49)),
+    change("s1", "m1", "status", "aguardando_captacao", "pronto_para_criacao", at(48.9)),
+    change("due", "m1", "dueDate", isoDateInSaoPaulo(now - 86400000), task.dueDate, at(26)),
+    { id: `${task.id}-c1`, author: "Erika Iorrana", authorMemberId: "m2", createdAt: at(25), text: "Faltou a foto de um dos cães. @Cynthia Almeida, consegue pedir para o cliente?" },
+    change("fix", "m2", "description", full.replace("Fechar com o endereço da feira", "Fechar com a logo"), full, at(3)),
+    change("s2", "m2", "status", "em_criacao", task.status, at(2)),
+    { id: `${task.id}-c2`, author: "Cynthia Almeida", authorMemberId: "m1", createdAt: at(1), text: "Chegou! Já coloquei na pasta do Drive." },
+  ];
+}
+
 export function demoData() {
   const { tasks, nowIso } = sampleReport();
   const now = Date.parse(nowIso);
@@ -34,6 +58,7 @@ export function demoData() {
         ? isoDateInSaoPaulo(now + (next++ % 9) * 86400000)
         : task.dueDate,
   }));
+  for (const task of examples) if (task.name.endsWith("Dia de adoção")) task.comments = demoStory(task as Task, Math.min(now, Date.now()));
   // Uma peça aprovada sem formato: o Financeiro avisa que ela ficou sem valor.
   const loose = examples.findLast((task) => task.status === "finalizado" && task.assigneeId === "m5")?.id;
   const all = examples.map((t, i) => ({

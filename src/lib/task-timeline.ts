@@ -39,11 +39,52 @@ export function buildTimeline(activity: TaskActivityEvent[], comments: Comment[]
   return items;
 }
 
-/** A mudança não alterou nada além de espaços e quebras de linha. */
-export function isWhitespaceOnlyChange(event: Pick<TaskActivityEvent, "oldValue" | "newValue">): boolean {
-  if (typeof event.oldValue !== "string" && typeof event.newValue !== "string") return false;
-  const squeeze = (value: unknown) => (typeof value === "string" ? value.replace(/\s+/g, "") : "");
-  return squeeze(event.oldValue) === squeeze(event.newValue);
+const EDIT_SESSION_MS = 60 * 60_000;
+// Apagar um trecho grande abre um registro novo: é a versão que alguém vai querer de volta.
+const BIG_REMOVAL = 80;
+
+const plain = (value: unknown) => typeof value === "string" ? value.replace(/\s+/g, "") : JSON.stringify(value ?? "");
+const sameValue = (a: unknown, b: unknown) => plain(a) === plain(b) || (plain(a) || '""') === (plain(b) || '""');
+
+/** O trecho que mudou entre dois textos, em palavras inteiras. */
+export function changedText(before: string, after: string): { lead: string; removed: string; added: string; tail: string } {
+  const limit = Math.min(before.length, after.length);
+  let start = 0;
+  while (start < limit && before[start] === after[start]) start++;
+  if (/\S/.test(before[start] ?? "") || /\S/.test(after[start] ?? "")) while (start > 0 && /\S/.test(before[start - 1])) start--;
+  let end = 0;
+  while (end < limit - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
+  if (/\S/.test(before[before.length - 1 - end] ?? "") || /\S/.test(after[after.length - 1 - end] ?? "")) while (end > 0 && /\S/.test(before[before.length - end])) end--;
+  return { lead: after.slice(0, start), tail: after.slice(after.length - end), removed: before.slice(start, before.length - end).trim(), added: after.slice(start, after.length - end).trim() };
+}
+
+/** O texto salva a cada pausa de digitação. Aqui as edições seguidas da mesma
+ * pessoa no mesmo campo viram uma só, do primeiro "antes" ao último "depois", e
+ * o que não mudou nada no fim das contas (ou só espaço) some. Os registros
+ * continuam inteiros no banco. Recebe e devolve da mais recente para a mais antiga. */
+export function mergeEdits(events: TaskActivityEvent[]): TaskActivityEvent[] {
+  const kept: (TaskActivityEvent | null)[] = [];
+  const open = new Map<string, number>();
+  for (const event of events.toReversed()) {
+    // Arrastar um cartão muda a ordem de vários: não conta nada sobre a tarefa.
+    if (event.fieldKey === "sequenceOrder") continue;
+    if (event.fieldKey === "created" || event.fieldKey === "status") {
+      open.clear();
+      kept.push(event);
+      continue;
+    }
+    const at = open.get(event.fieldKey);
+    const previous = at === undefined ? null : kept[at];
+    const together = previous
+      && previous.actorMemberId === event.actorMemberId
+      && Date.parse(event.createdAt) - Date.parse(previous.createdAt) <= EDIT_SESSION_MS
+      && sameValue(previous.newValue, event.oldValue)
+      && !(typeof event.oldValue === "string" && changedText(event.oldValue, typeof event.newValue === "string" ? event.newValue : "").removed.length > BIG_REMOVAL);
+    if (together) kept[at!] = null;
+    kept.push(together ? { ...event, oldValue: previous.oldValue } : event);
+    open.set(event.fieldKey, kept.length - 1);
+  }
+  return kept.filter((event): event is TaskActivityEvent => event !== null && (event.fieldKey === "created" || !sameValue(event.oldValue, event.newValue))).reverse();
 }
 
 // Campos de texto e escolha única voltam como string vazia quando o valor

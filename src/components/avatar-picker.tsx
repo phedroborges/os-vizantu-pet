@@ -60,8 +60,8 @@ export function AvatarPicker({
       <div className="avatar-picker-top">
         <Avatar name={name || "?"} imageUrl={imageUrl} color={color} size={52} />
         <div className="avatar-picker-actions">
-          <button type="button" className="secondary-button" disabled={busy} onClick={() => inputRef.current?.click()}>
-            <Upload size={13} /> {busy ? "Enviando..." : imageUrl ? "Trocar foto" : "Enviar foto"}
+          <button type="button" className="pc-manage" disabled={busy} onClick={() => inputRef.current?.click()}>
+            <Upload size={13} /> {busy ? "Enviando…" : imageUrl ? "Trocar foto" : "Enviar foto"}
           </button>
           {imageUrl ? (
             <button type="button" className="avatar-picker-remove" onClick={() => onChange({ avatarUrl: null })}>

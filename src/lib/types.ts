@@ -280,6 +280,8 @@ export type TaskActivityEvent = {
   /** Os valores foram omitidos: a linha do tempo não precisa do texto inteiro
       de cada edição menor. O histórico completo traz tudo. */
   trimmed?: boolean;
+  /** Numa edição de descrição: os blocos que mudaram (roteiro, legenda…). */
+  sections?: string[];
   createdAt: string;
 };
 

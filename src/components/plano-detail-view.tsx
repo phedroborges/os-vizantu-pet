@@ -542,7 +542,6 @@ export function PlanoDetailView({
       {task && (
         <TaskDetailLoader
           task={task}
-          osTask
           preview={preview}
           fixedProject={project}
           projects={[project]}

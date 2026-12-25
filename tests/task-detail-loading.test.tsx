@@ -18,7 +18,7 @@ it("só permite editar depois de receber descrição e comentários completos", 
   fetchMock.mockReturnValue(new Promise<Response>(resolve => { finish = resolve; }));
   await act(async () => root.render(<TaskDetailLoader {...props} />));
   expect(editor).not.toHaveBeenCalled();
-  expect(document.body.textContent).toContain("Carregando descrição");
+  expect(document.body.textContent).toContain("Abrindo a tarefa");
   await act(async () => finish(Response.json({ task: full })));
   expect(editor).toHaveBeenCalledWith(full);
   expect(document.querySelector("textarea")?.value).toBe(full.description);

@@ -2,7 +2,7 @@
 
 import { ArrowRight, Loader2, Wand2 } from "lucide-react";
 import { useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { formatDueDate } from "@/lib/dates";
 import { networkError, responseError } from "@/lib/request-error";
 import type { ScheduleMove, WeekDiagnosis } from "@/lib/plan-schedule";
@@ -60,52 +60,44 @@ if(preview&&previa){onApplied(preview.tasks.map(t=>({...t,dueDate:previa.moves.f
       <button type="button" className="pc-manage" onClick={simular} disabled={isLoading}>
         {isLoading ? <Loader2 size={13} className="ai-spin" /> : <Wand2 size={13} />} Reorganizar pelo aprovado
       </button>
-      {error ? <span className="form-message">{error}</span> : null}
+      {error && !previa ? <span className="pl-wait" role="alert">{error}</span> : null}
 
       {previa ? (
         <Dialog open onOpenChange={(open) => !open && setPrevia(null)}>
-          <DialogContent className="!max-w-[640px] w-[calc(100%-2rem)]">
-            <DialogHeader className="modal-head">
+          <DialogContent className="os-create pl-dialog !max-w-[600px]">
+            <div>
               <DialogTitle>Reorganizar o calendário</DialogTitle>
-            </DialogHeader>
-            <div className="modal-body">
-              <p className="qt-hint">
-                As datas do plano continuam as mesmas. O que muda é quem ocupa cada uma: o que o cliente já aprovou
-                sobe para as datas mais próximas, e o que ainda está em aprovação desce. 
-              </p>
-
-              {previa.moves.length ? (
-                <ul className="reschedule-list">
-                  {previa.moves.map((move) => (
-                    <li key={move.id}>
-                      <strong>{move.name}</strong>
-                      <span>{formatDueDate(move.from)} <ArrowRight size={11} /> {formatDueDate(move.to)}</span>
+              <p>As datas do plano continuam as mesmas. O que o cliente já aprovou vai para as mais próximas, e o que ainda está em aprovação fica para depois.</p>
+            </div>
+            {previa.moves.length ? (
+              <ul className="tk-list">
+                {previa.moves.map((move) => (
+                  <li key={move.id}>
+                    <strong>{move.name}</strong>
+                    <span>{formatDueDate(move.from)} <ArrowRight size={14} aria-label="para" /> <b>{formatDueDate(move.to)}</b></span>
+                  </li>
+                ))}
+              </ul>
+            ) : <p>O calendário já está na ordem certa. Nada a mudar.</p>}
+            {previa.weeks.some((semana) => semana.missing.length) ? (
+              <div className="tk-weeks">
+                <strong>Semanas abaixo do combinado</strong>
+                <ul>
+                  {previa.weeks.filter((semana) => semana.missing.length).map((semana) => (
+                    <li key={semana.weekStart}>
+                      Semana de {formatDueDate(semana.weekStart)}: falta{" "}
+                      {semana.missing.map((falta) => `${falta.quantidade} ${NOMES[falta.family]}`).join(", ")}
                     </li>
                   ))}
                 </ul>
-              ) : (
-                <p className="contrato-pronto">O calendário já está na ordem certa. Nada a mudar.</p>
-              )}
-
-              {previa.weeks.some((semana) => semana.missing.length) ? (
-                <div className="reschedule-weeks">
-                  <h4>Semanas abaixo do mínimo combinado</h4>
-                  <ul>
-                    {previa.weeks.filter((semana) => semana.missing.length).map((semana) => (
-                      <li key={semana.weekStart}>
-                        Semana de {formatDueDate(semana.weekStart)}: falta{" "}
-                        {semana.missing.map((falta) => `${falta.quantidade} ${NOMES[falta.family]}`).join(", ")}
-                      </li>
-                    ))}
-                  </ul>
-                  <small>Reorganizar não cria conteúdo. Isso é uma leitura do plano, não um erro a corrigir aqui.</small>
-                </div>
-              ) : null}
-            </div>
-            <footer className="modal-actions">
-              <button type="button" className="secondary-button" onClick={() => setPrevia(null)}>Cancelar</button>
-              <button type="button" className="primary-button" onClick={aplicar} disabled={isApplying || !previa.moves.length}>
-                {isApplying ? "Aplicando..." : `Aplicar ${previa.moves.length} ${previa.moves.length === 1 ? "mudança" : "mudanças"}`}
+                <small>Reorganizar não cria conteúdo novo, só troca as datas.</small>
+              </div>
+            ) : null}
+            {error ? <p role="alert">{error}</p> : null}
+            <footer>
+              <button type="button" className="pc-manage" onClick={() => setPrevia(null)}>Cancelar</button>
+              <button type="button" className="os-new" onClick={aplicar} disabled={isApplying || !previa.moves.length}>
+                {isApplying ? "Aplicando…" : `Aplicar ${previa.moves.length} ${previa.moves.length === 1 ? "mudança" : "mudanças"}`}
               </button>
             </footer>
           </DialogContent>

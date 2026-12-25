@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { trimMinorActivity } from "../src/lib/task-activity";
-import { buildTimeline, isWhitespaceOnlyChange, restorePayload } from "../src/lib/task-timeline";
+import { taskActivity, trimMinorActivity } from "../src/lib/task-activity";
+import { buildTimeline, changedText, mergeEdits, restorePayload } from "../src/lib/task-timeline";
 import type { Comment, TaskActivityEvent } from "../src/lib/types";
 
 const at = (minute: number) => `2026-10-06T12:${String(minute).padStart(2, "0")}:00.000Z`;
@@ -70,10 +70,45 @@ describe("restaurar pelo histórico", () => {
     expect(restorePayload(event("n", "name", 1, "", "Novo nome"))).toBeNull();
     expect(restorePayload(event("s", "status", 1, null, "rascunho"))).toBeNull();
   });
+});
 
-  it("reconhece a edição que só mexeu em espaço em branco", () => {
-    expect(isWhitespaceOnlyChange(event("d", "description", 1, "Um texto", "Um  texto\n"))).toBe(true);
-    expect(isWhitespaceOnlyChange(event("d", "description", 1, "Um texto", "Um texto novo"))).toBe(false);
-    expect(isWhitespaceOnlyChange(event("s", "seasonal", 1, false, true))).toBe(false);
+describe("edições seguidas viram uma só", () => {
+  const typing = (id: string, minute: number, oldValue: unknown, newValue: unknown, over: Partial<TaskActivityEvent> = {}) => ({ ...event(id, "description", minute, oldValue, newValue), ...over });
+
+  it("junta os salvamentos da mesma pessoa, do primeiro antes ao último depois", () => {
+    expect(mergeEdits([typing("d3", 3, "Olá, mundo", "Olá, mundo!"), typing("d2", 2, "Olá", "Olá, mundo"), typing("d1", 1, "", "Olá")])).toEqual([
+      expect.objectContaining({ id: "d3", oldValue: "", newValue: "Olá, mundo!", createdAt: at(3) }),
+    ]);
+  });
+
+  it("separa por pessoa, por mudança de status e por mais de uma hora", () => {
+    const other = mergeEdits([typing("d2", 2, "a", "a b", { actorMemberId: "m2" }), typing("d1", 1, "", "a")]);
+    const status = mergeEdits([typing("d2", 3, "a", "a b"), event("s1", "status", 2, "rascunho", "ajuste"), typing("d1", 1, "", "a")]);
+    const late = mergeEdits([typing("d2", 0, "a", "a b", { createdAt: "2026-10-06T14:00:00.000Z" }), typing("d1", 1, "", "a")]);
+    expect([other.length, status.length, late.length]).toEqual([2, 3, 2]);
+  });
+
+  it("apagar um trecho grande guarda a versão de antes à parte", () => {
+    const long = "Um roteiro inteiro que ninguém quer perder. ".repeat(4).trim();
+    const merged = mergeEdits([typing("d2", 2, long, "Oi"), typing("d1", 1, "", long)]);
+    expect(merged.map((item) => item.oldValue)).toEqual([long, ""]);
+  });
+
+  it("some com o que não mudou nada, só espaço ou só a ordem", () => {
+    expect(mergeEdits([typing("d2", 2, "Um texto novo", "Um texto"), typing("d1", 1, "Um texto", "Um texto novo")])).toEqual([]);
+    expect(mergeEdits([typing("d1", 1, "Um texto", "Um  texto\n"), event("o", "sequenceOrder", 1, 1, 2)])).toEqual([]);
+    expect(mergeEdits([event("p", "dueDate", 1, null, "2026-10-10"), event("c", "created", 0, null, null)])).toHaveLength(2);
+  });
+
+  it("aponta o trecho que mudou, em palavras inteiras", () => {
+    expect(changedText("A fita que eu escondi", "A fita que eu achei")).toMatchObject({ removed: "escondi", added: "achei" });
+    expect(changedText("Olá", "Olá, mundo")).toMatchObject({ removed: "Olá", added: "Olá, mundo" });
+    expect(changedText("um dois", "um dois três")).toMatchObject({ added: "três" });
+    expect(changedText("", "novo")).toMatchObject({ removed: "", added: "novo" });
+  });
+
+  it("diz qual bloco da descrição mudou", () => {
+    const comments = [{ id: "a", author: "Sistema", text: "", kind: "activity", fieldKey: "description", oldValue: "**Roteiro**\nCena 1", newValue: "**Roteiro**\nCena 2\n\n**Legenda**\nOi", createdAt: at(1) }] as Comment[];
+    expect(taskActivity(comments, "t1", new Map(), "timeline")).toEqual([expect.objectContaining({ sections: ["roteiro", "legenda"], newValue: undefined })]);
   });
 });

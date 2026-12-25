@@ -1,10 +1,9 @@
 "use client";
 
-import { Hourglass } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { StartTaskButton } from "@/components/start-task-button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { formatDuration } from "@/lib/dates";
 import { READY_NUDGE_SNOOZE_HOURS } from "@/lib/ready-nudge";
 
@@ -67,24 +66,22 @@ export function ReadyNudge() {
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) later(); }}>
-      <DialogContent className="!max-w-[520px]">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Hourglass size={17} /> {tasks.length === 1 ? "Essa tarefa já foi feita?" : "Essas tarefas já foram feitas?"}</DialogTitle>
-          <DialogDescription>
-            {tasks.length === 1 ? "Ela está" : "Elas estão"} em “Pronto para criação” há mais de um dia sem play. Se você já começou, aperte o play; se já terminou, abra a tarefa e envie para aprovação.
-          </DialogDescription>
-        </DialogHeader>
-        <ul className="ready-nudge">
+      <DialogContent className="os-create pl-dialog !max-w-[560px]">
+        <div>
+          <DialogTitle>{tasks.length === 1 ? "Essa tarefa já foi feita?" : "Essas tarefas já foram feitas?"}</DialogTitle>
+          <p>{tasks.length === 1 ? "Ela está" : "Elas estão"} em “Pronto para criação” há mais de um dia. Se você já começou, aperte Começar. Se terminou, abra a tarefa e mande para aprovação.</p>
+        </div>
+        <ul className="tk-list">
           {tasks.map((task) => (
             <li key={task.id}>
-              <div><strong>{task.name}</strong><small>{task.projectName ? `${task.projectName} · ` : ""}há {formatDuration(task.waitingMs)} em Pronto</small></div>
+              <div><strong>{task.name}</strong><small>{task.projectName ? `${task.projectName} · ` : ""}parada há {formatDuration(task.waitingMs)}</small></div>
               <StartTaskButton label onStart={() => start(task.id)} />
-              <Link className="secondary-button" href={`/tarefas/${task.id}`} onClick={() => { snooze([task.id]); setTasks((current) => current.filter((item) => item.id !== task.id)); }}>Já terminei</Link>
+              <Link className="pc-manage" href={`/tarefas/${task.id}`} onClick={() => { snooze([task.id]); setTasks((current) => current.filter((item) => item.id !== task.id)); }}>Já terminei</Link>
             </li>
           ))}
         </ul>
-        {failed ? <p className="ready-nudge__error" role="alert">{failed}</p> : null}
-        <button type="button" className="ghost-button" style={{ width: "100%" }} onClick={later}>Ainda não comecei — lembrar mais tarde</button>
+        {failed ? <p role="alert">{failed}</p> : null}
+        <footer><button type="button" className="pc-manage" onClick={later}>Ainda não comecei, lembrar depois</button></footer>
       </DialogContent>
     </Dialog>
   );

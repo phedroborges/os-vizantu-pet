@@ -59,6 +59,22 @@ export function formatDateTime(iso: string): string {
   return dateTimeFormatter.format(new Date(iso));
 }
 
+const dayFormatter = new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", timeZone: TZ });
+const timeFormatter = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
+
+export function formatTime(iso: string): string {
+  return timeFormatter.format(new Date(iso));
+}
+
+/** Título de um grupo por dia: "Hoje", "Ontem", "24 de dezembro" (com o ano, se for outro). */
+export function dayHeading(iso: string, now: number = Date.now()): string {
+  const day = isoDateInSaoPaulo(Date.parse(iso));
+  if (day === isoDateInSaoPaulo(now)) return "Hoje";
+  if (day === isoDateInSaoPaulo(now - 86_400_000)) return "Ontem";
+  const year = day.slice(0, 4);
+  return dayFormatter.format(new Date(iso)) + (year === isoDateInSaoPaulo(now).slice(0, 4) ? "" : ` de ${year}`);
+}
+
 export function isOverdue(dueDate: string | undefined, status: TaskStatus): boolean {
   if (!dueDate || !OVERDUE_SET.has(status)) return false;
   return dueDate < todayIso();

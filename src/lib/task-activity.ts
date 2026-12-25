@@ -1,4 +1,5 @@
-import { isKeyActivity } from "./task-timeline";
+import { parseDescription, type DescriptionSections } from "./description-sections";
+import { isKeyActivity, mergeEdits } from "./task-timeline";
 import type { Comment, TaskActivityEvent } from "./types";
 
 export type TaskActivityChange = [fieldKey: string, oldValue: unknown, newValue: unknown];
@@ -44,4 +45,18 @@ export function activityEventsFromComments(
  * autosaves de descrição deixaria de mandar megabytes a cada abertura. */
 export function trimMinorActivity(events: TaskActivityEvent[]): TaskActivityEvent[] {
   return events.map((event) => isKeyActivity(event) ? event : { ...event, oldValue: undefined, newValue: undefined, trimmed: true });
+}
+
+/** Quais blocos da descrição a edição tocou: "o roteiro" diz mais que "a descrição". */
+function changedSections(event: TaskActivityEvent): (keyof DescriptionSections)[] {
+  const text = (value: unknown) => parseDescription(typeof value === "string" ? value : "");
+  const before = text(event.oldValue), after = text(event.newValue);
+  return (Object.keys(after) as (keyof DescriptionSections)[]).filter((key) => before[key] !== after[key]);
+}
+
+/** O que as telas mostram. "timeline" deixa de fora o texto das edições menores. */
+export function taskActivity(comments: Comment[], taskId: string, names: Map<string, string>, mode: "timeline" | "full"): TaskActivityEvent[] {
+  const events = mergeEdits(activityEventsFromComments(comments, taskId, names, Infinity))
+    .map((event) => event.fieldKey === "description" ? { ...event, sections: changedSections(event) } : event);
+  return mode === "full" ? events : trimMinorActivity(events);
 }

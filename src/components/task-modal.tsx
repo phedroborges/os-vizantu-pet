@@ -7,15 +7,12 @@ import {
   AlignLeft,
   CalendarDays,
   Check,
-  ChevronDown,
   Copy,
   ExternalLink,
   Folder,
-  History,
   ImagePlus,
   Link2,
   Loader2,
-  MessageCircle,
   Package,
   Pencil,
   Plus,
@@ -44,7 +41,7 @@ import {
   taskKindIsEditable,
   type DescriptionSectionKey,
 } from "@/lib/description-sections";
-import { formatDateTime, overdueDays, todayIso } from "@/lib/dates";
+import { formatDueDate, overdueDays, todayIso } from "@/lib/dates";
 import { networkError, responseError } from "@/lib/request-error";
 import { resizeImageFile } from "@/lib/resize-image";
 import { TASK_KINDS, TASK_STATUSES } from "@/lib/types";
@@ -64,8 +61,8 @@ import type {
 import { celebrateFrom } from "@/lib/celebrate";
 import { MentionCommentForm } from "@/components/mention-comment-form";
 import { TaskDatePicker } from "./task-options";
-import { commentAuthor, isUserComment } from "@/lib/task-activity";
-import { buildTimeline } from "@/lib/task-timeline";
+import { createActivityComments, isUserComment, taskActivity } from "@/lib/task-activity";
+import { TaskActivityPanel } from "@/components/task-activity-panel";
 import { TaskHistoryDialog } from "@/components/task-history-dialog";
 import { approvalBlock, findTaskGaps } from "@/lib/task-readiness";
 import { Avatar } from "@/components/avatar";
@@ -112,23 +109,6 @@ const ACTIVITY_LABELS: Record<string, string> = {
   images: "Imagens",
 };
 
-function renderCommentText(text: string, members: Member[]) {
-  const names = members.map((member) => member.name).toSorted((a, b) => b.length - a.length);
-  if (!names.length) return text;
-  const pattern = new RegExp(
-    `(@(?:${names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")}))`,
-    "g",
-  );
-  return text.split(pattern).map((part, index) =>
-    part.startsWith("@") && names.includes(part.slice(1)) ? (
-      <mark className="comment-mention" key={index}>
-        {part}
-      </mark>
-    ) : (
-      part
-    ),
-  );
-}
 
 // A IA escreve as descrições em Markdown; sem tratar, os **negritos** apareciam
 // crus, com asteriscos. O negrito é renderizado por renderMarkdownLite, que é o
@@ -193,7 +173,6 @@ export function TaskModal({
   allowDeleteAndDuplicate = true,
   canDelete = true,
   preview = false,
-  osTask = false,
   currentUserId,
   onClose,
   onSaved,
@@ -215,7 +194,6 @@ export function TaskModal({
   allowDeleteAndDuplicate?: boolean;
   canDelete?: boolean;
   preview?: boolean;
-  osTask?: boolean;
   currentUserId: string;
   onClose: () => void;
   onSaved: (task: Task) => void;
@@ -240,10 +218,8 @@ export function TaskModal({
   const [error, setError] = useState("");
   const [linkCopied, setLinkCopied] = useState(false);
   const [activity, setActivity] = useState<TaskActivityEvent[]>([]);
-  const [showActivity, setShowActivity] = useState(!osTask);
+  const [showActivity, setShowActivity] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
-  // Grupos de edições menores que a pessoa abriu na linha do tempo.
-  const [openGroups, setOpenGroups] = useState<string[]>([]);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const statusRef = useRef<HTMLDivElement>(null);
@@ -320,7 +296,7 @@ export function TaskModal({
     setSaveState("saving");
     try {
       if (preview && task) {
-        onSaved({ ...task, ...buildPayload(current), updatedAt: new Date().toISOString() } as Task);
+        savePreview(buildPayload(current));
         setError("");
         setSaveState("saved");
         return;
@@ -361,6 +337,19 @@ export function TaskModal({
         persist(next);
       }
     }
+  }
+
+  // Prévia local: grava e registra a edição como o servidor faria.
+  function savePreview(payload: Record<string, unknown>) {
+    if (!task) return;
+    const before = task as unknown as Record<string, unknown>;
+    const now = new Date().toISOString();
+    const changes = Object.keys(payload)
+      .filter((key) => key in ACTIVITY_LABELS && JSON.stringify(before[key] ?? "") !== JSON.stringify(payload[key] ?? ""))
+      .map((key): [string, unknown, unknown] => [key, before[key], payload[key]]);
+    const next = { ...task, ...payload, comments: [...task.comments, ...createActivityComments(changes, currentUserId, now, () => crypto.randomUUID())], updatedAt: now } as Task;
+    onSaved(next);
+    return next;
   }
 
   // `immediate`: pra escolhas discretas (select, data, tags) — salva na hora.
@@ -436,6 +425,7 @@ export function TaskModal({
       }))
     )
       return;
+    if (preview) return onDeleted(liveTaskId);
     const response = await fetch(`/api/tasks/${liveTaskId}`, { method: "DELETE" });
     if (!response.ok) return setError(await responseError(response, "excluir a tarefa"));
     onDeleted(liveTaskId);
@@ -443,6 +433,7 @@ export function TaskModal({
 
   async function duplicate() {
     if (!liveTaskId || isDuplicating) return;
+    if (preview && task) return onDuplicated({ ...task, id: crypto.randomUUID(), name: `${task.name} (cópia)`, comments: [] });
     setIsDuplicating(true);
     const response = await fetch(`/api/tasks/${liveTaskId}/duplicate`, { method: "POST" });
     setIsDuplicating(false);
@@ -493,11 +484,18 @@ export function TaskModal({
     setStatusHistory(restored.statusHistory);
     setSaveState("saved");
     onSaved(restored);
-    void loadActivity(restored.id);
+    if (!preview) void loadActivity(restored.id);
   }
 
   async function sendComment(mentionedMemberIds: string[], attachments: CommentAttachment[]): Promise<boolean> {
     if (!liveTaskId || (!commentText.trim() && !attachments.length)) return false;
+    if (preview && task) {
+      const comment = { id: crypto.randomUUID(), author: members.find((member) => member.id === currentUserId)?.name || "Você", authorMemberId: currentUserId, text: commentText.trim(), attachments, createdAt: new Date().toISOString() };
+      setComments((current) => [...current, comment]);
+      setCommentText("");
+      onSaved({ ...task, comments: [...task.comments, comment] });
+      return true;
+    }
     setIsSendingComment(true);
     // O usuário está logado — assina o comentário com o nome dele, sem pedir.
     const response = await fetch(`/api/tasks/${liveTaskId}/comments`, {
@@ -537,16 +535,20 @@ export function TaskModal({
   );
   const tagLabels = new Map([...formatTags, ...channelTags, ...categoryTags].map((tag) => [tag.id, tag.label]));
   function activityValue(field: string, value: unknown): string {
-    if (value === null || value === undefined || value === "") return "vazio";
-    if (field === "projectId") return projectLabels[String(value)] || "Projeto";
-    if (field === "assigneeId") return assigneeLabels[String(value)] || "Sem responsável";
+    const empty = value === null || value === undefined || value === "";
+    if (field === "assigneeId") return empty ? "Sem responsável" : assigneeLabels[String(value)] || members.find((member) => member.id === value)?.name || "Pessoa removida";
+    if (field === "dueDate") return empty ? "Sem prazo" : formatDueDate(String(value));
+    if (field === "planId") return empty ? "Sem plano" : "Em um plano";
+    if (field === "captacaoId") return empty ? "Sem pacote" : captacoes.find((pack) => pack.id === value)?.label || "Outro pacote";
+    if (empty) return "Vazio";
+    if (field === "projectId") return projectLabels[String(value)] || "Outro projeto";
     if (field === "status") return TASK_STATUSES.find((status) => status.value === value)?.label || String(value);
+    if (field === "kind") return TASK_KINDS.find((kind) => kind.value === value)?.label || String(value);
     if (field === "seasonal") return value ? "Data fixa" : "Pode remanejar";
     if (field.endsWith("TagIds") && Array.isArray(value))
-      return value.map((id) => tagLabels.get(String(id)) || String(id)).join(", ") || "vazio";
+      return value.map((id) => tagLabels.get(String(id)) || "Etiqueta removida").join(", ") || "Vazio";
     if (field === "images" && typeof value === "number") return `${value} ${value === 1 ? "imagem" : "imagens"}`;
-    const text = typeof value === "string" ? value.replace(/\s+/g, " ").trim() : JSON.stringify(value);
-    return text.length > 70 ? `${text.slice(0, 67)}…` : text;
+    return String(value);
   }
 
   // O mesmo critério do painel gerencial, mostrado para quem está com a tarefa
@@ -583,17 +585,20 @@ export function TaskModal({
     ],
   );
 
-  const timeline = useMemo(() => buildTimeline(activity, comments), [activity, comments]);
+  const previewEdits = useMemo(
+    () => preview && task ? taskActivity(task.comments, task.id, new Map(members.map((member) => [member.id, member.name])), "full") : undefined,
+    [preview, task, members],
+  );
 
   return (
     <>
       <Dialog open onOpenChange={(open) => !open && onClose()}>
         <DialogContent
-          className={`${osTask ? "os-task-detail" : "!max-w-[1220px] w-[calc(100%-2rem)] max-h-[min(900px,calc(100vh-3rem))]"} flex flex-col gap-0 overflow-hidden p-0`}
+          className="os-task-detail flex flex-col gap-0 overflow-hidden p-0"
           showCloseButton
         >
           <DialogHeader className="modal-head task-modal-head">
-            {osTask && currentProject && (
+            {currentProject && (
               <Avatar
                 name={currentProject.name}
                 imageUrl={currentProject.avatarUrl}
@@ -631,26 +636,15 @@ export function TaskModal({
             {isEditing && !preview ? (
               <button
                 type="button"
-                className="icon-button"
-                onClick={() => setShowHistory(true)}
-                title="Histórico de edições (ver e restaurar)"
-                aria-label="Histórico de edições"
-              >
-                <History size={14} />
-              </button>
-            ) : null}
-            {isEditing && !preview ? (
-              <button
-                type="button"
-                className="icon-button"
+                className="crm-icon"
                 onClick={copyLink}
                 title="Copiar link da tarefa"
                 aria-label="Copiar link da tarefa"
               >
-                {linkCopied ? <Check size={14} /> : <Share2 size={14} />}
+                {linkCopied ? <Check size={17} /> : <Share2 size={17} />}
               </button>
             ) : null}
-            {osTask && isEditing && (
+            {isEditing && (
               <button
                 className="activity-toggle"
                 type="button"
@@ -678,7 +672,7 @@ export function TaskModal({
             ) : null}
             <div className="task-modal-split" data-activity={showActivity}>
               <div className="task-modal-pane-meta meta-rows">
-                {osTask && <h3>Detalhes</h3>}
+                <h3>Detalhes</h3>
                 <MetaRow icon={<Folder size={13} />} label="Projeto">
                   {fixedProject ? (
                     <span className="pc-fixed" title="Projeto fixo">
@@ -917,162 +911,15 @@ export function TaskModal({
               </div>
               {isEditing ? (
                 <aside hidden={!showActivity} className="task-activity-pane">
-                  <div className="task-activity-head">
-                    <Activity size={15} />
-                    <div>
-                      <strong>Atividade</strong>
-                      <span>Etapas, responsáveis, prazos e comentários</span>
-                    </div>
-                    {!preview && (
-                      <button type="button" className="task-activity-all" onClick={() => setShowHistory(true)}>
-                        <History size={11} /> Histórico completo
-                      </button>
-                    )}
-                  </div>
-                  <div className="task-activity-list" aria-live="polite">
-                    {timeline.length ? (
-                      timeline.map((item) =>
-                        item.kind === "event" ? (
-                          <article key={item.id} className="task-activity-item">
-                            <i />
-                            {item.event.fieldKey === "created" ? (
-                              <div>
-                                <strong>{item.event.actorName}</strong>
-                                <p>criou a tarefa</p>
-                                <small>{formatDateTime(item.event.createdAt)}</small>
-                              </div>
-                            ) : (
-                              <div>
-                                <strong>{item.event.actorName}</strong>
-                                <p>
-                                  alterou <b>{ACTIVITY_LABELS[item.event.fieldKey] || item.event.fieldKey}</b>
-                                </p>
-                                <span className="task-activity-change">
-                                  <del>{activityValue(item.event.fieldKey, item.event.oldValue)}</del>
-                                  <em>→</em>
-                                  <ins>{activityValue(item.event.fieldKey, item.event.newValue)}</ins>
-                                </span>
-                                <small>{formatDateTime(item.event.createdAt)}</small>
-                              </div>
-                            )}
-                          </article>
-                        ) : item.kind === "minor" ? (
-                          // Texto, tags, link: fica tudo registrado, mas recolhido. O
-                          // valor de cada edição mora no histórico completo.
-                          <article
-                            key={item.id}
-                            className={`task-activity-item task-activity-minor${openGroups.includes(item.id) ? " is-open" : ""}`}
-                          >
-                            <i />
-                            <div>
-                              <button
-                                type="button"
-                                className="task-activity-minor__toggle"
-                                aria-expanded={openGroups.includes(item.id)}
-                                onClick={() =>
-                                  setOpenGroups((current) =>
-                                    current.includes(item.id)
-                                      ? current.filter((id) => id !== item.id)
-                                      : [...current, item.id],
-                                  )
-                                }
-                              >
-                                <b>
-                                  +{item.events.length} {item.events.length === 1 ? "mudança" : "mudanças"}
-                                </b>
-                                <span>
-                                  {[
-                                    ...new Set(
-                                      item.events.map((event) => ACTIVITY_LABELS[event.fieldKey] || event.fieldKey),
-                                    ),
-                                  ].join(", ")}
-                                </span>
-                                <ChevronDown size={11} />
-                              </button>
-                              <small>
-                                {[...new Set(item.events.map((event) => event.actorName))].join(", ")} ·{" "}
-                                {formatDateTime(item.createdAt)}
-                              </small>
-                              {openGroups.includes(item.id) ? (
-                                <ul className="task-activity-minor__list">
-                                  {item.events.slice(0, 40).map((event) => (
-                                    <li key={event.id}>
-                                      <b>{ACTIVITY_LABELS[event.fieldKey] || event.fieldKey}</b>
-                                      <span>
-                                        {event.actorName} · {formatDateTime(event.createdAt)}
-                                      </span>
-                                    </li>
-                                  ))}
-                                  <li>
-                                    <button type="button" onClick={() => setShowHistory(true)}>
-                                      {item.events.length > 40
-                                        ? `Ver as ${item.events.length} no histórico completo`
-                                        : "Ver o antes e o depois no histórico completo"}
-                                    </button>
-                                  </li>
-                                </ul>
-                              ) : null}
-                            </div>
-                          </article>
-                        ) : (
-                          <article key={item.id} className="task-comment-event">
-                            <Avatar
-                              name={commentAuthor(item.comment)}
-                              imageUrl={members.find((member) => member.id === item.comment.authorMemberId)?.avatarUrl}
-                              size={27}
-                            />
-                            <div>
-                              <span>
-                                <strong>{commentAuthor(item.comment)}</strong>
-                                <small>{formatDateTime(item.comment.createdAt)}</small>
-                              </span>
-                              {item.comment.text ? <p>{renderCommentText(item.comment.text, members)}</p> : null}
-                              {item.comment.attachments?.length ? (
-                                <div className="comment-attachments">
-                                  {item.comment.attachments.map((attachment) =>
-                                    attachment.type === "image" ? (
-                                      <a
-                                        key={attachment.url}
-                                        className="comment-attachment is-image"
-                                        href={attachment.url}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        title="Abrir imagem"
-                                      >
-                                        <Image
-                                          unoptimized
-                                          width={92}
-                                          height={92}
-                                          src={attachment.url}
-                                          alt="Imagem do comentário"
-                                        />
-                                      </a>
-                                    ) : (
-                                      <audio
-                                        key={attachment.url}
-                                        className="comment-attachment is-audio"
-                                        controls
-                                        preload="metadata"
-                                        src={attachment.url}
-                                      />
-                                    ),
-                                  )}
-                                </div>
-                              ) : null}
-                            </div>
-                          </article>
-                        ),
-                      )
-                    ) : (
-                      <p className="task-activity-empty">A atividade desta tarefa aparecerá aqui.</p>
-                    )}
-                  </div>
-                  {!preview && canEdit ? (
-                    <div className="task-activity-composer">
-                      <div>
-                        <MessageCircle size={13} />
-                        <strong>Novo comentário</strong>
-                      </div>
+                  <TaskActivityPanel
+                    activity={previewEdits ?? activity}
+                    comments={comments}
+                    members={members}
+                    colors={colorByStatus}
+                    label={activityValue}
+                    onHistory={() => setShowHistory(true)}
+                  >
+                    {canEdit ? (
                       <MentionCommentForm
                         value={commentText}
                         onChange={setCommentText}
@@ -1080,33 +927,27 @@ export function TaskModal({
                         disabled={isSendingComment}
                         onSubmit={sendComment}
                       />
-                    </div>
-                  ) : null}
+                    ) : null}
+                  </TaskActivityPanel>
                 </aside>
               ) : null}
             </div>
           </div>
-          {(!osTask || (!preview && isEditing && canEdit && allowDeleteAndDuplicate)) && (
-            <footer className="modal-actions">
-              {!preview && isEditing && canEdit && allowDeleteAndDuplicate ? (
-                <div style={{ display: "flex", gap: 8 }}>
-                  {canDelete ? (
-                    <button type="button" className="danger-button" onClick={remove}>
-                      <Trash2 size={13} /> Excluir
-                    </button>
-                  ) : null}
-                  <button type="button" className="secondary-button" onClick={duplicate} disabled={isDuplicating}>
-                    <Copy size={13} /> {isDuplicating ? "Duplicando..." : "Duplicar"}
-                  </button>
-                </div>
-              ) : (
-                <span />
-              )}
-              <button type="button" className="secondary-button" onClick={onClose}>
+          {isEditing && canEdit && allowDeleteAndDuplicate ? (
+            <footer className="tk-foot">
+              <button type="button" className="pc-manage" onClick={duplicate} disabled={isDuplicating}>
+                <Copy size={16} /> {isDuplicating ? "Duplicando…" : "Duplicar"}
+              </button>
+              {canDelete ? (
+                <button type="button" className="pc-manage" data-danger onClick={remove}>
+                  <Trash2 size={16} /> Excluir
+                </button>
+              ) : null}
+              <button type="button" className="os-new" onClick={onClose}>
                 Fechar
               </button>
             </footer>
-          )}
+          ) : null}
           {/* Dentro do conteúdo para ser um diálogo ANINHADO: fora dele, o Esc e o
             clique fora do histórico fechariam a tarefa junto. */}
           {showHistory && liveTaskId ? (
@@ -1115,6 +956,8 @@ export function TaskModal({
               labels={ACTIVITY_LABELS}
               formatValue={activityValue}
               canEdit={canEdit}
+              previewEvents={previewEdits}
+              onPreviewRestore={preview ? (payload) => { const next = savePreview(payload); if (next) applyRestored(next); } : undefined}
               onClose={() => setShowHistory(false)}
               onRestored={applyRestored}
             />

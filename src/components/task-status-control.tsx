@@ -48,7 +48,7 @@ export function TaskStatusControl({
           <StartTaskButton label onStart={() => onChange("em_criacao")} />
         ) : null}
         {currentEntry ? (
-          <span style={{ color: "var(--muted-text)", fontSize: 10.5 }}>há {formatDuration(currentEntry.totalMs)}</span>
+          <span style={{ color: "var(--quiet)", fontSize: 12 }}>há {formatDuration(currentEntry.totalMs)}</span>
         ) : null}
         {hasHistory ? (
           <button
@@ -57,9 +57,9 @@ export function TaskStatusControl({
             onClick={() => setShowTiming((current) => !current)}
             style={{ marginTop: 0 }}
           >
-            <Clock3 size={10} />
+            <Clock3 size={13} />
             Tempo por status
-            <ChevronDown size={10} style={{ transform: showTiming ? "rotate(180deg)" : undefined }} />
+            <ChevronDown size={13} style={{ transform: showTiming ? "rotate(180deg)" : undefined }} />
           </button>
         ) : null}
       </div>

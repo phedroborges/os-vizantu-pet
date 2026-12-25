@@ -977,7 +977,6 @@ export function TarefasView({
           formatTags={formatTags}
           channelTags={channelTags}
           statusColors={statusColors}
-          osTask
           preview={preview}
           defaultProjectId={selectedTask.projectId}
           canEdit={canEdit}
