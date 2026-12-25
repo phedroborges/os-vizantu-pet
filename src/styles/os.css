@@ -272,8 +272,16 @@
   height: 3px;
   background: var(--violet);
 }
+/* O foco é um fundo com folga dos lados. Um contorno encostava na letra. */
+.os-shell .os-tabs button:focus-visible,
 .os-tabs button:focus-visible {
-  outline-offset: -2px;
+  --focus: color-mix(in srgb, var(--violet) 11%, transparent);
+  outline: 0;
+  color: var(--accent);
+  background: var(--focus);
+  box-shadow:
+    -7px 0 0 var(--focus),
+    7px 0 0 var(--focus);
 }
 .os-period-note {
   margin: -8px 0 18px;

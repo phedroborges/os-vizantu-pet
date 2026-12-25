@@ -2,7 +2,7 @@
 // formato é o do próprio WhatsApp e muda sem aviso: o que não se reconhece é
 // ignorado, nunca derruba o recebimento.
 import { normalizePhone, phoneKey } from "./phone";
-import type { CrmAd, MessageKind } from "./types";
+import type { CrmAd, MessageKind, MessageMedia, Quoted } from "./types";
 
 type Bag = Record<string, unknown>;
 const bag = (value: unknown): Bag => (value && typeof value === "object" && !Array.isArray(value) ? (value as Bag) : {});
@@ -17,11 +17,14 @@ const str = (value: unknown, max = 8000) => (typeof value === "string" ? value.r
 
 export type MessageInput = {
   jid: string; phone?: string; phone_key?: string; name?: string; wa_id: string; mine: boolean; kind: MessageKind; text: string; preview: string;
-  media?: { mime?: string; name?: string; seconds?: number; voice?: boolean }; ad?: CrmAd; sent_at: string; past?: boolean; member_id?: string;
+  media?: MessageMedia; ad?: CrmAd; quoted?: Quoted; file_path?: string; sent_at: string; past?: boolean; member_id?: string;
 };
-export type MessageChange = { change: "apagar" | "editar"; wa_id: string; text: string };
+export type MessageChange =
+  | { change: "apagar" | "editar"; wa_id: string; text: string }
+  | { change: "reagir"; wa_id: string; emoji: string; mine: boolean }
+  | { change: "recibo"; wa_ids: string[]; receipt: "entregue" | "lida" };
 
-export const KIND_LABEL: Record<MessageKind, string> = { texto: "Mensagem", imagem: "Foto", video: "Vídeo", audio: "Áudio", documento: "Documento", figurinha: "Figurinha", contato: "Contato", local: "Localização", outro: "Mensagem que só abre no celular", apagada: "Mensagem apagada" };
+export const KIND_LABEL: Record<MessageKind, string> = { texto: "Mensagem", imagem: "Foto", video: "Vídeo", audio: "Áudio", documento: "Documento", figurinha: "Figurinha", contato: "Contato", local: "Localização", outro: "Mensagem que só abre no celular", apagada: "Mensagem apagada", nota: "Nota interna" };
 export const previewOf = (kind: MessageKind, text: string) => (kind === "texto" ? text : text ? `${KIND_LABEL[kind]}: ${text}` : KIND_LABEL[kind]).replace(/\s+/g, " ").slice(0, 160);
 
 const MEDIA: [string, MessageKind][] = [["imageMessage", "imagem"], ["videoMessage", "video"], ["ptvMessage", "video"], ["audioMessage", "audio"], ["documentMessage", "documento"], ["stickerMessage", "figurinha"], ["contactMessage", "contato"], ["contactsArrayMessage", "contato"], ["locationMessage", "local"], ["liveLocationMessage", "local"]];
@@ -49,7 +52,16 @@ function companyText(message: Bag): string {
     || str(pick(of("buttonsMessage"), "contentText")) || str(pick(of("listMessage"), "description", "title")) || (poll ? `Enquete: ${poll}` : "") || str(pick(of("eventMessage"), "name"));
 }
 
-function content(message: Bag): Pick<MessageInput, "kind" | "text" | "media" | "ad"> | null {
+/** A mensagem que está sendo respondida, só o bastante para mostrar em cima. */
+function quotedOf(info: Bag): Quoted | undefined {
+  const wa_id = str(pick(info, "stanzaId"), 120);
+  const message = bag(pick(info, "quotedMessage"));
+  if (!wa_id || !Object.keys(message).length) return undefined;
+  const inner = content(unwrapMessage(message), false);
+  return inner ? { wa_id, kind: inner.kind, text: inner.text.slice(0, 300) } : undefined;
+}
+
+function content(message: Bag, deep = true): Pick<MessageInput, "kind" | "text" | "media" | "ad" | "quoted"> | null {
   const extended = bag(pick(message, "extendedTextMessage"));
   const plain = str(pick(message, "conversation")) || str(pick(extended, "text"));
   const found = MEDIA.map(([name, kind]) => ({ kind, body: bag(pick(message, name)), has: pick(message, name) !== undefined })).find((item) => item.has);
@@ -62,12 +74,14 @@ function content(message: Bag): Pick<MessageInput, "kind" | "text" | "media" | "
   const entry = str(pick(info, "entryPointConversionSource"), 80);
   const fromAd = Boolean(clid) || str(pick(reply, "sourceType")) === "ad" || /^ctwa_ad/i.test(entry) || /^fb_ads/i.test(str(pick(info, "conversionSource"), 80));
   const ad = fromAd ? { ...clean({ title: str(pick(reply, "title"), 200), body: str(pick(reply, "body"), 400), url: str(pick(reply, "sourceURL"), 500), sourceId: str(pick(reply, "sourceID"), 80), clid, app: str(pick(reply, "sourceApp"), 40) || str(pick(info, "entryPointConversionApp"), 40) }) } : undefined;
-  if (plain && !found) return { kind: "texto", text: plain, ad };
+  const quoted = deep ? quotedOf(info) : undefined;
+  if (plain && !found) return { kind: "texto", text: plain, ad, quoted };
   if (found) {
     const { kind, body } = found;
     const seconds = Number(pick(body, "seconds"));
-    const media = clean({ mime: str(pick(body, "mimetype"), 100), name: str(pick(body, "fileName", "title"), 200), seconds: Number.isFinite(seconds) && seconds > 0 ? seconds : undefined, voice: pick(body, "PTT") === true || undefined });
-    return { kind, text: str(pick(body, "caption")) || (kind === "contato" ? str(pick(body, "displayName"), 200) : kind === "local" ? str(pick(body, "name", "address"), 200) : ""), media: Object.keys(media).length ? media : undefined, ad };
+    const size = Number(pick(body, "fileLength"));
+    const media = clean({ size: Number.isFinite(size) && size > 0 ? size : undefined, mime: str(pick(body, "mimetype"), 100), name: str(pick(body, "fileName", "title"), 200), seconds: Number.isFinite(seconds) && seconds > 0 ? seconds : undefined, voice: pick(body, "PTT") === true || undefined });
+    return { kind, text: str(pick(body, "caption")) || (kind === "contato" ? str(pick(body, "displayName"), 200) : kind === "local" ? str(pick(body, "name", "address"), 200) : ""), media: Object.keys(media).length ? media : undefined, ad, quoted };
   }
   const answer = str(pick(bag(pick(message, "buttonsResponseMessage")), "selectedDisplayText")) || str(pick(bag(pick(message, "listResponseMessage")), "title")) || str(pick(bag(pick(message, "templateButtonReplyMessage")), "selectedDisplayText"));
   if (answer) return { kind: "texto", text: answer };
@@ -134,6 +148,9 @@ export function readAccountMessage(type: unknown, raw: unknown): MessageInput | 
   const target = str(pick(data, "target_message_id"), 120);
   if (type === "message.deleted") return target ? { change: "apagar", wa_id: target, text: "" } : null;
   if (type === "message.edited") return target && str(pick(data, "text")) ? { change: "editar", wa_id: target, text: str(pick(data, "text")) } : null;
+  if (type === "message.delivered" || type === "message.read") return receipts(pick(data, "message_ids"), type === "message.read");
+  // Reação em grupo já saiu acima. Texto vazio é reação tirada.
+  if (type === "message.reaction") return target ? { change: "reagir", wa_id: target, emoji: str(pick(data, "reaction"), 16), mine: pick(data, "from_me") === true } : null;
   if (type !== "message.received" && type !== "message.sent") return null;
   const outer = bag(pick(data, "raw"));
   const inner = bag(pick(outer, "data"));
@@ -149,6 +166,17 @@ export function readAccountMessage(type: unknown, raw: unknown): MessageInput | 
   const text = kind === "outro" ? "" : str(pick(data, "text"));
   const phone = phoneOf(jid);
   return { jid, ...(phone ? { phone, phone_key: phoneKey(phone) } : {}), name: mine ? undefined : str(pick(data, "push_name"), 120).trim() || undefined, wa_id, mine, kind, text, preview: previewOf(kind, text), sent_at };
+}
+
+const receipts = (ids: unknown, read: boolean): MessageChange | null => {
+  const wa_ids = (Array.isArray(ids) ? ids : []).flatMap((item) => str(item, 120) || []).slice(0, 200);
+  return wa_ids.length ? { change: "recibo", wa_ids, receipt: read ? "lida" : "entregue" } : null;
+};
+/** O recibo que chega pelo webhook do número. Leitura feita no nosso próprio
+ * aparelho não diz nada sobre quem recebeu. */
+export function readReceipt(state: unknown, raw: unknown): MessageChange | null {
+  const data = bag(raw);
+  return pick(data, "IsGroup") !== true && (state === "Delivered" || state === "Read") ? receipts(pick(data, "MessageIDs"), state === "Read") : null;
 }
 
 /** A resposta do histórico não tem formato publicado: procura a primeira lista

@@ -128,6 +128,8 @@ export function SingleChoice({
   open: externalOpen,
   onOpenChange,
   disabled,
+  search,
+  align = "start",
 }: {
   title: string;
   value: string;
@@ -139,6 +141,9 @@ export function SingleChoice({
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   disabled?: boolean;
+  /** Lista curta não precisa de busca. */
+  search?: boolean;
+  align?: "start" | "center" | "end";
 }) {
   const [localOpen, setLocalOpen] = useState(false);
   const open = externalOpen ?? localOpen;
@@ -154,11 +159,12 @@ export function SingleChoice({
         {children}
         <ChevronDown size={13} />
       </PopoverTrigger>
-      <PopoverContent align="start" sideOffset={7} className="choice-popup !p-0 !gap-0">
+      <PopoverContent align={align} sideOffset={7} className="choice-popup !p-0 !gap-0">
         <MenuTitle title={title} close={() => setOpen(false)} />
         {open && (
           <ChoiceList
             title={title}
+            search={search}
             options={options()}
             selected={[value]}
             choose={(id) => {

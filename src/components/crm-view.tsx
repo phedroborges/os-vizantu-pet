@@ -1,62 +1,75 @@
 "use client";
-import { Columns3, Plus, Sparkles, Trophy, TrendingUp } from "lucide-react";
+import { CalendarDays, ContactRound, Kanban, Link2, MessagesSquare, Plus, Sparkles, TrendingUp, Trophy, Waypoints, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CrmAgenda } from "@/components/crm-agenda";
-import { CrmBoard, type BoardFilter } from "@/components/crm-board";
+import { CrmBoard } from "@/components/crm-board";
+import { CrmChannels } from "@/components/crm-channels";
 import { CrmChats } from "@/components/crm-chat";
-import { FunnelDialog, LoseDialog, NewLead, WinDialog } from "@/components/crm-dialogs";
-import { CrmLead } from "@/components/crm-lead";
+import { CrmProvider, serverFiles, type Act, type CrmFiles, type CrmMember, type CrmTools } from "@/components/crm-context";
+import { ActivityDialog, LoseDialog, NewLead, WinDialog } from "@/components/crm-dialogs";
+import { EMPTY_FILTER, type LeadFilter } from "@/components/crm-filters";
+import { FunnelDialog } from "@/components/crm-funnel";
+import { LeadDrawer, LeadPage } from "@/components/crm-lead";
+import { CrmLeads } from "@/components/crm-leads";
 import { CrmLinks } from "@/components/crm-links";
-import { type Act, worth } from "@/components/crm-parts";
-import { CrmResults } from "@/components/crm-results";
+import { worth } from "@/components/crm-parts";
 import { reais } from "@/components/finance-month";
 import { celebrateFrom } from "@/lib/celebrate";
-import { currentMonthKey, todayIso } from "@/lib/dates";
 import { attention, forecast, inPeriod, openActivities, sum } from "@/lib/crm/figures";
 import type { CrmChat, CrmData, CrmDeal, WhatsappLink } from "@/lib/crm/types";
+import { currentMonthKey, todayIso } from "@/lib/dates";
 import { networkError, responseError } from "@/lib/request-error";
 import { jsonBody, sendRequest, type SendRequest } from "@/lib/send-request";
 import { useScreenRefresh } from "@/lib/use-live-refresh";
 
-const TABS = [{ id: "funil", label: "Funil" }, { id: "conversas", label: "Conversas" }, { id: "agenda", label: "Agenda" }, { id: "resultados", label: "Resultados" }, { id: "links", label: "Links" }] as const;
+const TABS = [
+  { id: "funil", label: "Funil", Icon: Kanban }, { id: "leads", label: "Leads", Icon: ContactRound }, { id: "conversas", label: "Conversas", Icon: MessagesSquare },
+  { id: "agenda", label: "Agenda", Icon: CalendarDays }, { id: "canais", label: "Canais", Icon: Waypoints }, { id: "links", label: "Links", Icon: Link2 },
+] as const;
 export type CrmTab = (typeof TABS)[number]["id"];
-type Dialog = { kind: "novo"; chat?: CrmChat } | { kind: "ganhar" | "perder"; deal: CrmDeal } | { kind: "funil" } | null;
+/** A aba já se chamou Resultados: endereço guardado continua abrindo. */
+const tabOf = (id: string | null | undefined): CrmTab => (id === "resultados" ? "canais" : TABS.find((item) => item.id === id)?.id ?? "funil");
+export type CrmStart = { aba?: string; lead?: string; ficha?: string; conversa?: string };
+type Place = { tab: CrmTab; lead: string; page: boolean; chat: string };
+type Dialog = { kind: "novo"; chat?: CrmChat; stageId?: string } | { kind: "ganhar" | "perder"; deal: CrmDeal } | { kind: "agendar"; deal: CrmDeal; day?: string; title?: string } | { kind: "funil" } | null;
 
-export function CrmView({ initial, start = {}, members = [], base = "", request = sendRequest }: { initial: CrmData; start?: { aba?: string; lead?: string; conversa?: string }; members?: { id: string; name: string }[]; base?: string; request?: SendRequest }) {
+export function CrmView({ initial, start = {}, members, me, base = "", request = sendRequest, files = serverFiles }: { initial: CrmData; start?: CrmStart; members: CrmMember[]; me: string; base?: string; request?: SendRequest; files?: CrmFiles }) {
   const [data, setData] = useState(initial);
-  const [tab, setTab] = useState<CrmTab>(TABS.find((item) => item.id === start.aba)?.id ?? "funil");
-  const [lead, setLead] = useState(start.lead ?? "");
-  const [chat, setChat] = useState(start.conversa ?? "");
-  const [filter, setFilter] = useState<BoardFilter>({ status: "aberto", attention: false });
+  const [at, setAt] = useState<Place>({ tab: tabOf(start.aba), lead: start.lead ?? "", page: Boolean(start.ficha), chat: start.conversa ?? "" });
+  const [filter, setFilter] = useState<LeadFilter>(EMPTY_FILTER);
   const [dialog, setDialog] = useState<Dialog>(null);
-  const [problem, setProblem] = useState("");
+  const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
   const [link, setLink] = useState<WhatsappLink | null>(null);
-  const names = useMemo(() => new Map(members.map((member) => [member.id, member.name])), [members]);
   const today = todayIso();
 
   // Onde a pessoa está fica no endereço: recarregar e voltar funcionam.
-  const go = useCallback((next: { tab?: CrmTab; lead?: string; chat?: string }) => {
+  const go = useCallback((next: Partial<Place>) => {
     const url = new URL(window.location.href);
-    const set = (key: string, value?: string) => (value ? url.searchParams.set(key, value) : url.searchParams.delete(key));
-    set("lead", next.lead);
-    set("aba", next.tab && next.tab !== "funil" ? next.tab : undefined);
-    set("conversa", next.chat);
+    const place: Place = { tab: tabOf(url.searchParams.get("aba")), lead: "", page: false, chat: "", ...next };
+    const set = (key: string, value: string) => (value ? url.searchParams.set(key, value) : url.searchParams.delete(key));
+    set("aba", place.tab === "funil" ? "" : place.tab);
+    set("lead", place.lead);
+    set("ficha", place.lead && place.page ? "1" : "");
+    set("conversa", place.chat);
     if (url.href !== window.location.href) window.history.pushState(null, "", url);
-    setLead(next.lead ?? "");
-    setChat(next.chat ?? "");
-    if (next.tab) setTab(next.tab);
-    if (next.lead) window.scrollTo({ top: 0 });
+    setAt(place);
+    if (place.page) window.scrollTo({ top: 0 });
   }, []);
   useEffect(() => {
     const back = () => {
       const query = new URL(window.location.href).searchParams;
-      setLead(query.get("lead") ?? "");
-      setChat(query.get("conversa") ?? "");
-      setTab(TABS.find((item) => item.id === query.get("aba"))?.id ?? "funil");
+      setAt({ tab: tabOf(query.get("aba")), lead: query.get("lead") ?? "", page: Boolean(query.get("ficha")), chat: query.get("conversa") ?? "" });
     };
     window.addEventListener("popstate", back);
     return () => window.removeEventListener("popstate", back);
   }, []);
+
+  const say = useCallback((text: string, undo?: () => void) => setToast({ text, undo }), []);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 7000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
   const reload = useCallback(async () => {
     const response = await request("/api/crm");
@@ -80,7 +93,7 @@ export function CrmView({ initial, start = {}, members = [], base = "", request 
       setLink(await response.json());
     } catch { return networkError("ligar o WhatsApp"); }
   }, [request]);
-  const needsLink = tab === "conversas" || Boolean(lead);
+  const needsLink = at.tab === "conversas" || at.tab === "canais" || Boolean(at.lead);
   useEffect(() => {
     if (!needsLink) return;
     let live = true;
@@ -89,58 +102,76 @@ export function CrmView({ initial, start = {}, members = [], base = "", request 
   }, [needsLink, request]);
 
   const move = useCallback(async (deal: CrmDeal, stageId: string) => {
+    if (deal.stageId === stageId) return;
     // O cartão muda na hora; se o servidor recusar, volta.
     setData((current) => ({ ...current, deals: current.deals.map((item) => (item.id === deal.id ? { ...item, stageId } : item)) }));
     const { error } = await act({ action: "mover", dealId: deal.id, stageId });
-    setProblem(error ?? "");
     if (error) await reload().catch(() => undefined);
-  }, [act, reload]);
-  const win = (deal: CrmDeal) => setDialog({ kind: "ganhar", deal });
-  const lose = (deal: CrmDeal) => setDialog({ kind: "perder", deal });
+    say(error ?? `${deal.contact.name} foi para ${data.stages.find((stage) => stage.id === stageId)?.name}`, error ? undefined : () => void act({ action: "mover", dealId: deal.id, stageId: deal.stageId }));
+  }, [act, reload, say, data.stages]);
+  const talk = useCallback((chatId: string) => go({ tab: "conversas", chat: chatId }), [go]);
+  const talkTo = useCallback(async (deal: CrmDeal) => {
+    if (deal.chat) return talk(deal.chat.id);
+    if (!deal.contact.phone) return say("Este lead está sem WhatsApp. Preencha o número primeiro.");
+    try {
+      const response = await request("/api/crm/conversas", jsonBody("POST", { contactId: deal.contactId }));
+      if (!response.ok) return say(await responseError(response, "abrir a conversa"));
+      talk((await response.json()).chatId);
+      void reload().catch(() => undefined);
+    } catch { say(networkError("abrir a conversa")); }
+  }, [request, talk, say, reload]);
+
+  const tools = useMemo<CrmTools>(() => ({
+    data, act, request, reload, members, me, base, today, files, link, say, talk, talkTo: (deal) => void talkTo(deal),
+    peek: (lead) => go({ lead }), open: (lead) => go({ lead, page: true }),
+    win: (deal) => setDialog({ kind: "ganhar", deal }), lose: (deal) => setDialog({ kind: "perder", deal }), schedule: (deal, day, title) => setDialog({ kind: "agendar", deal, day, title }),
+    register: (from) => setDialog({ kind: "novo", ...from }), adjust: () => setDialog({ kind: "funil" }),
+  }), [data, act, request, reload, members, me, base, today, files, link, say, talk, talkTo, go]);
 
   const stageOf = new Map(data.stages.map((stage) => [stage.id, stage]));
   const waiting = data.deals.filter((deal) => attention(deal, stageOf.get(deal.stageId), today)).length;
   const open = sum(data.deals.filter((deal) => deal.status === "aberto"));
   const next = forecast(data.deals, data.stages);
   const won = sum(data.deals.filter((deal) => deal.status === "ganho" && inPeriod(deal.closedAt, { from: `${currentMonthKey()}-01`, to: null })));
-  const due = data.deals.flatMap(openActivities).filter((item) => item.dueOn <= today).length;
-  const count = { conversas: data.unread, agenda: due } as Partial<Record<CrmTab, number>>;
-
-  const dialogs = (
-    <>
-      {dialog?.kind === "novo" ? <NewLead data={data} chat={dialog.chat} act={act} close={() => setDialog(null)} done={(id) => { setDialog(null); go({ tab, lead: id }); }} /> : null}
-      {dialog?.kind === "ganhar" ? <WinDialog deal={dialog.deal} act={act} close={() => setDialog(null)} done={() => { const id = dialog.deal.id; setDialog(null); celebrateFrom(null, 90); go({ tab, lead: id }); }} /> : null}
-      {dialog?.kind === "perder" ? <LoseDialog deal={dialog.deal} reasons={data.settings.lostReasons} act={act} close={() => setDialog(null)} done={() => setDialog(null)} /> : null}
-      {dialog?.kind === "funil" ? <FunnelDialog data={data} act={act} close={() => setDialog(null)} /> : null}
-    </>
-  );
-  const page = "admin-page dashboard os-dashboard pc-page pl-page rl-page ct-page fn-page crm-page";
-  if (lead) return <main className={page}><CrmLead key={lead} dealId={lead} data={data} act={act} request={request} link={link} base={base} members={names} back={() => go({ tab })} open={(id) => go({ tab, lead: id })} win={win} lose={lose} />{dialogs}</main>;
+  const due = data.deals.filter((deal) => deal.status === "aberto").flatMap(openActivities).filter((item) => item.dueOn <= today).length;
+  const count: Partial<Record<CrmTab, [number, string]>> = { conversas: [data.unread, "não lidas"], agenda: [due, "para hoje ou atrasadas"] };
+  const close = () => setDialog(null);
+  const peeked = at.lead && !at.page ? data.deals.find((deal) => deal.id === at.lead) : undefined;
 
   return (
-    <main className={page}>
-      <header className="os-title"><h1>CRM</h1><button type="button" className="os-new" onClick={() => setDialog({ kind: "novo" })}><Plus size={17} /> Novo lead</button></header>
-      <nav className="os-tabs" aria-label="CRM">
-        {TABS.map(({ id, label }) => <button type="button" key={id} aria-current={tab === id ? "page" : undefined} onClick={() => go({ tab: id })}>{label}{count[id] ? ` · ${count[id]}` : ""}</button>)}
-      </nav>
-      {problem ? <div className="rl-alert" role="alert"><span>{problem}</span></div> : null}
-      {tab === "funil" ? (
-        <>
-          <section className="task-queues crm-top" aria-label="Resumo do funil">
-            <button type="button" aria-pressed={filter.attention} onClick={() => setFilter({ status: "aberto", attention: !filter.attention })}><span><Sparkles size={15} /> Precisam de você</span><strong>{waiting}</strong><i aria-hidden="true" /></button>
-            <button type="button" aria-pressed={filter.status === "aberto" && !filter.attention} onClick={() => setFilter({ status: "aberto", attention: false })}><span><Columns3 size={15} /> Em aberto</span><strong>{open.count}</strong><small>{worth(open) || "Sem valor ainda"}</small></button>
-            <button type="button" onClick={() => go({ tab: "resultados" })}><span><TrendingUp size={15} /> Previsão</span><strong>{reais(Math.round((next.month + next.once) / 100) * 100)}</strong><small>Pela chance de cada etapa</small></button>
-            <button type="button" aria-pressed={filter.status === "ganho"} onClick={() => setFilter({ status: "ganho", attention: false })}><span><Trophy size={15} /> Vendido no mês</span><strong>{reais(won.month + won.once)}</strong><small>{won.count ? worth(won) : "Nenhuma venda ainda"}</small></button>
-          </section>
-          {data.deals.length ? <CrmBoard data={data} filter={filter} setFilter={setFilter} open={(id) => go({ tab, lead: id })} move={(deal, stageId) => void move(deal, stageId)} win={win} lose={lose} adjust={() => setDialog({ kind: "funil" })} /> : (
-            <div className="rl-empty pl-surface"><Columns3 size={30} /><h2>O funil está pronto</h2><p>Quem preencher o formulário do site cai aqui sozinho. Se já tem alguém em conversa, cadastre agora.</p><div className="pl-actions"><button type="button" className="os-new" onClick={() => setDialog({ kind: "novo" })}>Cadastrar lead</button><button type="button" className="pc-manage" onClick={() => setDialog({ kind: "funil" })}>Ajustar funil</button></div></div>
-          )}
-        </>
-      ) : tab === "conversas" ? (
-        <CrmChats data={data} link={link} changeLink={changeLink} request={request} act={act} openId={chat} choose={(id) => go({ tab, chat: id })} openLead={(id) => go({ tab, lead: id })} register={(item) => setDialog({ kind: "novo", chat: item })} reload={reload} members={names} />
-      ) : tab === "agenda" ? <CrmAgenda data={data} act={act} open={(id) => go({ tab, lead: id })} />
-        : tab === "resultados" ? <CrmResults data={data} adjust={() => setDialog({ kind: "funil" })} /> : <CrmLinks />}
-      {dialogs}
-    </main>
+    <CrmProvider value={tools}>
+      <main className="admin-page dashboard os-dashboard pc-page pl-page rl-page ct-page fn-page crm-page" data-tab={at.page ? "ficha" : at.tab}>
+        {at.lead && at.page ? <LeadPage key={at.lead} dealId={at.lead} move={move} back={() => go({ tab: at.tab })} /> : (
+          <>
+            <header className="os-title"><h1>CRM</h1><button type="button" className="os-new" onClick={() => setDialog({ kind: "novo" })}><Plus size={17} /> Novo lead</button></header>
+            <nav className="os-tabs crm-tabs" aria-label="CRM">
+              {TABS.map(({ id, label, Icon }) => <button type="button" key={id} aria-current={at.tab === id ? "page" : undefined} onClick={() => go({ tab: id })}><Icon size={16} aria-hidden /> {label}{count[id]?.[0] ? <b>{count[id][0]}<span className="sr-only"> {count[id][1]}</span></b> : null}</button>)}
+            </nav>
+            {at.tab === "funil" ? (
+              <>
+                <section className="task-queues crm-top" aria-label="Resumo do funil">
+                  <button type="button" aria-pressed={filter.attention} onClick={() => setFilter({ ...EMPTY_FILTER, attention: !filter.attention })}><span><Sparkles size={15} /> Precisam de você</span><strong>{waiting}</strong><i aria-hidden="true" /></button>
+                  <button type="button" aria-pressed={!filter.attention} onClick={() => setFilter(EMPTY_FILTER)}><span><Kanban size={15} /> Em aberto</span><strong>{open.count}</strong><small>{worth(open) || "Sem valor ainda"}</small></button>
+                  <button type="button" onClick={() => go({ tab: "canais" })}><span><TrendingUp size={15} /> Previsão</span><strong>{reais(Math.round((next.month + next.once) / 100) * 100)}</strong><small>Pela chance de cada etapa</small></button>
+                  <button type="button" onClick={() => { setFilter({ ...EMPTY_FILTER, status: "ganho" }); go({ tab: "leads" }); }}><span><Trophy size={15} /> Vendido no mês</span><strong>{reais(won.month + won.once)}</strong><small>{won.count ? worth(won) : "Nenhuma venda ainda"}</small></button>
+                </section>
+                {data.deals.length ? <CrmBoard filter={filter} setFilter={setFilter} move={(deal, stageId) => void move(deal, stageId)} current={at.lead} /> : (
+                  <div className="rl-empty pl-surface"><Kanban size={30} /><h2>O funil está pronto</h2><p>Quem preencher o formulário do site cai aqui sozinho. Se já tem uma lista de leads, importe a planilha.</p><div className="pl-actions"><button type="button" className="os-new" onClick={() => go({ tab: "leads" })}>Ir para Leads</button><button type="button" className="pc-manage" onClick={() => setDialog({ kind: "funil" })}>Ajustar funil</button></div></div>
+                )}
+              </>
+            ) : at.tab === "leads" ? <CrmLeads filter={filter} setFilter={setFilter} current={at.lead} />
+              : at.tab === "conversas" ? <CrmChats changeLink={changeLink} openId={at.chat} choose={(chat) => go({ tab: "conversas", chat })} move={move} />
+              : at.tab === "agenda" ? <CrmAgenda /> : at.tab === "canais" ? <CrmChannels links={() => go({ tab: "links" })} showLeads={(patch) => { setFilter({ ...EMPTY_FILTER, status: "todos", ...patch }); go({ tab: "leads" }); }} /> : <CrmLinks />}
+          </>
+        )}
+        {peeked ? <LeadDrawer key={peeked.id} deal={peeked} move={move} close={() => go({ tab: at.tab, chat: at.chat })} /> : null}
+        {dialog?.kind === "novo" ? <NewLead chat={dialog.chat} stageId={dialog.stageId} close={close} done={(id, chat) => { close(); go(chat ? { tab: "conversas", chat: chat.id } : { lead: id }); }} /> : null}
+        {dialog?.kind === "ganhar" ? <WinDialog deal={dialog.deal} close={close} done={() => { close(); celebrateFrom(null, 90); say(`Venda de ${dialog.deal.contact.name} registrada`); }} /> : null}
+        {dialog?.kind === "perder" ? <LoseDialog deal={dialog.deal} close={close} done={() => { close(); say(`${dialog.deal.contact.name} saiu do funil`, () => void act({ action: "reabrir", dealId: dialog.deal.id })); }} /> : null}
+        {dialog?.kind === "agendar" ? <ActivityDialog deal={dialog.deal} day={dialog.day} title={dialog.title} close={close} /> : null}
+        {dialog?.kind === "funil" ? <FunnelDialog close={close} /> : null}
+        <div className="crm-toast" role="status" data-on={Boolean(toast)}>{toast ? <><span>{toast.text}</span>{toast.undo ? <button type="button" onClick={() => { toast.undo!(); setToast(null); }}>Desfazer</button> : null}<button type="button" aria-label="Fechar aviso" onClick={() => setToast(null)}><X size={15} /></button></> : null}</div>
+      </main>
+    </CrmProvider>
   );
 }

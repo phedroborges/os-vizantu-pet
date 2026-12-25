@@ -57,7 +57,7 @@ const STAGE_TONES: Record<StepTone, string> = {
 };
 const WEEKDAY_LABELS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
-function calendarDates(month: string) {
+export function calendarDates(month: string) {
   const [year, monthNumber] = month.split("-").map(Number);
   const first = new Date(year, monthNumber - 1, 1, 12);
   const start = new Date(first);

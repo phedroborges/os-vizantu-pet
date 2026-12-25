@@ -1,41 +1,142 @@
 "use client";
-import { CalendarCheck2, Check } from "lucide-react";
-import { dealWorth, KindIcon, stepWhen, type Act } from "@/components/crm-parts";
-import { todayIso } from "@/lib/dates";
-import { daysAdd } from "@/lib/finance/calculations";
+// A agenda do CRM no mesmo calendário das tarefas e dos planos: próximos passos,
+// mensagens agendadas e vendas que devem fechar.
+import { CalendarClock, Check, ChevronLeft, ChevronRight, HandCoins, Plus } from "lucide-react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCrm } from "@/components/crm-context";
+import { KindIcon, KindMark, kindLabel } from "@/components/crm-icons";
+import { clock, dealWorth, LeadPhoto, Owner, stepWhen } from "@/components/crm-parts";
+import { calendarDates } from "@/components/plan-calendar";
+import { ChoiceList, MenuTitle } from "@/components/task-options";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Button, Count, IconButton } from "@/components/vz";
 import { contactTitle, openActivities } from "@/lib/crm/figures";
-import type { CrmData } from "@/lib/crm/types";
+import type { ActivityKind, CrmActivity, CrmDeal, CrmScheduled } from "@/lib/crm/types";
+import { currentMonthKey, isoDateInSaoPaulo, monthLabel, moveMonth } from "@/lib/dates";
+import { responseError } from "@/lib/request-error";
+import { jsonBody } from "@/lib/send-request";
 
-export function CrmAgenda({ data, act, open }: { data: CrmData; act: Act; open: (id: string) => void }) {
-  const today = todayIso();
-  const [tomorrow, week] = [daysAdd(today, 1), daysAdd(today, 7)];
-  const all = data.deals.flatMap((deal) => openActivities(deal).map((item) => ({ item, deal }))).sort((a, b) => (a.item.dueOn + (a.item.dueTime ?? "99")).localeCompare(b.item.dueOn + (b.item.dueTime ?? "99")));
-  const groups = [
-    { label: "Atrasado", late: true, items: all.filter(({ item }) => item.dueOn < today) },
-    { label: "Hoje", items: all.filter(({ item }) => item.dueOn === today) },
-    { label: "Amanhã", items: all.filter(({ item }) => item.dueOn === tomorrow) },
-    { label: "Próximos dias", items: all.filter(({ item }) => item.dueOn > tomorrow && item.dueOn <= week) },
-    { label: "Depois", items: all.filter(({ item }) => item.dueOn > week) },
-  ].filter((group) => group.items.length);
-  if (!groups.length) return <div className="rl-empty pl-surface"><CalendarCheck2 size={30} /><h2>Nada marcado</h2><p>Abra um lead e marque o próximo passo. Ele aparece aqui no dia certo.</p></div>;
+type Item = { id: string; day: string; time: string; title: string; label: string; icon: ReactNode; tone: string; deal?: CrmDeal; who: string; late: boolean } & ({ type: "passo"; step: CrmActivity } | { type: "mensagem"; message: CrmScheduled } | { type: "venda" });
+const TONES: Record<ActivityKind, string> = { whatsapp: "green", ligacao: "blue", reuniao: "violet", email: "amber", tarefa: "slate" };
+const WEEK = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+const VIEWS = [{ id: "tudo", label: "Tudo" }, { id: "passo", label: "Próximos passos" }, { id: "mensagem", label: "Mensagens" }, { id: "venda", label: "Vendas previstas" }] as const;
+
+const gone = (date: Date) => date.getTime() < Date.now();
+
+export function CrmAgenda() {
+  const { data, today, me, act, say, peek, talk, schedule, request, reload } = useCrm();
+  const [month, setMonth] = useState(currentMonthKey());
+  const [view, setView] = useState<(typeof VIEWS)[number]["id"]>("tudo");
+  const [mine, setMine] = useState(false);
+  const [drag, setDrag] = useState<Item | null>(null);
+  const [drop, setDrop] = useState("");
+  const [dayOpen, setDayOpen] = useState("");
+  const [adding, setAdding] = useState("");
+  const [todayClick, goToday] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  const open = data.deals.filter((deal) => deal.status === "aberto" && (!mine || deal.ownerId === me));
+  const items = useMemo(() => {
+    const deals = data.deals.filter((deal) => !mine || deal.ownerId === me);
+    const list: Item[] = deals.flatMap((deal) => openActivities(deal).map((step): Item => ({ type: "passo", id: step.id, step, day: step.dueOn, time: step.dueTime ?? "", title: step.title, label: kindLabel(step.kind), icon: <KindIcon kind={step.kind} size={10} />, tone: TONES[step.kind], deal, who: contactTitle(deal.contact), late: step.dueOn < today })));
+    for (const message of data.scheduled) {
+      const deal = data.deals.find((item) => item.chat?.id === message.chatId);
+      if (mine && deal?.ownerId !== me) continue;
+      list.push({ type: "mensagem", id: message.id, message, day: isoDateInSaoPaulo(Date.parse(message.sendAt)), time: clock(message.sendAt), title: message.text, label: message.state === "falhou" ? "Não saiu" : "Mensagem agendada", icon: <CalendarClock size={10} />, tone: message.state === "falhou" ? "red" : "green", deal, who: deal ? contactTitle(deal.contact) : "Conversa", late: message.state === "falhou" });
+    }
+    for (const deal of deals) if (deal.status === "aberto" && deal.expectedOn) list.push({ type: "venda", id: `venda-${deal.id}`, day: deal.expectedOn, time: "", title: `Fechar${dealWorth(deal) ? ` ${dealWorth(deal)}` : " a venda"}`, label: "Venda prevista", icon: <HandCoins size={10} />, tone: "amber", deal, who: contactTitle(deal.contact), late: deal.expectedOn < today });
+    return list.filter((item) => view === "tudo" || item.type === view).sort((a, b) => (a.day + (a.time || "99")).localeCompare(b.day + (b.time || "99")));
+  }, [data.deals, data.scheduled, mine, me, today, view]);
+  const late = items.filter((item) => item.late && item.type === "passo");
+  const inMonth = items.filter((item) => item.day.startsWith(month));
+  useLayoutEffect(() => {
+    const panel = box.current;
+    const focus = panel?.querySelector<HTMLElement>(".vz-cal__day--today:not(.vz-cal__day--out)") ?? panel?.querySelector<HTMLElement>(".vz-cal__day--has-tasks");
+    const grid = panel?.querySelector<HTMLElement>(".vz-cal__grid");
+    if (panel) panel.scrollTop = focus && grid ? focus.getBoundingClientRect().top - grid.getBoundingClientRect().top : 0;
+  }, [month, todayClick]);
+
+  const show = (item: Item) => (item.type === "mensagem" ? talk(item.message.chatId) : item.deal && peek(item.deal.id));
+  async function move(item: Item, day: string) {
+    if (item.day === day) return;
+    if (item.type === "mensagem") {
+      const sendAt = new Date(`${day}T${item.time}:00-03:00`);
+      if (gone(sendAt)) return say("Esse horário já passou. Escolha outro dia.");
+      const response = await request(`/api/crm/conversas/${item.message.chatId}`, jsonBody("POST", { action: "agendar", scheduledId: item.message.id, text: item.message.text, sendAt: sendAt.toISOString(), unlessReply: item.message.unlessReply })).catch(() => null);
+      say(!response ? "Sem conexão. A mensagem ficou no dia de antes." : response.ok ? "Mensagem mudou de dia" : await responseError(response, "mudar o dia"));
+      return void reload().catch(() => undefined);
+    }
+    const { error } = item.type === "venda" ? await act({ action: "editarNegocio", dealId: item.deal!.id, patch: { expectedOn: day } })
+      : await act({ action: "atividade", activityId: item.step.id, dealId: item.deal!.id, kind: item.step.kind, title: item.step.title, dueOn: day, dueTime: item.step.dueTime });
+    say(error ?? `${item.title} mudou de dia`);
+  }
+  const grab = (item: Item) => ({ draggable: true, onDragStart: (event: React.DragEvent) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", item.id); setDrag(item); }, onDragEnd: () => { setDrag(null); setDrop(""); } });
+
   return (
-    <div className="crm-agenda">
-      {groups.map((group) => (
-        <section className="pl-surface" key={group.label}>
-          <h2 data-late={group.late}>{group.label} <small>{group.items.length}</small></h2>
-          <ul>
-            {group.items.map(({ item, deal }) => (
-              <li key={item.id}>
-                <button type="button" className="crm-check" aria-label={`Concluir ${item.title}`} title="Concluir" onClick={() => void act({ action: "concluir", activityId: item.id })}><Check size={14} /></button>
-                <button type="button" onClick={() => open(deal.id)}>
-                  <span className="cm-cell"><strong>{item.title}</strong><small><KindIcon kind={item.kind} size={13} /> {stepWhen(item, today)}</small></span>
-                  <span className="cm-cell"><strong>{contactTitle(deal.contact)}</strong><small>{data.stages.find((stage) => stage.id === deal.stageId)?.name}{dealWorth(deal) ? ` · ${dealWorth(deal)}` : ""}</small></span>
-                </button>
-              </li>
-            ))}
-          </ul>
+    <div className="os-tasks crm-agenda">
+      <div className="crm-tools">
+        <div className="os-segment" role="group" aria-label="Mostrar">{VIEWS.map((item) => <button type="button" key={item.id} aria-pressed={view === item.id} onClick={() => setView(item.id)}>{item.label}</button>)}</div>
+        <button type="button" className="pc-select crm-mine" aria-pressed={mine} data-on={mine} onClick={() => setMine(!mine)}>Só os meus</button>
+      </div>
+      {late.length ? (
+        <section className="crm-late" aria-label="Atrasados">
+          <h2>{late.length === 1 ? "1 passo atrasado" : `${late.length} passos atrasados`}<small>Conclua, ou arraste para um dia</small></h2>
+          <ul>{late.map((item) => item.type === "passo" ? (
+            <li key={item.id} {...grab(item)}>
+              <button type="button" className="crm-check" aria-label={`Concluir ${item.title}`} title="Feito" onClick={async () => { const { error } = await act({ action: "concluir", activityId: item.id }); say(error ?? "Feito", error ? undefined : () => void act({ action: "concluir", activityId: item.id, done: false })); }}><Check size={14} strokeWidth={3} /></button>
+              <button type="button" onClick={() => show(item)}><LeadPhoto deal={item.deal!} size={28} /><span><strong>{item.title}</strong><small>{item.who} · {stepWhen(item.step, today)}</small></span></button>
+            </li>
+          ) : null)}</ul>
         </section>
-      ))}
+      ) : null}
+      <section className="vz-cal task-calendar" aria-label={`Agenda de ${monthLabel(month)}`}>
+        <div className="vz-cal__head">
+          <div className="calendar-month-title"><strong className="vz-cal__month">{monthLabel(month)}</strong><Count>{inMonth.length === 1 ? "1 compromisso" : `${inMonth.length} compromissos`}</Count></div>
+          <div className="vz-cal__nav">
+            <IconButton size="sm" aria-label="Mês anterior" onClick={() => setMonth(moveMonth(month, -1))}><ChevronLeft size={14} /></IconButton>
+            <Button variant="ghost" size="sm" onClick={() => { setMonth(currentMonthKey()); goToday((count) => count + 1); }}>Hoje</Button>
+            <IconButton size="sm" aria-label="Próximo mês" onClick={() => setMonth(moveMonth(month, 1))}><ChevronRight size={14} /></IconButton>
+          </div>
+        </div>
+        <div className="calendar-scroll" ref={box} tabIndex={0}>
+          <div className="vz-cal__weekdays">{["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"].map((day) => <span key={day}>{day}</span>)}</div>
+          {inMonth.length ? null : <div className="calendar-mobile-empty">Nada marcado neste mês.</div>}
+          <div className="vz-cal__grid">
+            {calendarDates(month).map((cell) => {
+              const list = cell.outside ? [] : items.filter((item) => item.day === cell.iso);
+              const date = new Date(`${cell.iso}T12:00:00`);
+              const name = date.toLocaleDateString("pt-BR", { day: "numeric", month: "long" });
+              const past = cell.iso < today;
+              return (
+                <div key={cell.iso} className={`vz-cal__day${cell.outside ? " vz-cal__day--out" : ""}${list.length ? " vz-cal__day--has-tasks" : ""}${cell.iso === today ? " vz-cal__day--today" : ""}${drop === cell.iso ? " vz-cal__day--drop" : ""}`}
+                  onDragOver={(event) => { if (drag && !cell.outside && !past) { event.preventDefault(); setDrop(cell.iso); } }} onDragLeave={() => setDrop((now) => (now === cell.iso ? "" : now))} onDrop={(event) => { event.preventDefault(); if (drag && !cell.outside && !past) void move(drag, cell.iso); setDrag(null); setDrop(""); }}>
+                  <span className="vz-cal__daynum">{cell.day}<small>{WEEK[date.getDay()]}</small></span>
+                  {cell.outside || past || !open.length ? null : (
+                    <Popover open={adding === cell.iso} onOpenChange={(next) => setAdding(next ? cell.iso : "")}>
+                      <PopoverTrigger className="task-cal-add" title={`Marcar em ${name}`} aria-label={`Marcar em ${name}`}><Plus size={14} /></PopoverTrigger>
+                      <PopoverContent align="center" className="choice-popup !p-0 !gap-0"><MenuTitle title={`Marcar em ${name} com`} close={() => setAdding("")} /><ChoiceList title="Lead" options={open.map((deal) => ({ id: deal.id, label: contactTitle(deal.contact), hint: data.stages.find((stage) => stage.id === deal.stageId)?.name, icon: <LeadPhoto deal={deal} size={28} /> }))} selected={[]} choose={(id) => { setAdding(""); schedule(open.find((deal) => deal.id === id)!, cell.iso); }} /></PopoverContent>
+                    </Popover>
+                  )}
+                  {list.slice(0, 2).map((item) => (
+                    <button type="button" key={item.id} className={`vz-cal-card vz-cal-card--${item.tone}`} title={`${item.title} · ${item.who}`} data-late={item.late} {...grab(item)} onClick={() => show(item)}>
+                      <span className="task-cal-project">{item.deal ? <LeadPhoto deal={item.deal} size={18} /> : null}<b>{item.who}</b>{item.deal?.ownerId ? <span className="calendar-card-avatar"><Owner id={item.deal.ownerId} size={19} /></span> : null}</span>
+                      {item.late ? <span className="calendar-late-mark" title="Em atraso">Em atraso</span> : null}
+                      <span className="vz-cal-card__title">{item.title}</span>
+                      <div className="calendar-badges"><span className={`vz-minitag vz-minitag--${item.tone}`}>{item.icon}{item.label}</span>{item.time ? <span className="vz-minitag vz-minitag--outline">{item.time}</span> : null}</div>
+                    </button>
+                  ))}
+                  {list.length > 2 ? (
+                    <Popover open={dayOpen === cell.iso} onOpenChange={(next) => setDayOpen(next ? cell.iso : "")}>
+                      <PopoverTrigger className="task-cal-more">+ {list.length - 2}</PopoverTrigger>
+                      <PopoverContent align="center" className="choice-popup day-options !p-0 !gap-0"><MenuTitle title={name} close={() => setDayOpen("")} /><ChoiceList title="Compromisso" search={list.length > 6} options={list.map((item) => ({ id: item.id, label: item.title, hint: [item.who, item.time].filter(Boolean).join(" · "), icon: item.type === "passo" ? <KindMark kind={item.step.kind} size={27} /> : <i>{item.type === "venda" ? <HandCoins size={16} /> : <CalendarClock size={16} />}</i> }))} selected={[]} choose={(id) => { setDayOpen(""); show(list.find((item) => item.id === id)!); }} /></PopoverContent>
+                    </Popover>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+        <div className="vz-cal__legend">{[["green", "WhatsApp"], ["blue", "Ligação"], ["violet", "Reunião"], ["amber", "E-mail e venda prevista"], ["slate", "Tarefa"]].map(([tone, label]) => <span key={tone}><i className={`vz-dot vz-dot--${tone}`} />{label}</span>)}</div>
+      </section>
     </div>
   );
 }

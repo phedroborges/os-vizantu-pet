@@ -4,6 +4,9 @@
 export async function register(): Promise<void> {
   if (process.env.NODE_ENV === "development" && process.env.VIZANTU_PREVIEW === "1") return;
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  // Mensagem que alguém agendou no CRM. O sistema antigo não tem CRM, então vale
+  // também em teste. Na máquina de quem programa, nunca: o número é o de verdade.
+  if (process.env.NODE_ENV === "production") (await import("./lib/crm/storage")).scheduleCrmMessages();
   // Em teste, quem cuida das rotinas é o sistema antigo, que usa o mesmo banco.
   const { inTest } = await import("./lib/launch");
   if (inTest()) return;

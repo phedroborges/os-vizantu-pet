@@ -1,16 +1,19 @@
 "use client";
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { CalendarDays, Clock } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { ChannelChoice, Field, MoneyInput, moneyText, SERVICES, ServiceChoice, StageChoice, type Act } from "@/components/crm-parts";
+import { useCrm } from "@/components/crm-context";
+import { ChannelMark, KindIcon, kindColor } from "@/components/crm-icons";
+import { ChannelChoice, dayWord, Field, LeadPhoto, MoneyInput, moneyText, OwnerChoice, Picks, SERVICES, ServiceChoice, StageChoice, TagChips, TagMenu } from "@/components/crm-parts";
 import { TaskDatePicker } from "@/components/task-options";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { ACTIVITIES, centsFrom, contactTitle, suggestions } from "@/lib/crm/figures";
+import { MONTHS } from "@/lib/crm/options";
+import { channelInfo } from "@/lib/crm/origin";
+import { normalizePhone, phoneKey, showPhone } from "@/lib/crm/phone";
+import type { CrmActivity, CrmChat, CrmDeal } from "@/lib/crm/types";
 import { daysAdd } from "@/lib/finance/calculations";
-import { todayIso } from "@/lib/dates";
-import { ACTIVITIES, centsFrom, contactTitle } from "@/lib/crm/figures";
-import { showPhone, normalizePhone } from "@/lib/crm/phone";
-import type { CrmActivity, CrmChat, CrmData, CrmDeal } from "@/lib/crm/types";
 
-function Shell({ title, intro, action, busyLabel = "Salvando…", close, submit, children, wide }: { title: string; intro?: string; action: string; busyLabel?: string; close: () => void; submit: () => Promise<string | undefined>; children: ReactNode; wide?: boolean }) {
+export function Shell({ title, intro, action, busyLabel = "Salvando…", close, submit, children, size = 520, foot, off }: { title: ReactNode; intro?: ReactNode; action: string; busyLabel?: string; close: () => void; submit: () => Promise<string | undefined>; children: ReactNode; size?: 520 | 720 | 900; foot?: ReactNode; off?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
   async function send(event: FormEvent) {
@@ -25,15 +28,16 @@ function Shell({ title, intro, action, busyLabel = "Salvando…", close, submit,
   }
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && close()}>
-      <DialogContent className={"os-create pl-dialog rl-dialog ct-dialog fn-dialog crm-dialog " + (wide ? "!max-w-[720px]" : "!max-w-[520px]")}>
+      <DialogContent className={"os-create pl-dialog rl-dialog ct-dialog fn-dialog crm-dialog " + { 520: "!max-w-[520px]", 720: "!max-w-[720px]", 900: "!max-w-[900px]" }[size]}>
         <DialogTitle>{title}</DialogTitle>
         {intro ? <p>{intro}</p> : null}
         <form onSubmit={send}>
           {children}
           {problem ? <p role="alert">{problem}</p> : null}
           <footer>
-            <button type="button" className="pc-manage" onClick={close} disabled={busy}>Cancelar</button>
-            <button type="submit" className="os-new" disabled={busy}>{busy ? busyLabel : action}</button>
+            {foot}
+            {action === "Pronto" ? null : <button type="button" className="pc-manage" onClick={close} disabled={busy}>Cancelar</button>}
+            <button type="submit" className="os-new" disabled={busy || off}>{busy ? busyLabel : action}</button>
           </footer>
         </form>
       </DialogContent>
@@ -41,49 +45,62 @@ function Shell({ title, intro, action, busyLabel = "Salvando…", close, submit,
   );
 }
 
-export function NewLead({ data, chat, act, close, done }: { data: CrmData; chat?: CrmChat; act: Act; close: () => void; done: (dealId: string) => void }) {
+const QUICK = ["indicacao", "whatsapp", "instagram", "prospeccao", "evento"];
+export function NewLead({ chat, stageId: startStage, close, done }: { chat?: CrmChat; stageId?: string; close: () => void; done: (dealId: string, chat?: CrmChat) => void }) {
+  const { data, act, me, peek } = useCrm();
   const [name, setName] = useState(chat?.name ?? "");
   const [phone, setPhone] = useState(showPhone(chat?.phone));
   const [business, setBusiness] = useState("");
   const [channel, setChannel] = useState(chat?.ad ? "meta_ads" : chat ? "whatsapp" : "indicacao");
-  const [stageId, setStageId] = useState(data.stages[chat ? 1 : 0]?.id ?? data.stages[0]?.id ?? "");
+  const [stageId, setStageId] = useState(startStage ?? data.stages[chat ? 1 : 0]?.id ?? data.stages[0]?.id ?? "");
   const [service, setService] = useState("");
   const [month, setMonth] = useState("");
   const [once, setOnce] = useState("");
   const [note, setNote] = useState("");
+  const [ownerId, setOwnerId] = useState<string | null>(data.settings.defaultOwnerId ?? me);
+  const [tagIds, setTagIds] = useState<string[]>([]);
   const known = SERVICES.find((item) => item.label === service);
+  const number = normalizePhone(phone);
+  const twin = number && !chat ? data.deals.find((deal) => deal.contact.phone && phoneKey(deal.contact.phone) === phoneKey(number)) : undefined;
   async function submit() {
     const [monthCents, onceCents] = [centsFrom(month), centsFrom(once)];
     if (!name.trim()) return "Escreva o nome.";
-    if (phone.trim() && !normalizePhone(phone)) return "Confira o WhatsApp: DDD e número.";
+    if (phone.trim() && !number) return "Confira o WhatsApp: DDD e número.";
     if (monthCents === null || onceCents === null) return "Confira o valor.";
-    const result = await act({ action: "criar", chatId: chat?.id, contact: { name, phone, business }, channel, stageId, service, monthCents, onceCents, months: known?.months ? Number(known.months) : null, note });
+    const result = await act({ action: "criar", chatId: chat?.id, contact: { name, phone, business }, channel, stageId, service, monthCents, onceCents, months: known?.months ? Number(known.months) : null, note, ownerId, tagIds });
     if (result.error) return result.error;
-    done(String(result.dealId));
+    done(String(result.dealId), chat);
   }
   return (
-    <Shell title={chat ? "Cadastrar lead" : "Novo lead"} intro={chat ? "A conversa fica ligada a ele." : undefined} action="Cadastrar" close={close} submit={submit} wide>
+    <Shell title={chat ? "Colocar no funil" : "Novo lead"} intro={chat ? "A conversa fica ligada a ele." : undefined} action={chat ? "Colocar no funil" : "Cadastrar"} close={close} submit={submit} size={720}>
       <div className="ct-cells">
         <Field label="Nome">{(id) => <input id={id} className="vz-input" autoFocus maxLength={120} value={name} onChange={(event) => setName(event.target.value)} />}</Field>
-        <Field label="WhatsApp">{(id) => <input id={id} className="vz-input" inputMode="tel" placeholder="(64) 90000-0000" value={phone} onChange={(event) => setPhone(event.target.value)} onBlur={() => { const next = phone.trim() && normalizePhone(phone); if (next) setPhone(showPhone(next)); }} />}</Field>
+        <Field label="WhatsApp">{(id) => <input id={id} className="vz-input" inputMode="tel" placeholder="(64) 90000-0000" value={phone} onChange={(event) => setPhone(event.target.value)} onBlur={() => { if (number) setPhone(showPhone(number)); }} />}</Field>
+        {twin ? <div className="crm-twin" data-wide role="status"><LeadPhoto deal={twin} size={32} /><span>Este WhatsApp já é de <b>{contactTitle(twin.contact)}</b>. Cadastrar de novo abre outro negócio para a mesma pessoa.</span><button type="button" className="pl-text" onClick={() => { close(); peek(twin.id); }}>Ver lead</button></div> : null}
         <Field label="Negócio" wide>{(id) => <input id={id} className="vz-input" maxLength={120} placeholder="Nome da clínica, pet shop, hotel…" value={business} onChange={(event) => setBusiness(event.target.value)} />}</Field>
-        <Field label="De onde veio">{() => <ChannelChoice value={channel} choose={setChannel} />}</Field>
-        <Field label="Etapa">{() => <StageChoice stages={data.stages} value={stageId} choose={setStageId} />}</Field>
+        <Field label="De onde veio" wide>{() => (
+          <div className="crm-quick"><Picks label="De onde veio" value={channel} choose={setChannel} options={QUICK.map((id) => ({ id, label: channelInfo(id).short, icon: <ChannelMark id={id} size={20} /> }))} />
+            <ChannelChoice value={channel} choose={setChannel} buttonClass={QUICK.includes(channel) ? "crm-other" : "crm-other is-on"}>{QUICK.includes(channel) ? <span>Outra</span> : <><ChannelMark id={channel} size={20} /><span>{channelInfo(channel).short}</span></>}</ChannelChoice></div>
+        )}</Field>
+        <Field label="Etapa">{() => <StageChoice value={stageId} choose={setStageId} />}</Field>
+        <Field label="Responsável">{() => <OwnerChoice value={ownerId} choose={setOwnerId} />}</Field>
         <Field label="Serviço de interesse" wide>{() => <ServiceChoice value={service} choose={(next) => { setService(next); const price = SERVICES.find((item) => item.label === next)?.month; if (!month && price) setMonth(moneyText(Number(price) * 100)); }} />}</Field>
         <Field label="Valor por mês">{(id) => <MoneyInput id={id} value={month} change={setMonth} />}</Field>
         <Field label="Valor avulso">{(id) => <MoneyInput id={id} value={once} change={setOnce} />}</Field>
+        <Field label="Etiquetas" wide>{() => <div className="crm-tags"><TagChips ids={tagIds} tags={data.tags} /><TagMenu selected={tagIds} toggle={(id, on) => setTagIds((current) => (on ? [...new Set([...current, id])] : current.filter((item) => item !== id)))} /></div>}</Field>
         <Field label="Anotação" wide>{(id) => <textarea id={id} className="mg-writing" rows={2} maxLength={4000} value={note} onChange={(event) => setNote(event.target.value)} />}</Field>
       </div>
     </Shell>
   );
 }
 
-export function WinDialog({ deal, act, close, done }: { deal: CrmDeal; act: Act; close: () => void; done: () => void }) {
+export function WinDialog({ deal, close, done }: { deal: CrmDeal; close: () => void; done: () => void }) {
+  const { act, today } = useCrm();
   const [service, setService] = useState(deal.service ?? "");
   const [month, setMonth] = useState(moneyText(deal.monthCents));
   const [once, setOnce] = useState(moneyText(deal.onceCents));
   const [months, setMonths] = useState(deal.months ? String(deal.months) : "");
-  const [day, setDay] = useState(todayIso());
+  const [day, setDay] = useState(today);
   async function submit() {
     const [monthCents, onceCents] = [centsFrom(month), centsFrom(once)];
     if (monthCents === null || onceCents === null) return "Confira o valor.";
@@ -95,17 +112,18 @@ export function WinDialog({ deal, act, close, done }: { deal: CrmDeal; act: Act;
   return (
     <Shell title={`Vendeu para ${contactTitle(deal.contact)}`} intro="Confira o que foi fechado. É este valor que entra nos resultados." action="Confirmar venda" close={close} submit={submit}>
       <div className="ct-cells">
-        <Field label="Serviço" wide>{() => <ServiceChoice value={service} choose={(next) => { setService(next); const item = SERVICES.find((option) => option.label === next); if (!month && item?.month) setMonth(moneyText(Number(item.month) * 100)); if (!months && item?.months) setMonths(item.months); }} />}</Field>
+        <Field label="Serviço" wide>{() => <ServiceChoice value={service} choose={(next) => { setService(next); const item = SERVICES.find((option) => option.label === next); if (!month && item?.month) setMonth(moneyText(Number(item.month) * 100)); if (!months && item?.months) setMonths(String(item.months)); }} />}</Field>
         <Field label="Valor por mês">{(id) => <MoneyInput id={id} value={month} change={setMonth} />}</Field>
-        <Field label="Meses de contrato">{(id) => <input id={id} className="vz-input" inputMode="numeric" maxLength={3} value={months} onChange={(event) => setMonths(event.target.value.replace(/\D/g, ""))} />}</Field>
         <Field label="Valor avulso">{(id) => <MoneyInput id={id} value={once} change={setOnce} />}</Field>
-        <Field label="Dia da venda">{() => <TaskDatePicker title="Dia da venda" value={day} onChange={(next) => next && setDay(next)} />}</Field>
+        <Field label="Meses de contrato" wide>{(id) => <div className="crm-quick"><Picks label="Meses de contrato" value={months} choose={setMonths} options={MONTHS.map((item) => ({ id: String(item), label: `${item} meses` }))} /><input id={id} className="vz-input crm-short" inputMode="numeric" maxLength={3} placeholder="Outro" value={MONTHS.includes(Number(months)) ? "" : months} onChange={(event) => setMonths(event.target.value.replace(/\D/g, ""))} /></div>}</Field>
+        <Field label="Dia da venda" wide>{() => <DayPick value={day} choose={setDay} days={[[today, "Hoje"], [daysAdd(today, -1), "Ontem"]]} title="Dia da venda" />}</Field>
       </div>
     </Shell>
   );
 }
 
-export function LoseDialog({ deal, reasons, act, close, done }: { deal: CrmDeal; reasons: string[]; act: Act; close: () => void; done: () => void }) {
+export function LoseDialog({ deal, close, done }: { deal: CrmDeal; close: () => void; done: () => void }) {
+  const { act, data: { settings: { lostReasons } } } = useCrm();
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   async function submit() {
@@ -116,79 +134,61 @@ export function LoseDialog({ deal, reasons, act, close, done }: { deal: CrmDeal;
   }
   return (
     <Shell title={`Por que não fechou com ${contactTitle(deal.contact)}?`} action="Marcar como perdido" close={close} submit={submit}>
-      <div className="crm-reasons" role="group" aria-label="Motivo">
-        {reasons.map((item) => <button type="button" key={item} aria-pressed={reason === item} onClick={() => setReason(item)}>{item}</button>)}
-      </div>
+      <Picks label="Motivo" value={reason} choose={setReason} options={lostReasons.map((item) => ({ id: item, label: item }))} />
       <Field label="Quer contar mais? (opcional)">{(id) => <textarea id={id} className="mg-writing" rows={2} maxLength={600} value={note} onChange={(event) => setNote(event.target.value)} />}</Field>
     </Shell>
   );
 }
 
-export function ActivityDialog({ deal, activity, act, close }: { deal: CrmDeal; activity?: CrmActivity; act: Act; close: () => void }) {
-  const today = todayIso();
-  const [kind, setKind] = useState(activity?.kind ?? "whatsapp");
-  const [title, setTitle] = useState(activity?.title ?? "");
-  const [day, setDay] = useState(activity?.dueOn ?? daysAdd(today, 1));
-  const [time, setTime] = useState(activity?.dueTime ?? "");
-  const suggestion = { whatsapp: "Mandar mensagem", ligacao: "Ligar", reuniao: "Reunião", email: "Mandar e-mail", tarefa: "" }[kind];
-  async function submit() {
-    if (!title.trim() && !suggestion) return "Escreva o que precisa ser feito.";
-    const result = await act({ action: "atividade", activityId: activity?.id, dealId: deal.id, kind, title: title.trim() || suggestion, dueOn: day, dueTime: time || null });
-    if (result.error) return result.error;
-    close();
-  }
+/** Dias à mão, e o calendário para o resto. */
+export function DayPick({ value, choose, days, title }: { value: string; choose: (day: string) => void; days: [string, string][]; title: string }) {
+  const { today } = useCrm();
+  const other = !days.some(([day]) => day === value);
   return (
-    <Shell title={activity ? "Mudar próximo passo" : "Próximo passo"} intro={contactTitle(deal.contact)} action="Salvar" close={close} submit={submit}>
-      <div className="crm-reasons" role="group" aria-label="Tipo">
-        {ACTIVITIES.map((item) => <button type="button" key={item.id} aria-pressed={kind === item.id} onClick={() => setKind(item.id)}>{item.label}</button>)}
-      </div>
-      <div className="ct-cells">
-        <Field label="O que fazer" wide>{(id) => <input id={id} className="vz-input" autoFocus maxLength={160} placeholder={suggestion || "Ex.: preparar a proposta"} value={title} onChange={(event) => setTitle(event.target.value)} />}</Field>
-        <Field label="Dia">{() => <TaskDatePicker title="Dia" value={day} onChange={(next) => next && setDay(next)} />}</Field>
-        <Field label="Horário (opcional)">{(id) => <input id={id} className="vz-input" type="time" value={time} onChange={(event) => setTime(event.target.value)} />}</Field>
-      </div>
-    </Shell>
+    <div className="crm-quick">
+      <Picks label={title} value={value} choose={choose} options={days.map(([id, label]) => ({ id, label }))} />
+      <TaskDatePicker title={title} value={value} onChange={(next) => next && choose(next)} className={other ? "crm-other is-on" : "crm-other"}><CalendarDays size={15} /><span>{other ? dayWord(value, today) : "Outro dia"}</span></TaskDatePicker>
+    </div>
+  );
+}
+/** Hoje, amanhã, depois e a próxima segunda. */
+export function nextDays(today: string): [string, string][] {
+  const monday = Array.from({ length: 7 }, (_, index) => daysAdd(today, index + 1)).find((day) => new Date(`${day}T12:00:00Z`).getUTCDay() === 1)!;
+  const list: [string, string][] = [[today, "Hoje"], [daysAdd(today, 1), "Amanhã"], [daysAdd(today, 2), dayWord(daysAdd(today, 2), today).replace(/^./, (letter) => letter.toUpperCase())]];
+  return list.some(([day]) => day === monday) ? list : [...list, [monday, "Segunda"]];
+}
+export const HOURS = ["09:00", "11:00", "14:00", "16:00", "18:00"];
+export function HourPick({ value, choose, empty }: { value: string; choose: (time: string) => void; empty?: string }) {
+  return (
+    <div className="crm-quick">
+      <Picks label="Horário" value={value} choose={choose} options={[...(empty ? [{ id: "", label: empty }] : []), ...HOURS.map((id) => ({ id, label: id }))]} />
+      <label className="crm-other" data-on={Boolean(value) && !HOURS.includes(value)}><Clock size={15} /><span className="sr-only">Outro horário</span><input type="time" value={value} onChange={(event) => choose(event.target.value)} /></label>
+    </div>
   );
 }
 
-type Draft = { key: string; id?: string; name: string; chance: string; stale: string };
-export function FunnelDialog({ data, act, close }: { data: CrmData; act: Act; close: () => void }) {
-  const [stages, setStages] = useState<Draft[]>(data.stages.map((stage) => ({ key: stage.id, id: stage.id, name: stage.name, chance: String(stage.chance), stale: stage.staleDays ? String(stage.staleDays) : "" })));
-  const [reasons, setReasons] = useState(data.settings.lostReasons.join("\n"));
-  const [goal, setGoal] = useState(moneyText(data.settings.goalCents));
-  const patch = (key: string, next: Partial<Draft>) => setStages((current) => current.map((item) => (item.key === key ? { ...item, ...next } : item)));
-  const move = (index: number, to: number) => setStages((current) => { const next = [...current]; next.splice(to, 0, ...next.splice(index, 1)); return next; });
-  const leads = (id?: string) => data.deals.filter((deal) => deal.stageId === id && deal.status === "aberto").length;
+const PLAIN: Record<CrmActivity["kind"], string> = { whatsapp: "Mandar mensagem", ligacao: "Ligar", reuniao: "Reunião", email: "Mandar e-mail", tarefa: "" };
+export function ActivityDialog({ deal, activity, day: startDay, title: startTitle, close }: { deal: CrmDeal; activity?: CrmActivity; day?: string; title?: string; close: () => void }) {
+  const { act, today, data } = useCrm();
+  const [kind, setKind] = useState(activity?.kind ?? (startTitle ? "tarefa" : "whatsapp"));
+  const [title, setTitle] = useState(activity?.title ?? startTitle ?? "");
+  const [day, setDay] = useState(activity?.dueOn ?? startDay ?? daysAdd(today, 1));
+  const [time, setTime] = useState(activity?.dueTime ?? "");
+  const ideas = [...suggestions(data.stages.find((stage) => stage.id === deal.stageId)), { kind: "whatsapp" as const, title: "Retomar a conversa" }, { kind: "reuniao" as const, title: "Reunião de apresentação" }, { kind: "ligacao" as const, title: "Ligar" }];
+  const fits = [...new Set(ideas.filter((item) => item.kind === kind).map((item) => item.title))];
   async function submit() {
-    const goalCents = centsFrom(goal);
-    if (goalCents === null) return "Confira a meta do mês.";
-    const result = await act({ action: "funil", stages: stages.map((item) => ({ id: item.id, name: item.name, chance: Number(item.chance || 0), staleDays: item.stale ? Number(item.stale) : null })), lostReasons: reasons.split("\n"), goalCents });
+    if (!title.trim() && !PLAIN[kind]) return "Escreva o que precisa ser feito.";
+    const result = await act({ action: "atividade", activityId: activity?.id, dealId: deal.id, kind, title: title.trim() || PLAIN[kind], dueOn: day, dueTime: time || null });
     if (result.error) return result.error;
     close();
   }
-  const gone = data.stages.filter((stage) => !stages.some((item) => item.id === stage.id) && leads(stage.id));
   return (
-    <Shell title="Ajustar funil" intro="A chance entra na previsão de vendas. Os dias dizem quando um lead sem resposta passa a contar como parado." action="Salvar funil" close={close} submit={submit} wide>
-      <div className="crm-stages">
-        <div aria-hidden="true"><span>Etapa</span><span>Chance</span><span>Parado após</span></div>
-        {stages.map((stage, index) => (
-          <div key={stage.key}>
-            <input className="vz-input" aria-label={`Nome da etapa ${index + 1}`} maxLength={40} value={stage.name} onChange={(event) => patch(stage.key, { name: event.target.value })} />
-            <label><input className="vz-input" aria-label={`Chance de ${stage.name}`} inputMode="numeric" maxLength={3} value={stage.chance} onChange={(event) => patch(stage.key, { chance: event.target.value.replace(/\D/g, "") })} /><i>%</i></label>
-            <label><input className="vz-input" aria-label={`Dias parado em ${stage.name}`} inputMode="numeric" maxLength={3} value={stage.stale} onChange={(event) => patch(stage.key, { stale: event.target.value.replace(/\D/g, "") })} /><i>dias</i></label>
-            <span>
-              <button type="button" aria-label={`Subir ${stage.name}`} disabled={!index} onClick={() => move(index, index - 1)}><ArrowUp size={15} /></button>
-              <button type="button" aria-label={`Descer ${stage.name}`} disabled={index === stages.length - 1} onClick={() => move(index, index + 1)}><ArrowDown size={15} /></button>
-              <button type="button" aria-label={`Tirar ${stage.name}`} disabled={stages.length <= 2} onClick={() => setStages((current) => current.filter((item) => item.key !== stage.key))}><Trash2 size={15} /></button>
-            </span>
-          </div>
-        ))}
-        {stages.length < 12 ? <button type="button" className="pl-text" onClick={() => setStages((current) => [...current, { key: crypto.randomUUID(), name: "", chance: "50", stale: "5" }])}><Plus size={15} /> Nova etapa</button> : null}
-      </div>
-      {gone.length ? <p>{gone.map((stage) => stage.name).join(" e ")}: os leads que estão ali vão para a etapa que ficar no lugar.</p> : null}
+    <Shell title={activity ? "Mudar próximo passo" : "Próximo passo"} intro={contactTitle(deal.contact)} action="Salvar" close={close} submit={submit} size={720}>
       <div className="ct-cells">
-        <Field label="Meta de vendas novas no mês" hint="Soma o valor mensal e o avulso do que fechar.">{(id) => <MoneyInput id={id} value={goal} change={setGoal} />}</Field>
-        <Field label="Motivos de perda" hint="Um por linha." wide>{(id) => <textarea id={id} className="mg-writing" rows={6} value={reasons} onChange={(event) => setReasons(event.target.value)} />}</Field>
+        <Field label="Tipo" wide>{() => <Picks label="Tipo" value={kind} choose={(next) => { if (fits.includes(title)) setTitle(""); setKind(next); }} options={ACTIVITIES.map((item) => ({ ...item, icon: <KindIcon kind={item.id} size={15} />, look: kindColor(item.id) }))} />}</Field>
+        <Field label="O que fazer" wide>{(id) => <>{fits.length ? <Picks label="Sugestões" value={title} choose={setTitle} options={fits.map((item) => ({ id: item, label: item }))} /> : null}<input id={id} className="vz-input" maxLength={160} placeholder={PLAIN[kind] ? "Ou escreva outro" : "Ex.: preparar a proposta"} value={title} onChange={(event) => setTitle(event.target.value)} /></>}</Field>
+        <Field label="Dia" wide>{() => <DayPick title="Dia" value={day} choose={setDay} days={nextDays(today)} />}</Field>
+        <Field label="Horário" wide>{() => <HourPick value={time} choose={setTime} empty="Sem hora" />}</Field>
       </div>
     </Shell>
   );

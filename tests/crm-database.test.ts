@@ -5,7 +5,7 @@ import { readForm } from "@/lib/crm/form";
 import { readMessage } from "@/lib/crm/message";
 
 const db = new PGlite();
-const migration = readFileSync("supabase/migrations/20261225030000_crm.sql", "utf8");
+const migration = ["20261225030000_crm.sql", "20261226090000_crm_completo.sql"].map((name) => readFileSync(`supabase/migrations/${name}`, "utf8")).join("\n");
 beforeAll(async () => {
   await db.exec(`
     create role anon; create role authenticated; create role service_role;
@@ -122,7 +122,34 @@ it("quem chega pelo código interno e depois pelo número é a mesma conversa", 
 });
 it("nada do CRM fica aberto para o navegador", async () => {
   const { rows } = await db.query<{ relrowsecurity: boolean }>("select relrowsecurity from pg_class where relkind = 'r' and relname like 'crm\\_%'");
-  expect(rows).toHaveLength(12);
+  expect(rows).toHaveLength(14);
   expect(rows.every((row) => row.relrowsecurity)).toBe(true);
   expect(await one("select has_function_privilege('anon', 'crm_receive_form(jsonb)', 'execute') a, has_function_privilege('authenticated', 'crm_receive_message(jsonb)', 'execute') b, has_function_privilege('service_role', 'crm_receive_form(jsonb)', 'execute') c")).toEqual({ a: false, b: false, c: true });
+});
+
+it("etapas já criadas ganham cor e símbolo pelo nome", async () => {
+  expect((await db.query("select color, icon from crm_stages order by position")).rows).toEqual([["violet", "entrada"], ["blue", "conversa"], ["amber", "reuniao"], ["orange", "proposta"], ["green", "contrato"]].map(([color, icon]) => ({ color, icon })));
+});
+it("lead que chega sozinho já nasce com o responsável padrão", async () => {
+  const { id } = await one("insert into members (name) values ('Bia Teste') returning id");
+  await db.query("update crm_settings set default_owner_id = $1", [id]);
+  await send(lead());
+  expect((await one("select owner_id from crm_deals")).owner_id).toBe(id);
+  await db.exec("delete from members");
+  expect((await one("select owner_id from crm_deals")).owner_id).toBeNull();
+});
+it("a resposta da pessoa cancela o que estava agendado, e só o que pediu isso", async () => {
+  const message = (wa_id: string, mine: boolean, over = {}) => db.query("select crm_receive_message($1)", [JSON.stringify({ jid: "556499990001@s.whatsapp.net", phone: "556499990001", phone_key: "556499990001", wa_id, mine, kind: "texto", text: "oi", preview: "oi", sent_at: new Date(Date.now() + 1000).toISOString(), ...over })]);
+  await message("A1", true, { quoted: { wa_id: "A0", kind: "texto", text: "antes" } });
+  expect((await one("select quoted->>'text' q from crm_messages")).q).toBe("antes");
+  await db.exec("insert into crm_scheduled (chat_id, text, send_at, unless_reply) select id, texto, now() + interval '1 day', sozinha from crm_chats, (values ('cancela', true), ('fica', false)) v(texto, sozinha)");
+  await message("A2", true);
+  expect((await one("select count(*) n from crm_scheduled where state = 'agendada'")).n).toBe(2);
+  await message("A3", false);
+  expect((await db.query("select text, state from crm_scheduled order by text")).rows).toEqual([{ text: "cancela", state: "cancelada" }, { text: "fica", state: "agendada" }]);
+});
+it("a nota interna não muda a conversa nem conta como resposta", async () => {
+  await db.query("select crm_receive_message($1)", [JSON.stringify({ jid: "1@lid", wa_id: "B1", mine: false, kind: "texto", text: "oi", preview: "oi", sent_at: at })]);
+  await db.exec("insert into crm_messages (chat_id, wa_id, mine, kind, text, sent_at) select id, 'nota-1', true, 'nota', 'só nossa', now() from crm_chats");
+  expect(await one("select last_text, last_mine, unread from crm_chats")).toEqual({ last_text: "oi", last_mine: false, unread: 1 });
 });

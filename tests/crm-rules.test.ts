@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { attention, centsFrom, forecast, results, stalledDays, toCsv } from "@/lib/crm/figures";
+import { attention, centsFrom, flows, forecast, heat, results, stalledDays, suggestions, timeline, toCsv } from "@/lib/crm/figures";
 import { limiter, readForm } from "@/lib/crm/form";
-import { historyMessages, readMessage } from "@/lib/crm/message";
+import { historyMessages, readAccountMessage, readMessage, readReceipt } from "@/lib/crm/message";
 import { adOrigin, buildLink, channelOf, cleanOrigin, LINKS, slug } from "@/lib/crm/origin";
 import { normalizePhone, phoneKey, showPhone } from "@/lib/crm/phone";
 import { callerIp, publicOrigin } from "@/lib/crm/site";
@@ -112,6 +112,16 @@ describe("mensagem do WhatsApp", () => {
     expect(readMessage({ Info: info, Message: { protocolMessage: { type: 14, key: { ID: "X0" }, editedMessage: { conversation: "certo" } } } })).toEqual({ change: "editar", wa_id: "X0", text: "certo" });
     expect(readMessage({ Info: info, Message: { protocolMessage: { type: 0, key: { id: "X0" } } } })).toEqual({ change: "apagar", wa_id: "X0", text: "" });
   });
+  it("sabe a mensagem respondida, o recibo e a reação", () => {
+    const quote = { conversation: "quanto custa?" };
+    expect(readMessage({ Info: info, Message: { extendedTextMessage: { text: "depende", contextInfo: { stanzaID: "Q1", quotedMessage: quote } } } })).toMatchObject({ text: "depende", quoted: { wa_id: "Q1", kind: "texto", text: "quanto custa?" } });
+    expect(readMessage({ Info: info, Message: { imageMessage: { mimetype: "image/jpeg", fileLength: 2048, contextInfo: { stanzaId: "Q1", quotedMessage: { audioMessage: {} } } } } })).toMatchObject({ kind: "imagem", media: { size: 2048 }, quoted: { kind: "audio" } });
+    expect(readAccountMessage("message.read", { message_ids: ["M1", "M2"], is_group: false })).toEqual({ change: "recibo", wa_ids: ["M1", "M2"], receipt: "lida" });
+    expect(readAccountMessage("message.delivered", { message_ids: [] })).toBeNull();
+    expect(readAccountMessage("message.reaction", { target_message_id: "M1", reaction: "👍", from_me: false })).toEqual({ change: "reagir", wa_id: "M1", emoji: "👍", mine: false });
+    expect(readReceipt("Read", { MessageIDs: ["M1"], IsGroup: false })).toEqual({ change: "recibo", wa_ids: ["M1"], receipt: "lida" });
+    expect(readReceipt("ReadSelf", { MessageIDs: ["M1"] })).toBeNull();
+  });
   it("lê o histórico nos formatos conhecidos", () => {
     const old = { key: { id: "H1", remoteJid: "556499990001@s.whatsapp.net", fromMe: true }, message: { conversation: "antes" }, messageTimestamp: 1766577600 };
     expect(historyMessages({ data: { chat: "x", messages: [old] } })).toEqual([old]);
@@ -120,12 +130,12 @@ describe("mensagem do WhatsApp", () => {
   });
 });
 
-const stages: CrmStage[] = [{ id: "s1", name: "Novo", position: 1, chance: 10, staleDays: 1 }, { id: "s2", name: "Reunião", position: 2, chance: 50, staleDays: 7 }];
+const stages: CrmStage[] = [{ id: "s1", name: "Novo", position: 1, chance: 10, staleDays: 1, color: "violet", icon: "entrada" }, { id: "s2", name: "Reunião", position: 2, chance: 50, staleDays: 7, color: "amber", icon: "reuniao" }];
 const NOW = Date.parse("2026-12-24T15:00:00Z");
 const deal = (over: Partial<CrmDeal>): CrmDeal => ({
   id: "d", contactId: "c", contact: { id: "c", name: "Ana", phone: null, email: null, instagram: null, business: null, businessTypes: [], city: null, uf: null, team: null, revenue: null, pains: [], createdAt: "" },
   stageId: "s1", furthest: 1, status: "aberto", service: null, monthCents: 100000, onceCents: 0, months: null, expectedOn: null, lostReason: null, lostNote: null, closedAt: null,
-  stageSince: "2026-12-20T12:00:00Z", touchedAt: "2026-12-20T12:00:00Z", seenAt: "2026-12-20T12:00:00Z", channel: "direto", paid: false, origin: {}, projectId: null, createdAt: "2026-12-20T12:00:00Z", tagIds: [], form: null, activities: [], ...over,
+  stageSince: "2026-12-20T12:00:00Z", touchedAt: "2026-12-20T12:00:00Z", seenAt: "2026-12-20T12:00:00Z", channel: "direto", paid: false, origin: {}, projectId: null, createdAt: "2026-12-20T12:00:00Z", tagIds: [], ownerId: null, chat: null, form: null, activities: [], ...over,
 });
 const step = (dueOn: string) => ({ id: "a", dealId: "d", kind: "ligacao" as const, title: "Ligar", dueOn, dueTime: null, doneAt: null });
 
@@ -139,6 +149,7 @@ describe("contas", () => {
     expect(why({})).toBe("parado");
     expect(why({ touchedAt: "2026-12-24T14:00:00Z" })).toBe("sem-passo");
     expect(why({ status: "ganho" })).toBeNull();
+    expect(why({ chat: { id: "x", unread: 2, lastAt: null, lastText: null, lastMine: false, photoAt: null } })).toBe("responder");
     expect(stalledDays(deal({}), stages[0], "2026-12-24", NOW)).toBe(4);
   });
   it("previsão usa a chance da etapa, e só do que está aberto", () => {
@@ -155,6 +166,26 @@ describe("contas", () => {
     expect(report.won).toEqual({ count: 2, month: 200000, once: 0 });
     expect(report.funnel.map((item) => item.count)).toEqual([3, 2, 1]);
     expect(report.channels[0]).toMatchObject({ id: "meta_ads", leads: 2, won: 1, lost: 1, month: 100000 });
+  });
+  it("a temperatura diz o que contou", () => {
+    const hot = heat(deal({ touchedAt: "2026-12-24T12:00:00Z", form: { state: "completo", step: 8, total: 8, version: "completa" }, contact: { ...deal({}).contact, revenue: "R$ 150 mil a R$ 300 mil", pains: ["Horário vazio na agenda"] } }), NOW);
+    expect([hot.level, hot.reasons.length]).toEqual(["quente", 3]);
+    expect(heat(deal({ touchedAt: "2026-12-01T12:00:00Z" }), NOW)).toEqual({ level: "frio", reasons: [{ good: false, text: "Nada aconteceu nos últimos 23 dias" }] });
+    // Quem acabou de ser respondido não vira frio por isso.
+    const chat = (lastMine: boolean) => ({ id: "c", phone: null, name: null, contactId: null, lastAt: "2026-12-24T12:00:00Z", lastText: "Oi", lastMine, unread: 0, archived: false, pinned: false, ad: null, photoAt: null });
+    const told = { ...deal({}).contact, pains: ["Horário vazio na agenda"] };
+    expect([true, false].map((mine) => heat(deal({ touchedAt: "2026-12-24T12:00:00Z", contact: told, chat: chat(mine) }), NOW).level)).toEqual(["morno", "morno"]);
+    expect(suggestions(stages[1])[0].title).toBe("Confirmar a reunião");
+    expect(suggestions(undefined)).toHaveLength(3);
+  });
+  it("o caminho e a linha do tempo somam o mesmo que os leads", () => {
+    const all = [deal({ paid: true, channel: "meta_ads", form: { state: "parcial", step: 1, total: 8, version: "completa" } }), deal({ id: "2" }), deal({ id: "3", createdAt: "2026-12-22T01:00:00Z" })];
+    expect(flows(all)).toEqual([{ channel: "meta_ads", door: "site", status: "aberto", count: 1 }, { channel: "direto", door: "manual", status: "aberto", count: 2 }]);
+    const days = timeline(all, { from: "2026-12-20", to: "2026-12-31" }, "2026-12-24");
+    expect([days.step, days.points.length, days.points[0], days.points[1].free]).toEqual(["dia", 5, { from: "2026-12-20", to: "2026-12-20", paid: 1, free: 1 }, 1]);
+    const months = timeline(all, { from: "2026-01-15", to: null }, "2026-12-24");
+    expect([months.step, months.points.length, months.points[1].from, months.points.at(-1)!.to]).toEqual(["mes", 12, "2026-02-01", "2026-12-24"]);
+    expect(timeline([], { from: null, to: null }, "2026-12-24").points).toHaveLength(1);
   });
   it("lê dinheiro do jeito que se escreve aqui", () => {
     expect(["1.990", "1990", "R$ 1.990,50", "", "1990.5", "abc", "1.99.0"].map(centsFrom)).toEqual([199000, 199000, 199050, 0, 199050, null, null]);

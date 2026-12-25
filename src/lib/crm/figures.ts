@@ -34,16 +34,94 @@ export function stalledDays(deal: CrmDeal, stage: CrmStage | undefined, today = 
   return days >= stage.staleDays ? days : 0;
 }
 
-export type Attention = "novo" | "atrasado" | "hoje" | "sem-passo" | "parado";
+export type Attention = "novo" | "responder" | "atrasado" | "hoje" | "sem-passo" | "parado";
 /** Por que este lead precisa de alguém agora. Nulo = está em dia. */
 export function attention(deal: CrmDeal, stage: CrmStage | undefined, today: string, now = Date.now()): Attention | null {
   if (deal.status !== "aberto") return null;
   if (!deal.seenAt) return "novo";
+  if (deal.chat?.unread) return "responder";
   const next = nextStep(deal);
   if (next && next.dueOn < today) return "atrasado";
   if (next?.dueOn === today) return "hoje";
   if (stalledDays(deal, stage, today, now)) return "parado";
   return next ? null : "sem-passo";
+}
+
+export type Suggestion = { kind: ActivityKind; title: string; inDays: number };
+const NEXT: Partial<Record<CrmStage["icon"], Suggestion[]>> = {
+  entrada: [{ kind: "whatsapp", title: "Chamar no WhatsApp", inDays: 0 }, { kind: "ligacao", title: "Ligar para se apresentar", inDays: 0 }, { kind: "reuniao", title: "Marcar a reunião", inDays: 1 }],
+  conversa: [{ kind: "reuniao", title: "Marcar a reunião", inDays: 1 }, { kind: "whatsapp", title: "Retomar a conversa", inDays: 1 }, { kind: "ligacao", title: "Ligar para entender melhor", inDays: 0 }],
+  ligacao: [{ kind: "ligacao", title: "Fazer a ligação", inDays: 0 }, { kind: "reuniao", title: "Marcar a reunião", inDays: 1 }, { kind: "whatsapp", title: "Mandar o resumo da ligação", inDays: 0 }],
+  reuniao: [{ kind: "whatsapp", title: "Confirmar a reunião", inDays: 0 }, { kind: "tarefa", title: "Montar a proposta", inDays: 1 }, { kind: "reuniao", title: "Remarcar a reunião", inDays: 1 }],
+  diagnostico: [{ kind: "tarefa", title: "Fazer o diagnóstico", inDays: 1 }, { kind: "reuniao", title: "Apresentar o diagnóstico", inDays: 2 }],
+  proposta: [{ kind: "whatsapp", title: "Perguntar o que achou da proposta", inDays: 2 }, { kind: "ligacao", title: "Tirar dúvidas da proposta", inDays: 1 }, { kind: "tarefa", title: "Enviar o contrato", inDays: 1 }],
+  negociacao: [{ kind: "ligacao", title: "Fechar as condições", inDays: 1 }, { kind: "tarefa", title: "Enviar o contrato", inDays: 0 }],
+  contrato: [{ kind: "whatsapp", title: "Lembrar da assinatura", inDays: 1 }, { kind: "tarefa", title: "Enviar o contrato", inDays: 0 }],
+  pagamento: [{ kind: "whatsapp", title: "Confirmar o pagamento", inDays: 1 }],
+  espera: [{ kind: "whatsapp", title: "Perguntar se é um bom momento", inDays: 7 }, { kind: "whatsapp", title: "Mandar uma novidade", inDays: 15 }],
+};
+/** Os próximos passos que fazem sentido na etapa, prontos para um clique. */
+export const suggestions = (stage: CrmStage | undefined): Suggestion[] =>
+  (stage && NEXT[stage.icon]) ?? [{ kind: "whatsapp", title: "Falar no WhatsApp", inDays: 1 }, { kind: "ligacao", title: "Ligar", inDays: 1 }, { kind: "tarefa", title: "Preparar o próximo passo", inDays: 1 }];
+
+export type Heat = { level: "quente" | "morno" | "frio"; reasons: { good: boolean; text: string }[] };
+/** Quanto vale correr atrás agora. São sinais simples, e a tela mostra quais
+ * contaram: ninguém precisa confiar no escuro. */
+export function heat(deal: CrmDeal, now = Date.now()): Heat {
+  const signs: [boolean, number, string][] = [];
+  if (deal.form) signs.push(deal.form.state === "completo" ? [true, 2, "Respondeu o formulário inteiro"] : [false, 0, `Parou na etapa ${deal.form.step} de ${deal.form.total} do formulário`]);
+  const revenue = deal.contact.revenue ?? "";
+  if (/80 mil a|150 mil a|Mais de/i.test(revenue)) signs.push([true, 2, `Fatura ${revenue.replace(/^M/, "m")}`]);
+  else if (/50 mil a/i.test(revenue)) signs.push([true, 1, `Fatura ${revenue}`]);
+  if (deal.contact.pains.length) signs.push([true, 1, "Contou o que precisa resolver"]);
+  const quiet = deal.chat?.lastAt ? daysSince(deal.chat.lastAt, now) : null;
+  if (deal.chat?.lastAt && !deal.chat.lastMine && quiet! <= 3) signs.push([true, 2, "Falou com a gente há pouco"]);
+  // Responder não pode esfriar o lead: a conversa de agora continua contando.
+  else if (deal.chat?.lastAt && quiet! < 3) signs.push([true, 1, "Conversa em andamento"]);
+  else if (deal.chat?.lastAt && deal.chat.lastMine && quiet! >= 3) signs.push([false, -1, `Sem responder há ${quiet} dias`]);
+  if (openActivities(deal).some((item) => item.kind === "reuniao")) signs.push([true, 2, "Tem reunião marcada"]);
+  if (deal.furthest >= 4) signs.push([true, 1, "Já avançou no funil"]);
+  const still = daysSince(deal.touchedAt, now);
+  if (still >= 7) signs.push([false, -2, `Nada aconteceu nos últimos ${still} dias`]);
+  const total = signs.reduce((sum, [, points]) => sum + points, 0);
+  return { level: total >= 5 ? "quente" : total >= 2 ? "morno" : "frio", reasons: signs.map(([good, , text]) => ({ good, text })) };
+}
+
+/** Por onde a pessoa entrou, depois de sair do canal. */
+export type Door = "site" | "whatsapp" | "manual";
+export const doorOf = (deal: CrmDeal): Door => (deal.form ? "site" : deal.chat ? "whatsapp" : "manual");
+export type Flow = { channel: string; door: Door; status: CrmDeal["status"]; count: number };
+export function flows(deals: CrmDeal[]): Flow[] {
+  const found = new Map<string, Flow>();
+  for (const deal of deals) {
+    const [channel, door, status] = [deal.channel, doorOf(deal), deal.status];
+    const key = `${channel} ${door} ${status}`;
+    const flow = found.get(key) ?? { channel, door, status, count: 0 };
+    flow.count++;
+    found.set(key, flow);
+  }
+  return [...found.values()];
+}
+
+/** Quantos chegaram por dia, semana ou mês, conforme o tamanho do período. */
+export function timeline(deals: CrmDeal[], { from, to }: Period, today: string): { step: "dia" | "semana" | "mes"; points: { from: string; to: string; paid: number; free: number }[] } {
+  const days = deals.map((deal) => ({ day: isoDateInSaoPaulo(Date.parse(deal.createdAt)), paid: deal.paid }));
+  const start = from ?? days.reduce((least, { day }) => (day < least ? day : least), today);
+  const end = to && to < today ? to : today;
+  const plus = (day: string, amount: number) => new Date(Date.parse(day) + amount * DAY).toISOString().slice(0, 10);
+  const length = Math.round((Date.parse(end) - Date.parse(start)) / DAY) + 1;
+  const step = length <= 31 ? "dia" : length <= 120 ? "semana" : "mes";
+  const points: { from: string; to: string; paid: number; free: number }[] = [];
+  for (let at = start; at <= end && points.length < 120;) {
+    const next = step === "dia" ? plus(at, 1) : step === "semana" ? plus(at, 7) : plus(at.slice(0, 7) + "-28", 7).slice(0, 7) + "-01";
+    points.push({ from: at, to: plus(next, -1) < end ? plus(next, -1) : end, paid: 0, free: 0 });
+    at = next;
+  }
+  for (const { day, paid } of days) {
+    const point = points.find((item) => day >= item.from && day <= item.to);
+    if (point) point[paid ? "paid" : "free"]++;
+  }
+  return { step, points };
 }
 
 export type Sum = { count: number; month: number; once: number };

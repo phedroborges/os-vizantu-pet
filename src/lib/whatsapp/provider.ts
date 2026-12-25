@@ -98,12 +98,39 @@ const field = (value: unknown, name: string): unknown => {
 /** A resposta vem direto ou dentro de `data`, conforme a rota. */
 const inside = (payload: unknown, ...names: string[]): unknown => names.map((name) => field(payload, name) ?? field(field(payload, "data"), name)).find((value) => value !== undefined && value !== null && value !== "");
 
-/** Manda com o identificador escolhido aqui: o aviso de "mensagem enviada" que o
- * serviço devolve depois traz o mesmo, e ela não entra duas vezes na conversa. */
-export async function sendDirectText(number: string, text: string, id: string): Promise<string> {
-  const payload = await call("/send/text", { method: "POST", body: { number, text, id } });
+export type DirectQuote = { messageId: string; participant: string; fromMe: boolean };
+type DirectOptions = { id: string; quoted?: DirectQuote };
+const sentId = (payload: unknown, id: string): string => {
   const sent = field(inside(payload, "Info"), "ID") ?? inside(payload, "messageId", "id");
   return typeof sent === "string" ? sent : id;
+};
+/** Manda com o identificador escolhido aqui: o aviso de "mensagem enviada" que o
+ * serviço devolve depois traz o mesmo, e ela não entra duas vezes na conversa. */
+export async function sendDirectText(number: string, text: string, { id, quoted }: DirectOptions): Promise<string> {
+  return sentId(await call("/send/text", { method: "POST", body: { number, text, id, quoted } }), id);
+}
+/** O serviço só aceita endereço: quem chama guarda o arquivo e passa um link
+ * que vence. `audio` sai como mensagem de voz. */
+export async function sendDirectMedia(number: string, media: { type: "image" | "video" | "audio" | "document"; url: string; caption?: string; filename?: string }, { id, quoted }: DirectOptions): Promise<string> {
+  return sentId(await call("/send/media", { method: "POST", body: { number, ...media, id, quoted } }, 60_000), id);
+}
+/** Emoji vazio tira a reação. */
+export const reactTo = (number: string, id: string, fromMe: boolean, reaction: string): Promise<unknown> => call("/message/react", { method: "POST", body: { number, id, fromMe, reaction: reaction || "remove" } });
+export const deleteSent = (chat: string, messageId: string): Promise<unknown> => call("/message/delete", { method: "POST", body: { chat, messageId } });
+export const editSent = (chat: string, messageId: string, message: string): Promise<unknown> => call("/message/edit", { method: "POST", body: { chat, messageId, message } });
+
+const MAX_PHOTO = 2_000_000;
+/** A foto do perfil, ou nulo para quem não tem ou não mostra. O endereço que
+ * volta só é aberto se for mesmo do WhatsApp. */
+export async function profilePhoto(number: string): Promise<{ mime: string; bytes: Buffer } | null> {
+  const payload = await call("/user/avatar", { method: "POST", body: { number, preview: true } });
+  const url = JSON.stringify(payload ?? "").replaceAll("\\u0026", "&").match(/https:\/\/[\w.-]+\.whatsapp\.net\/[^"\\\s]+/)?.[0];
+  if (!url) return null;
+  const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "error" });
+  const mime = response.headers.get("content-type")?.split(";")[0] ?? "";
+  if (!response.ok || !/^image\/(jpeg|png|webp)$/.test(mime)) return null;
+  const bytes = Buffer.from(await response.arrayBuffer());
+  return bytes.length && bytes.length <= MAX_PHOTO ? { mime, bytes } : null;
 }
 
 export async function whatsappState(): Promise<{ online: boolean; number: string | null; name: string | null; delivered: number; noHook: number }> {
@@ -125,7 +152,7 @@ export async function whatsappState(): Promise<{ online: boolean; number: string
 
 /** Pede ao serviço para avisar este sistema das mensagens. Troca o endereço que estiver salvo lá. */
 export async function setMessageHook(url: string | null, secret?: string): Promise<void> {
-  await call("/instance/connect", { method: "POST", body: url ? { webhookUrl: url, webhookSecret: secret, subscribe: ["MESSAGE", "SEND_MESSAGE"] } : { webhookUrl: "disabled" } });
+  await call("/instance/connect", { method: "POST", body: url ? { webhookUrl: url, webhookSecret: secret, subscribe: ["MESSAGE", "SEND_MESSAGE", "READ_RECEIPT"] } : { webhookUrl: "disabled" } });
 }
 
 // ---------- O webhook da conta ----------
@@ -135,11 +162,11 @@ export async function setMessageHook(url: string | null, secret?: string): Promi
 // recebe por ele e ninguém deixa de receber.
 
 const ACCOUNT_URL = "https://openapi.stevo.chat/v1";
-const ACCOUNT_EVENTS = ["message.received", "message.sent", "message.edited", "message.deleted"];
+const ACCOUNT_EVENTS = ["message.received", "message.sent", "message.edited", "message.deleted", "message.delivered", "message.read", "message.reaction"];
 const accountKey = () => process.env.STEVO_ACCOUNT_KEY?.trim() || null;
 export const hasAccountHook = (): boolean => accountKey() !== null;
 
-async function account(path: string, method: "GET" | "POST" | "DELETE" = "GET", body?: unknown): Promise<unknown> {
+async function account(path: string, method: "GET" | "POST" | "PATCH" | "DELETE" = "GET", body?: unknown): Promise<unknown> {
   const response = await fetch(`${ACCOUNT_URL}${path}`, {
     method, headers: { Authorization: `Bearer ${accountKey()}`, "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store",
@@ -170,7 +197,15 @@ export async function accountInstance(): Promise<string> {
 
 const accountHooks = async (url: string) => rows(await account("/webhooks")).filter((item) => field(item, "url") === url);
 /** Falso quando a Stevo desligou o aviso por falha seguida, ou alguém apagou no painel. */
-export const accountHookActive = async (url: string): Promise<boolean> => (await accountHooks(url)).some((item) => field(item, "active") === true);
+export async function accountHookActive(url: string): Promise<boolean> {
+  const active = (await accountHooks(url)).filter((item) => field(item, "active") === true);
+  // Ligação feita antes de o CRM ler recibo e reação: passa a pedir também.
+  for (const item of active) {
+    const events = rows(field(item, "events"));
+    if (events.length && !events.includes("*") && ACCOUNT_EVENTS.some((event) => !events.includes(event))) await account(`/webhooks/${encodeURIComponent(String(field(item, "id")))}`, "PATCH", { events: ACCOUNT_EVENTS }).catch((error) => console.warn("[crm] avisos do WhatsApp:", error));
+  }
+  return active.length > 0;
+}
 export async function removeAccountHooks(url: string, keep?: string): Promise<void> {
   for (const item of await accountHooks(url)) if (field(item, "id") !== keep) await account(`/webhooks/${encodeURIComponent(String(field(item, "id")))}`, "DELETE");
 }

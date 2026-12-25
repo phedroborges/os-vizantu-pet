@@ -1,16 +1,17 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { decryptSecret, encryptSecret } from "../crypto-secrets";
 import { todayIso } from "../dates";
 import { validDate } from "../finance/calculations";
 import { getSupabase } from "../supabase-client";
 import { createProject, unwrap } from "../storage";
-import { accountHookActive, accountInstance, chatHistory, createAccountHook, hasAccountHook, markChatRead, messageMedia, otherReceiver, removeAccountHooks, sendDirectText, setMessageHook, whatsappLinked, whatsappState } from "../whatsapp/provider";
+import { accountHookActive, accountInstance, chatHistory, createAccountHook, deleteSent, editSent, hasAccountHook, markChatRead, messageMedia, otherReceiver, profilePhoto, reactTo, removeAccountHooks, sendDirectMedia, sendDirectText, setMessageHook, whatsappLinked, whatsappState, type DirectQuote } from "../whatsapp/provider";
 import { ACTIVITIES, contactTitle } from "./figures";
 import type { FormInput } from "./form";
-import { historyMessages, KIND_LABEL, previewOf, readAccountMessage, readMessage, type MessageChange, type MessageInput } from "./message";
+import { isColor, isStageIcon, isTagIcon } from "./looks";
+import { historyMessages, KIND_LABEL, previewOf, readAccountMessage, readMessage, readReceipt, type MessageChange, type MessageInput } from "./message";
 import { adOrigin, channelInfo, isChannel } from "./origin";
 import { normalizePhone, phoneKey, showPhone } from "./phone";
-import type { CrmActivity, CrmAd, CrmChat, CrmConsent, CrmContact, CrmData, CrmDeal, CrmDetail, CrmEvent, CrmForm, CrmMessage, CrmStage, CrmTag, WhatsappLink } from "./types";
+import type { CrmActivity, CrmAd, CrmChat, CrmConsent, CrmContact, CrmData, CrmDeal, CrmDetail, CrmEvent, CrmForm, CrmMessage, CrmReply, CrmScheduled, CrmStage, CrmTag, MessageKind, Quoted, WhatsappLink } from "./types";
 
 /** O pedido veio errado: a frase vai para a tela. */
 export class CrmInputError extends Error {}
@@ -37,37 +38,44 @@ async function every(read: (from: number, to: number) => PromiseLike<{ data: unk
 }
 
 const DEAL = "*, contact:crm_contacts(*), tags:crm_deal_tags(tag_id), forms:crm_forms(state, step, total, version, created_at), activities:crm_activities(*)";
-function toDeal(row: Row): CrmDeal {
+const DEAL_CHAT = "id, contact_id, unread, last_at, last_text, last_mine, photo_at";
+function toDeal(row: Row, chat?: Row): CrmDeal {
   const { contact, tags, forms, activities, ...rest } = row as Row & { contact: Row; tags: { tag_id: string }[]; forms: (Row & { created_at: string })[]; activities: Row[] };
   const form = [...forms].sort((a, b) => b.created_at.localeCompare(a.created_at)).sort((a, b) => Number(b.state === "completo") - Number(a.state === "completo"))[0];
-  return { ...camel<CrmDeal>(rest), contact: camel<CrmContact>(contact), tagIds: tags.map((tag) => tag.tag_id), form: form ? camel<NonNullable<CrmDeal["form"]>>(form) : null, activities: activities.map((item) => camel<CrmActivity>(item)) };
+  return { ...camel<CrmDeal>(rest), contact: camel<CrmContact>(contact), tagIds: tags.map((tag) => tag.tag_id), chat: chat ? camel<NonNullable<CrmDeal["chat"]>>(chat) : null, form: form ? camel<NonNullable<CrmDeal["form"]>>(form) : null, activities: activities.map((item) => camel<CrmActivity>(item)) };
 }
 
+const SCHEDULED = "id, chat_id, text, send_at, state, unless_reply, problem, member_id";
 export async function loadCrm(): Promise<CrmData> {
-  const [stages, tags, settings, deals, unread] = await Promise.all([
+  const [stages, tags, settings, deals, unread, chats, scheduled] = await Promise.all([
     db().from("crm_stages").select("*").order("position").order("created_at"),
     db().from("crm_tags").select("*").order("name"),
-    db().from("crm_settings").select("lost_reasons, goal_cents").eq("id", 1).maybeSingle(),
+    db().from("crm_settings").select("lost_reasons, goal_cents, default_owner_id").eq("id", 1).maybeSingle(),
     every((from, to) => db().from("crm_deals").select(DEAL).order("created_at", { ascending: false }).order("id").range(from, to)),
     db().from("crm_chats").select("id", { count: "exact", head: true }).gt("unread", 0).eq("archived", false),
+    every((from, to) => db().from("crm_chats").select(DEAL_CHAT).not("contact_id", "is", null).order("last_at", { ascending: true, nullsFirst: true }).order("id").range(from, to)),
+    db().from("crm_scheduled").select(SCHEDULED).in("state", ["agendada", "falhou"]).order("send_at").limit(500),
   ]);
-  const saved = unwrap(settings) as { lost_reasons: string[]; goal_cents: number } | null;
-  return { stages: list<CrmStage>(stages), tags: list<CrmTag>(tags), deals: deals.map(toDeal), settings: { lostReasons: saved?.lost_reasons ?? [], goalCents: saved?.goal_cents ?? 0 }, unread: unread.count ?? 0 };
+  const saved = unwrap(settings) as { lost_reasons: string[]; goal_cents: number; default_owner_id: string | null } | null;
+  // Em ordem: se a pessoa tem duas conversas, vale a mais recente.
+  const chatOf = new Map(chats.map((chat) => [chat.contact_id, chat]));
+  return { stages: list<CrmStage>(stages), tags: list<CrmTag>(tags), deals: deals.map((row) => toDeal(row, chatOf.get(row.contact_id))), settings: { lostReasons: saved?.lost_reasons ?? [], goalCents: saved?.goal_cents ?? 0, defaultOwnerId: saved?.default_owner_id ?? null }, unread: unread.count ?? 0, scheduled: list<CrmScheduled>(scheduled) };
 }
 
 export async function loadDeal(id: string): Promise<CrmDetail | null> {
   const row = unwrap(await db().from("crm_deals").select(DEAL).eq("id", id).maybeSingle()) as Row | null;
   if (!row) return null;
-  const deal = toDeal(row);
-  const [others, forms, events, chat] = await Promise.all([
-    db().from("crm_deals").select("id, status, service, created_at").eq("contact_id", deal.contactId).neq("id", id).order("created_at", { ascending: false }),
+  const contactId = String(row.contact_id);
+  const [others, forms, events, chatRow] = await Promise.all([
+    db().from("crm_deals").select("id, status, service, created_at").eq("contact_id", contactId).neq("id", id).order("created_at", { ascending: false }),
     db().from("crm_forms").select("*").eq("deal_id", id).order("created_at"),
     db().from("crm_events").select("*").eq("deal_id", id).order("created_at", { ascending: false }).limit(300),
-    db().from("crm_chats").select("id").eq("contact_id", deal.contactId).order("last_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
+    db().from("crm_chats").select(DEAL_CHAT).eq("contact_id", contactId).order("last_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle(),
   ]);
+  const deal = toDeal(row, (unwrap(chatRow) as Row | null) ?? undefined);
   const read = list<CrmForm>(forms);
   const consents = read.length ? list<CrmConsent>(await db().from("crm_consents").select("*").in("form_id", read.map((form) => form.id)).order("received_at", { ascending: false })) : [];
-  return { deal, others: list<CrmDetail["others"][number]>(others), forms: read, consents, events: list<CrmEvent>(events), chatId: (unwrap(chat) as { id: string } | null)?.id ?? null };
+  return { deal, others: list<CrmDetail["others"][number]>(others), forms: read, consents, events: list<CrmEvent>(events), chatId: deal.chat?.id ?? null };
 }
 
 export async function receiveForm(input: FormInput): Promise<void> {
@@ -116,7 +124,8 @@ async function createLead(raw: Row, memberId: string): Promise<{ dealId: string;
   if (!patch.name) fail("Escreva o nome.");
   const chat = raw.chatId ? (unwrap(await db().from("crm_chats").select("*").eq("id", id(raw.chatId, "a conversa")).maybeSingle()) as Row | null) : null;
   if (chat?.phone_key && !patch.phone_key) Object.assign(patch, { phone: chat.phone, phone_key: chat.phone_key });
-  const known = patch.phone_key ? (unwrap(await db().from("crm_contacts").select("*").eq("phone_key", patch.phone_key).maybeSingle()) as Row | null) : null;
+  const search = patch.phone_key ? { column: "phone_key", value: patch.phone_key } : raw.imported && patch.email ? { column: "email", value: patch.email } : null;
+  const known = search ? (unwrap(await db().from("crm_contacts").select("*").eq(search.column, search.value).order("created_at").limit(1).maybeSingle()) as Row | null) : null;
   let contactId: string;
   if (known) {
     contactId = String(known.id);
@@ -127,19 +136,41 @@ async function createLead(raw: Row, memberId: string): Promise<{ dealId: string;
   if (chat) unwrap(await db().from("crm_chats").update({ contact_id: contactId }).eq("id", chat.id));
   else if (patch.phone_key) unwrap(await db().from("crm_chats").update({ contact_id: contactId }).eq("phone_key", patch.phone_key).is("contact_id", null));
 
-  const open = unwrap(await db().from("crm_deals").select("id").eq("contact_id", contactId).eq("status", "aberto").limit(1)) as { id: string }[];
-  if (open.length) return { dealId: open[0].id, existed: true };
+  // Planilha não abre negócio novo para quem já ganhou ou perdeu: só completa.
+  const before = unwrap(await db().from("crm_deals").select("id, status").eq("contact_id", contactId)) as { id: string; status: string }[];
+  const same = before.find((item) => item.status === "aberto") ?? (raw.imported ? before[0] : undefined);
+  if (same) return { dealId: same.id, existed: true };
   const stages = await readStages();
   const stage = stages.find((item) => item.id === raw.stageId) ?? stages[0];
   const channel = isChannel(raw.channel) ? raw.channel : chat ? "whatsapp" : "direto";
   const ad = chat?.ad as CrmAd | null | undefined;
+  const arrived = raw.imported && raw.createdOn ? `${day(raw.createdOn)}T12:00:00.000Z` : now();
+  if (arrived.slice(0, 10) > todayIso()) fail("A data de entrada não pode ser depois de hoje.");
+  const status = raw.imported && (raw.status === "ganho" || raw.status === "perdido") ? raw.status : "aberto";
   const deal = unwrap(await db().from("crm_deals").insert({
     contact_id: contactId, stage_id: stage.id, furthest: stage.position, service: text(raw.service, 80), month_cents: cents(raw.monthCents ?? 0), once_cents: cents(raw.onceCents ?? 0), months: months(raw.months),
-    channel, paid: channelInfo(channel).paid, origin: ad && channel === "meta_ads" ? adOrigin(ad) : {}, seen_at: now(), created_by: memberId,
+    channel, paid: channelInfo(channel).paid, origin: ad && channel === "meta_ads" ? adOrigin(ad) : {}, seen_at: now(), created_by: memberId, owner_id: raw.ownerId ? id(raw.ownerId, "o responsável") : memberId, created_at: arrived, status, closed_at: status === "aberto" ? null : arrived,
   }).select("id").single()) as { id: string };
-  await log(deal.id, "criou", memberId, "", { channel, ...(chat ? { chat: true } : {}) });
+  await log(deal.id, "criou", memberId, "", { channel, ...(chat ? { chat: true } : {}), ...(raw.imported ? { imported: true } : {}) });
+  const tagIds = [...new Set((Array.isArray(raw.tagIds) ? raw.tagIds : []).map((item) => id(item, "a etiqueta")))];
+  if (tagIds.length) unwrap(await db().from("crm_deal_tags").insert(tagIds.map((tag_id) => ({ deal_id: deal.id, tag_id }))));
   if (text(raw.note, 4000)) await log(deal.id, "nota", memberId, text(raw.note, 4000)!);
   return { dealId: deal.id, existed: false };
+}
+
+/** A planilha chega aos poucos. Uma linha com problema não derruba as outras. */
+async function importLeads(raw: Row, memberId: string) {
+  const rows = Array.isArray(raw.rows) ? (raw.rows as Row[]) : [];
+  if (!rows.length || rows.length > 100) fail("Envie até 100 linhas por vez.");
+  const result = { created: 0, existed: 0, problems: [] as { line: number; text: string }[] };
+  for (const row of rows) {
+    try { result[(await createLead({ ...row, chatId: undefined, imported: true }, memberId)).existed ? "existed" : "created"]++; }
+    catch (error) {
+      if (!(error instanceof CrmInputError)) console.error("[crm] importar linha:", error);
+      result.problems.push({ line: Number(row.line) || 0, text: error instanceof CrmInputError ? error.message : "Não foi possível guardar esta linha." });
+    }
+  }
+  return result;
 }
 
 async function saveFunnel(raw: Row) {
@@ -147,6 +178,7 @@ async function saveFunnel(raw: Row) {
     id: item.id ? id(item.id, "a etapa") : null, name: text(item.name, 40) ?? fail("Toda etapa precisa de um nome."),
     chance: Number.isInteger(item.chance) && Number(item.chance) >= 0 && Number(item.chance) <= 100 ? Number(item.chance) : fail("A chance vai de 0 a 100."),
     stale_days: item.staleDays === null || item.staleDays === undefined ? null : Number.isInteger(item.staleDays) && Number(item.staleDays) >= 1 && Number(item.staleDays) <= 365 ? Number(item.staleDays) : fail("Os dias parado vão de 1 a 365."),
+    color: isColor(item.color) ? item.color : "violet", icon: isStageIcon(item.icon) ? item.icon : "etapa",
   }));
   if (wanted.length < 2 || wanted.length > 12) fail("O funil precisa ter de 2 a 12 etapas.");
   const current = await readStages();
@@ -164,7 +196,7 @@ async function saveFunnel(raw: Row) {
   }
   const reasons = texts(raw.lostReasons, 60);
   if (!reasons.length) fail("Deixe pelo menos um motivo de perda.");
-  unwrap(await db().from("crm_settings").update({ lost_reasons: reasons, goal_cents: cents(raw.goalCents ?? 0) }).eq("id", 1));
+  unwrap(await db().from("crm_settings").update({ lost_reasons: reasons, goal_cents: cents(raw.goalCents ?? 0), ...("defaultOwnerId" in raw ? { default_owner_id: raw.defaultOwnerId ? id(raw.defaultOwnerId, "o responsável") : null } : {}) }).eq("id", 1));
 }
 
 function activityValues(raw: Row): Row {
@@ -178,7 +210,33 @@ function activityValues(raw: Row): Row {
 export async function mutateCrm(body: Row, memberId: string): Promise<Row> {
   const stamp = now();
   switch (body.action) {
-    case "criar": return createLead(body, memberId);
+    case "criar": return createLead({ ...body, imported: undefined }, memberId);
+    case "importar": return importLeads(body, memberId);
+    case "lote": {
+      // O mesmo pedido para vários leads. Só o que faz sentido em conjunto.
+      const each = (body.each ?? {}) as Row;
+      const ids = [...new Set((Array.isArray(body.dealIds) ? body.dealIds : []).map((item) => id(item)))];
+      if (!["mover", "responsavel", "etiquetar", "perder", "apagar"].includes(String(each.action))) fail("Pedido desconhecido.");
+      if (!ids.length || ids.length > 200) fail("Escolha de 1 a 200 leads.");
+      let skipped = 0;
+      for (const dealId of ids) await mutateCrm({ ...each, dealId }, memberId).catch((error) => { if (!(error instanceof CrmInputError)) throw error; skipped++; });
+      return { skipped };
+    }
+    case "responsavel": {
+      const owner = body.ownerId ? id(body.ownerId, "o responsável") : null;
+      const dealId = id(body.dealId);
+      const rows = unwrap(await db().from("crm_deals").update({ owner_id: owner, updated_at: stamp }).eq("id", dealId).select("id")) as Row[];
+      if (!rows.length) fail("Este lead não existe mais. Recarregue a página.");
+      await log(dealId, "responsavel", memberId, "", { ownerId: owner });
+      return {};
+    }
+    case "ligacao": {
+      const dealId = id(body.dealId);
+      const result = ["atendeu", "nao", "depois"].includes(String(body.result)) ? String(body.result) : fail("Escolha como foi a ligação.");
+      await touch(dealId, { seen_at: stamp });
+      await log(dealId, "ligacao", memberId, text(body.note, 4000) ?? "", { result });
+      return {};
+    }
     case "visto": {
       unwrap(await db().from("crm_deals").update({ seen_at: stamp }).eq("id", id(body.dealId)).is("seen_at", null));
       return {};
@@ -242,10 +300,16 @@ export async function mutateCrm(body: Row, memberId: string): Promise<Row> {
       if (wanted.length) unwrap(await db().from("crm_deal_tags").insert(wanted.map((tag_id) => ({ deal_id: dealId, tag_id }))));
       return {};
     }
-    case "criarEtiqueta": {
+    case "etiquetar": {
+      const link = { deal_id: id(body.dealId), tag_id: id(body.tagId, "a etiqueta") };
+      if (body.on === false) unwrap(await db().from("crm_deal_tags").delete().match(link));
+      else unwrap(await db().from("crm_deal_tags").upsert(link, { ignoreDuplicates: true }));
+      return {};
+    }
+    case "salvarEtiqueta": {
       const name = text(body.name, 30) ?? fail("Escreva o nome da etiqueta.");
-      const color = ["violet", "green", "amber", "red", "blue", "gray"].includes(String(body.color)) ? body.color : "violet";
-      const result = await db().from("crm_tags").insert({ name, color }).select("id").single();
+      const values = { name, color: isColor(body.color) ? body.color : "violet", icon: isTagIcon(body.icon) ? body.icon : "etiqueta" };
+      const result = body.tagId ? await db().from("crm_tags").update(values).eq("id", id(body.tagId, "a etiqueta")).select("id").single() : await db().from("crm_tags").insert(values).select("id").single();
       if (result.error && /duplicate/i.test(result.error.message)) fail("Já existe uma etiqueta com esse nome.");
       return { id: (unwrap(result) as { id: string }).id };
     }
@@ -287,6 +351,16 @@ export async function mutateCrm(body: Row, memberId: string): Promise<Row> {
       unwrap(await db().from("crm_activities").delete().eq("id", id(body.activityId, "a atividade")));
       return {};
     }
+    case "resposta": {
+      const values = { title: text(body.title, 40) ?? fail("Dê um nome para a resposta."), text: text(body.text, 4000) ?? fail("Escreva a resposta.") };
+      if (body.replyId) unwrap(await db().from("crm_replies").update(values).eq("id", id(body.replyId, "a resposta")));
+      else unwrap(await db().from("crm_replies").insert(values));
+      return {};
+    }
+    case "apagarResposta": {
+      unwrap(await db().from("crm_replies").delete().eq("id", id(body.replyId, "a resposta")));
+      return {};
+    }
     case "funil": {
       await saveFunnel(body);
       return {};
@@ -314,15 +388,30 @@ export async function mutateCrm(body: Row, memberId: string): Promise<Row> {
 
 // ---------- Conversas ----------
 
-export async function listChats(): Promise<CrmChat[]> {
-  return list<CrmChat>(await db().from("crm_chats").select("id, phone, name, contact_id, last_at, last_text, last_mine, unread, archived, ad").order("last_at", { ascending: false, nullsFirst: false }).limit(500));
+const CHAT = "id, phone, name, contact_id, last_at, last_text, last_mine, unread, archived, pinned, ad, photo_at";
+export async function listChats(): Promise<{ chats: CrmChat[]; replies: CrmReply[] }> {
+  const [chats, replies, waiting] = await Promise.all([
+    db().from("crm_chats").select(CHAT).order("last_at", { ascending: false, nullsFirst: false }).limit(500),
+    db().from("crm_replies").select("id, title, text").order("title"),
+    db().from("crm_scheduled").select("chat_id").eq("state", "agendada").limit(1000),
+  ]);
+  const scheduled = new Map<string, number>();
+  for (const { chat_id } of unwrap(waiting) as { chat_id: string }[]) scheduled.set(chat_id, (scheduled.get(chat_id) ?? 0) + 1);
+  return { chats: list<CrmChat>(chats).map((chat) => ({ ...chat, scheduled: scheduled.get(chat.id) ?? 0 })), replies: list<CrmReply>(replies) };
 }
 
-export async function loadMessages(chatId: string, before?: string): Promise<{ messages: CrmMessage[]; more: boolean }> {
-  let query = db().from("crm_messages").select("id, mine, kind, text, media, member_id, sent_at").eq("chat_id", id(chatId, "a conversa")).order("sent_at", { ascending: false }).order("id").limit(81);
+const MESSAGE = "id, wa_id, mine, kind, text, media, member_id, sent_at, quoted, reactions, receipt, edited";
+/** O conteúdo de quoted e reactions vai como está: a troca de nomes é só na linha. */
+export async function loadMessages(chatId: string, { before, search, files }: { before?: string; search?: string; files?: boolean } = {}): Promise<{ messages: CrmMessage[]; more: boolean; scheduled: CrmScheduled[] }> {
+  let query = db().from("crm_messages").select(MESSAGE).eq("chat_id", id(chatId, "a conversa")).order("sent_at", { ascending: false }).order("id").limit(81);
   if (before && Number.isFinite(Date.parse(before))) query = query.lt("sent_at", before);
-  const rows = list<CrmMessage>(await query);
-  return { messages: rows.slice(0, 80).reverse(), more: rows.length > 80 };
+  // % e _ são coringas do banco: aqui valem como letra.
+  if (search) query = query.ilike("text", `%${search.slice(0, 100).replace(/[\\%_]/g, "\\$&")}%`);
+  if (files) query = query.in("kind", ["imagem", "video", "documento"]);
+  const waiting = before || search || files ? null : db().from("crm_scheduled").select(SCHEDULED).eq("chat_id", chatId).in("state", ["agendada", "enviando", "falhou"]).order("send_at");
+  const [rows, scheduled] = await Promise.all([query, waiting]);
+  const read = list<CrmMessage>(rows);
+  return { messages: read.slice(0, 80).reverse(), more: read.length > 80, scheduled: scheduled ? list<CrmScheduled>(scheduled) : [] };
 }
 
 type ChatRow = { id: string; jid: string; phone: string | null; contact_id: string | null; unread: number };
@@ -341,8 +430,8 @@ export async function chatFor(contactId: unknown): Promise<string> {
   return (unwrap(await db().from("crm_chats").insert({ jid: `${contact!.phone}@s.whatsapp.net`, phone: contact!.phone, phone_key: contact!.phone_key, contact_id: contact!.id }).select("id").single()) as { id: string }).id;
 }
 
-async function storeMessage(input: MessageInput): Promise<{ chat_id: string; added: boolean }> {
-  return unwrap(await db().rpc("crm_receive_message", { p: input })) as { chat_id: string; added: boolean };
+async function storeMessage(input: MessageInput): Promise<{ chat_id: string; added: boolean; id: string | null }> {
+  return unwrap(await db().rpc("crm_receive_message", { p: input })) as { chat_id: string; added: boolean; id: string | null };
 }
 
 /** Quem chama por um anúncio já vira lead, com a origem certa. O serviço repete
@@ -377,22 +466,154 @@ const queueAdLead = (chatId: string, ad: CrmAd, waId: string): Promise<void> => 
   return next;
 };
 async function changeMessage(change: MessageChange) {
-  const patch = change.change === "apagar" ? { kind: "apagada", text: "", media: null } : { text: change.text };
+  if (change.change === "recibo") {
+    // Lida não volta a ser só entregue: os avisos chegam fora de ordem.
+    let query = db().from("crm_messages").update({ receipt: change.receipt }).in("wa_id", change.wa_ids).eq("mine", true);
+    if (change.receipt === "entregue") query = query.is("receipt", null);
+    unwrap(await query);
+    return;
+  }
+  if (change.change === "reagir") return setReaction(change.wa_id, change.mine ? "me" : "them", change.emoji);
+  const patch = change.change === "apagar" ? { kind: "apagada", text: "", media: null, file_path: null } : { text: change.text, edited: true };
+  const old = unwrap(await db().from("crm_messages").select("file_path").eq("wa_id", change.wa_id).maybeSingle()) as { file_path: string | null } | null;
   const rows = unwrap(await db().from("crm_messages").update(patch).eq("wa_id", change.wa_id).select("chat_id, sent_at")) as { chat_id: string; sent_at: string }[];
+  if (change.change === "apagar" && old?.file_path) await db().storage.from(BUCKET).remove([old.file_path]);
   // A lista mostra a última mensagem: ela muda junto.
   if (rows.length) unwrap(await db().from("crm_chats").update({ last_text: change.change === "apagar" ? KIND_LABEL.apagada : previewOf("texto", change.text) }).eq("id", rows[0].chat_id).eq("last_at", rows[0].sent_at));
 }
+async function setReaction(waId: string, who: "me" | "them", emoji: string) {
+  const row = unwrap(await db().from("crm_messages").select("reactions").eq("wa_id", waId).maybeSingle()) as { reactions: Record<string, string> } | null;
+  if (!row) return;
+  const rest = Object.fromEntries(Object.entries(row.reactions).filter(([key]) => key !== who));
+  unwrap(await db().from("crm_messages").update({ reactions: emoji ? { ...rest, [who]: emoji } : rest }).eq("wa_id", waId));
+}
+
+const ownId = () => "3EB0" + randomBytes(9).toString("hex").toUpperCase();
+type Target = Pick<ChatRow, "id" | "jid" | "phone" | "contact_id">;
+const numberOf = (chat: Target) => chat.phone ?? chat.jid;
+const identity = (chat: Target) => ({ jid: chat.jid, ...(chat.phone ? { phone: chat.phone, phone_key: phoneKey(chat.phone) } : {}) });
+const needLink = () => { if (!whatsappLinked()) fail("O WhatsApp não está ligado neste servidor."); };
+const readOwn = async (chat: Target, messageId: unknown) => (unwrap(await db().from("crm_messages").select("id, wa_id, mine, kind, text, sent_at").eq("id", id(messageId, "a mensagem")).eq("chat_id", chat.id).maybeSingle()) as { id: string; wa_id: string; mine: boolean; kind: MessageKind; text: string; sent_at: string } | null) ?? fail("Esta mensagem não existe mais.");
+
+let ownNumber: string | null = null;
+/** A mensagem que está sendo respondida, para o WhatsApp e para a nossa tela. */
+async function quoteOf(chat: Target, messageId: unknown): Promise<{ direct: DirectQuote; quoted: Quoted } | null> {
+  if (!messageId) return null;
+  const row = await readOwn(chat, messageId);
+  if (row.kind === "nota" || row.kind === "apagada") fail("Esta mensagem não pode ser respondida.");
+  if (row.mine) ownNumber ??= (await whatsappState()).number;
+  return { direct: { messageId: row.wa_id, participant: row.mine ? `${ownNumber}@s.whatsapp.net` : chat.jid, fromMe: row.mine }, quoted: { wa_id: row.wa_id, kind: row.kind, text: row.text.slice(0, 300) } };
+}
+async function sendText(chat: Target, message: string, memberId: string | null, replyTo?: unknown): Promise<void> {
+  const quote = await quoteOf(chat, replyTo);
+  const wa_id = await sendDirectText(numberOf(chat), message, { id: ownId(), quoted: quote?.direct });
+  await storeMessage({ ...identity(chat), wa_id, mine: true, kind: "texto", text: message, preview: previewOf("texto", message), sent_at: now(), member_id: memberId ?? undefined, quoted: quote?.quoted });
+  await seen(chat);
+}
+/** Quem respondeu já viu o lead. */
+const seen = async (chat: Target) => { if (chat.contact_id) unwrap(await db().from("crm_deals").update({ seen_at: now() }).eq("contact_id", chat.contact_id).eq("status", "aberto").is("seen_at", null)); };
+
+const BUCKET = "crm-midia";
+const MAX_FILE = 25 * 1024 * 1024;
+const SENDS: [RegExp, "image" | "video" | "audio", MessageKind, number][] = [[/^image\/(jpeg|png)$/, "image", "imagem", 16], [/^video\/(mp4|3gpp)$/, "video", "video", 16], [/^audio\/[\w.+-]+$/, "audio", "audio", 16]];
+const EXTENSIONS: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a", "application/pdf": "pdf" };
+const pathFor = (chatId: string, mime: string, name = "") => `${chatId}/${randomUUID()}.${EXTENSIONS[mime] ?? (/\.([a-z0-9]{1,8})$/i.exec(name)?.[1].toLowerCase() || "bin")}`;
+async function keep(path: string, bytes: Buffer, mime: string): Promise<void> {
+  const { error } = await db().storage.from(BUCKET).upload(path, bytes, { contentType: mime });
+  if (error) throw new Error(`Não foi possível guardar o arquivo: ${error.message}`);
+}
+
+/** Manda foto, vídeo, áudio ou documento. `voice` é o que foi gravado aqui. */
+export async function sendFile(chatId: string, file: File, options: { caption?: string; replyTo?: string; seconds?: number; voice?: boolean }, memberId: string): Promise<Row> {
+  const chat = await readChat(chatId);
+  needLink();
+  if (!file.size) fail("O arquivo está vazio.");
+  if (file.size > MAX_FILE) fail("O arquivo passa de 25 MB. Mande um link.");
+  const mime = file.type.split(";")[0].toLowerCase() || "application/octet-stream";
+  const known = SENDS.find(([type, , , max]) => type.test(mime) && file.size <= max * 1024 * 1024);
+  const [type, kind] = known ? [known[1], known[2]] : (["document", "documento"] as const);
+  const name = file.name.replace(/[\\/\u0000-\u001f]/g, " ").trim().slice(0, 200) || "arquivo";
+  const caption = type === "audio" ? undefined : text(options.caption, 1000) ?? undefined;
+  const quote = await quoteOf(chat, options.replyTo);
+  const path = pathFor(chat.id, mime, name);
+  await keep(path, Buffer.from(await file.arrayBuffer()), mime);
+  try {
+    // O serviço busca o arquivo por este endereço, que vence em dez minutos.
+    const { data, error } = await db().storage.from(BUCKET).createSignedUrl(path, 600);
+    if (error || !data) throw new Error("Não foi possível preparar o arquivo.");
+    const wa_id = await sendDirectMedia(numberOf(chat), { type, url: data.signedUrl, caption, filename: type === "document" ? name : undefined }, { id: ownId(), quoted: quote?.direct });
+    const seconds = Number.isFinite(options.seconds) && options.seconds! > 0 ? Math.round(options.seconds!) : undefined;
+    await storeMessage({ ...identity(chat), wa_id, mine: true, kind, text: caption ?? "", preview: previewOf(kind, caption ?? ""), media: { mime, size: file.size, ...(type === "document" ? { name } : {}), ...(seconds ? { seconds } : {}), ...(options.voice ? { voice: true } : {}) }, sent_at: now(), member_id: memberId, quoted: quote?.quoted, file_path: path });
+  } catch (error) {
+    await db().storage.from(BUCKET).remove([path]);
+    throw error;
+  }
+  await seen(chat);
+  return {};
+}
+
+const scheduleTime = (value: unknown): string => {
+  const at = typeof value === "string" ? Date.parse(value) : NaN;
+  if (!Number.isFinite(at)) return fail("Confira o dia e a hora.");
+  if (at < Date.now() + 30_000) return fail("Escolha um horário que ainda não passou.");
+  return at > Date.now() + 366 * 86_400_000 ? fail("Agende para no máximo um ano.") : new Date(at).toISOString();
+};
 
 export async function mutateChat(chatId: string, body: Row, memberId: string): Promise<Row> {
   const chat = await readChat(chatId);
   switch (body.action) {
     case "enviar": {
       const message = text(body.text, 4000) ?? fail("Escreva a mensagem.");
-      if (!whatsappLinked()) fail("O WhatsApp não está ligado neste servidor.");
-      const own = "3EB0" + randomBytes(9).toString("hex").toUpperCase();
-      const wa_id = await sendDirectText(chat.phone ?? chat.jid, message, own);
-      await storeMessage({ jid: chat.jid, ...(chat.phone ? { phone: chat.phone, phone_key: phoneKey(chat.phone) } : {}), wa_id, mine: true, kind: "texto", text: message, preview: previewOf("texto", message), sent_at: now(), member_id: memberId });
-      if (chat.contact_id) unwrap(await db().from("crm_deals").update({ seen_at: now() }).eq("contact_id", chat.contact_id).eq("status", "aberto").is("seen_at", null));
+      needLink();
+      await sendText(chat, message, memberId, body.replyTo);
+      return {};
+    }
+    // Só a equipe vê. Não encosta no serviço nem na última mensagem da lista.
+    case "nota": {
+      unwrap(await db().from("crm_messages").insert({ chat_id: chat.id, wa_id: `nota-${randomUUID()}`, mine: true, kind: "nota", text: text(body.text, 4000) ?? fail("Escreva a nota."), member_id: memberId, sent_at: now() }));
+      return {};
+    }
+    case "apagarNota": {
+      unwrap(await db().from("crm_messages").delete().eq("id", id(body.messageId, "a nota")).eq("chat_id", chat.id).eq("kind", "nota"));
+      return {};
+    }
+    case "reagir": {
+      const row = await readOwn(chat, body.messageId);
+      const emoji = text(body.emoji, 16) ?? "";
+      needLink();
+      await reactTo(numberOf(chat), row.wa_id, row.mine, emoji);
+      await setReaction(row.wa_id, "me", emoji);
+      return {};
+    }
+    case "editar": {
+      const row = await readOwn(chat, body.messageId);
+      const message = text(body.text, 4000) ?? fail("Escreva a mensagem.");
+      if (!row.mine || row.kind !== "texto") fail("Só dá para corrigir texto enviado por você.");
+      if (Date.now() - Date.parse(row.sent_at) > 15 * 60_000) fail("O WhatsApp só deixa corrigir até 15 minutos depois do envio.");
+      needLink();
+      await editSent(numberOf(chat), row.wa_id, message);
+      await changeMessage({ change: "editar", wa_id: row.wa_id, text: message });
+      return {};
+    }
+    case "apagar": {
+      const row = await readOwn(chat, body.messageId);
+      if (!row.mine) fail("Só dá para apagar o que foi enviado por você.");
+      needLink();
+      await deleteSent(numberOf(chat), row.wa_id);
+      await changeMessage({ change: "apagar", wa_id: row.wa_id, text: "" });
+      return {};
+    }
+    case "agendar": {
+      const values = { text: text(body.text, 4000) ?? fail("Escreva a mensagem."), send_at: scheduleTime(body.sendAt), unless_reply: body.unlessReply !== false, state: "agendada", problem: null, updated_at: now() };
+      if (body.scheduledId) {
+        const rows = unwrap(await db().from("crm_scheduled").update(values).eq("id", id(body.scheduledId, "a mensagem")).eq("chat_id", chat.id).in("state", ["agendada", "falhou"]).select("id")) as Row[];
+        if (!rows.length) fail("Esta mensagem já saiu.");
+      } else unwrap(await db().from("crm_scheduled").insert({ ...values, chat_id: chat.id, member_id: memberId }));
+      return {};
+    }
+    case "cancelarAgendada": {
+      const rows = unwrap(await db().from("crm_scheduled").update({ state: "cancelada", updated_at: now() }).eq("id", id(body.scheduledId, "a mensagem")).eq("chat_id", chat.id).in("state", ["agendada", "falhou"]).select("id")) as Row[];
+      if (!rows.length) fail("Esta mensagem já saiu.");
       return {};
     }
     case "lida": {
@@ -400,7 +621,15 @@ export async function mutateChat(chatId: string, body: Row, memberId: string): P
       const last = unwrap(await db().from("crm_messages").select("wa_id").eq("chat_id", chat.id).eq("mine", false).order("sent_at", { ascending: false }).limit(Math.min(chat.unread, 30))) as { wa_id: string }[];
       unwrap(await db().from("crm_chats").update({ unread: 0 }).eq("id", chat.id));
       // No celular ela também fica lida. Se o serviço recusar, aqui já está.
-      if (last.length && whatsappLinked()) await markChatRead(chat.phone ?? chat.jid, last.map((row) => row.wa_id)).catch((error) => console.warn("[crm] marcar como lida:", error));
+      if (last.length && whatsappLinked()) await markChatRead(numberOf(chat), last.map((row) => row.wa_id)).catch((error) => console.warn("[crm] marcar como lida:", error));
+      return {};
+    }
+    case "naoLida": {
+      unwrap(await db().from("crm_chats").update({ unread: 1 }).eq("id", chat.id).eq("unread", 0));
+      return {};
+    }
+    case "fixar": {
+      unwrap(await db().from("crm_chats").update({ pinned: body.pinned !== false }).eq("id", chat.id));
       return {};
     }
     case "arquivar": {
@@ -408,19 +637,108 @@ export async function mutateChat(chatId: string, body: Row, memberId: string): P
       return {};
     }
     case "historico": {
-      const messages = historyMessages(await chatHistory(chat.phone ?? chat.jid, 90)).map((item) => readMessage(item, true));
+      const messages = historyMessages(await chatHistory(numberOf(chat), 90)).map((item) => readMessage(item, true));
       let added = 0;
-      for (const message of messages) if (message && !("change" in message) && (await storeMessage({ ...message, jid: chat.jid, ...(chat.phone ? { phone: chat.phone, phone_key: phoneKey(chat.phone) } : {}) })).added) added++;
+      for (const message of messages) if (message && !("change" in message) && (await storeMessage({ ...message, ...identity(chat) })).added) added++;
       return { added };
     }
     default: return fail("Pedido desconhecido.");
   }
 }
 
+// ---------- O que saiu na hora marcada ----------
+
+const LATE_MS = 6 * 3_600_000;
+/** Manda o que venceu. Cada mensagem é tomada antes de sair: dois servidores no
+ * ar ao mesmo tempo, na troca de versão, não mandam a mesma duas vezes. */
+export async function sendDue(): Promise<void> {
+  if (!whatsappLinked()) return;
+  const end = (row: string, state: string, problem: string | null = null) => db().from("crm_scheduled").update({ state, problem, updated_at: now() }).eq("id", row).eq("state", "enviando").then(unwrap);
+  // Caiu no meio do envio: não dá para saber se saiu, então não repete sozinha.
+  unwrap(await db().from("crm_scheduled").update({ state: "falhou", problem: "O envio foi interrompido. Confira no celular se ela saiu.", updated_at: now() }).eq("state", "enviando").lt("updated_at", new Date(Date.now() - 300_000).toISOString()));
+  const due = unwrap(await db().from("crm_scheduled").select("id").eq("state", "agendada").lte("send_at", now()).order("send_at").limit(10)) as { id: string }[];
+  for (const { id: rowId } of due) {
+    const taken = unwrap(await db().from("crm_scheduled").update({ state: "enviando", updated_at: now() }).eq("id", rowId).eq("state", "agendada").select("text, send_at, member_id, chat:crm_chats(id, jid, phone, contact_id)")) as unknown as { text: string; send_at: string; member_id: string | null; chat: Target }[];
+    if (!taken.length) continue;
+    const [row] = taken;
+    if (Date.now() - Date.parse(row.send_at) > LATE_MS) { await end(rowId, "falhou", "O sistema estava fora do ar na hora marcada."); continue; }
+    try {
+      await sendText(row.chat, row.text, row.member_id);
+      await end(rowId, "enviada");
+    } catch (error) {
+      console.error("[crm] mensagem agendada:", error);
+      await end(rowId, "falhou", "O WhatsApp não aceitou o envio.");
+    }
+  }
+}
+let ticking = false;
+export function scheduleCrmMessages(): void {
+  setInterval(() => {
+    if (ticking) return;
+    ticking = true;
+    sendDue().catch((error) => console.error("[crm] agendadas:", error)).finally(() => { ticking = false; });
+  }, 20_000).unref();
+}
+
+// ---------- Arquivos ----------
+
+type FileRow = { id: string; chat_id: string; wa_id: string; file_path: string | null; media: { mime?: string; name?: string; size?: number } | null; chat: { jid: string } };
+/** O arquivo de uma mensagem: o que está guardado aqui ou, na primeira vez, o do
+ * serviço, que some em até 72 horas. */
 export async function loadMedia(messageId: string): Promise<{ mime: string; bytes: Buffer; name?: string } | null> {
-  const row = unwrap(await db().from("crm_messages").select("wa_id, media, chat:crm_chats(jid)").eq("id", id(messageId, "o arquivo")).maybeSingle()) as { wa_id: string; media: { mime?: string; name?: string } | null; chat: { jid: string } } | null;
-  const file = row && (await messageMedia(row.chat.jid, row.wa_id));
-  return file ? { ...file, mime: row.media?.mime?.split(";")[0] || file.mime, name: row.media?.name } : null;
+  const row = unwrap(await db().from("crm_messages").select("id, chat_id, wa_id, file_path, media, chat:crm_chats(jid)").eq("id", id(messageId, "o arquivo")).maybeSingle()) as unknown as FileRow | null;
+  if (!row) return null;
+  const mime = row.media?.mime?.split(";")[0];
+  if (row.file_path) {
+    const { data, error } = await db().storage.from(BUCKET).download(row.file_path);
+    if (error || !data) return null;
+    return { mime: mime || data.type, bytes: Buffer.from(await data.arrayBuffer()), name: row.media?.name };
+  }
+  if (row.wa_id.startsWith("nota-")) return null;
+  const file = await messageMedia(row.chat.jid, row.wa_id);
+  if (!file) return null;
+  const found = { bytes: file.bytes, mime: mime || file.mime, name: row.media?.name };
+  if (file.bytes.length <= MAX_FILE) {
+    const path = pathFor(row.chat_id, found.mime, found.name);
+    // Guardar é um favor para a próxima vez: se falhar, o arquivo abre igual.
+    await keep(path, file.bytes, found.mime).then(async () => {
+      const saved = unwrap(await db().from("crm_messages").update({ file_path: path }).eq("id", row.id).is("file_path", null).neq("kind", "apagada").select("id")) as Row[];
+      if (!saved.length) await db().storage.from(BUCKET).remove([path]);
+    }).catch((error) => console.warn("[crm] guardar arquivo:", error));
+  }
+  return found;
+}
+// Um de cada vez, para uma enxurrada de fotos não travar o servidor.
+let fileQueue: Promise<unknown> = Promise.resolve();
+const keepLater = (messageId: string) => { fileQueue = fileQueue.then(() => loadMedia(messageId)).catch((error) => console.warn("[crm] arquivo da mensagem:", error)); };
+
+const PHOTO_MS = 7 * 86_400_000;
+let photoQueue: Promise<unknown> = Promise.resolve();
+let photosWaiting = 0;
+/** A foto do contato. Nulo = não tem, não mostra, ou ainda não dá para saber. */
+export async function chatPhoto(chatId: string): Promise<{ mime: string; bytes: Buffer } | "depois" | null> {
+  const read = async () => unwrap(await db().from("crm_chats").select("id, jid, phone, photo_path, photo_at").eq("id", id(chatId, "a conversa")).maybeSingle()) as { id: string; jid: string; phone: string | null; photo_path: string | null; photo_at: string | null } | null;
+  const chat = await read();
+  if (!chat) return null;
+  const stored = async (path: string | null) => {
+    const file = path ? (await db().storage.from(BUCKET).download(path)).data : null;
+    return file ? { mime: file.type || "image/jpeg", bytes: Buffer.from(await file.arrayBuffer()) } : null;
+  };
+  if (chat.photo_at && Date.now() - Date.parse(chat.photo_at) < PHOTO_MS) return stored(chat.photo_path);
+  if (!whatsappLinked() || photosWaiting >= 12) return (await stored(chat.photo_path)) ?? "depois";
+  photosWaiting++;
+  const next = photoQueue.then(async () => {
+    const photo = await profilePhoto(chat.phone ?? chat.jid).catch(() => null);
+    const path = photo ? `fotos/${chat.id}` : null;
+    if (photo) {
+      const { error } = await db().storage.from(BUCKET).upload(path!, photo.bytes, { contentType: photo.mime, upsert: true });
+      if (error) throw new Error(error.message);
+    }
+    unwrap(await db().from("crm_chats").update({ photo_at: now(), photo_path: path ?? chat.photo_path }).eq("id", chat.id));
+    return photo ?? (await stored(chat.photo_path));
+  }).finally(() => { photosWaiting--; });
+  photoQueue = next.catch(() => undefined);
+  return next;
 }
 
 // ---------- Ligação com o número ----------
@@ -494,14 +812,15 @@ export async function receiveHook(event: { event?: unknown; data?: unknown } & R
     if ((event.instance as Row).id !== (await accountInstance())) return;
     message = readAccountMessage(event.type, event.data);
   } else {
-    if (event.event !== "Message" && event.event !== "SendMessage") return;
+    if (event.event !== "Message" && event.event !== "SendMessage" && event.event !== "Receipt") return;
     const flags = Object.fromEntries(["isStatus", "isReaction", "pollVote"].filter((key) => event[key]).map((key) => [key, event[key]]));
-    message = readMessage({ ...(event.data as Row), ...flags });
+    message = event.event === "Receipt" ? readReceipt(event.state, event.data) : readMessage({ ...(event.data as Row), ...flags });
   }
   if (!message) return;
   if ("change" in message) await changeMessage(message);
   else {
-    const { chat_id } = await storeMessage(message);
+    const { chat_id, id: added } = await storeMessage(message);
+    if (added && ["imagem", "video", "audio", "documento", "figurinha"].includes(message.kind) && (message.media?.size ?? 0) <= MAX_FILE) keepLater(added);
     if (message.ad && !message.mine) await queueAdLead(chat_id, message.ad, message.wa_id);
   }
   unwrap(await db().from("crm_settings").update({ hook_last_at: now() }).eq("id", 1));
