@@ -54,7 +54,7 @@ export function ProjectFiles({ project, canLink, base = "", request = sendReques
   if (view.state !== "pasta") return (
     <section className="mg-paper pf">
       <ManagementEmpty icon={HardDrive} title="Os arquivos deste projeto ainda não foram ligados" detail={canLink ? "Você liga em Configurações, uma vez só, e a equipe passa a abrir por aqui." : "Quando o drive do cliente for ligado, os arquivos aparecem aqui."} />
-      {canLink ? <div className="pf-again"><Link className="pc-manage" href={`${base}/configuracoes?aba=drive`}>Abrir Configurações</Link></div> : null}
+      {canLink ? <div className="pf-again"><Link className="pc-manage" href={`${base}/configuracoes?aba=integracoes`}>Abrir Configurações</Link></div> : null}
     </section>
   );
 const { drive, path, entries } = view;

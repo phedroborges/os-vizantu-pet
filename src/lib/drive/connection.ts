@@ -36,7 +36,7 @@ export async function accessToken() {
   const current = await readConnection();
   if (!current) throw new GoogleError("O Google Drive ainda não está ligado ao sistema.", 409);
   const pass = await renewPass(decryptSecret(current.secret));
-  if (pass === "caiu") throw new GoogleError("A conexão com o Google caiu. O dono da conta precisa conectar de novo em Configurações, na aba Google.", 409);
+  if (pass === "caiu") throw new GoogleError("A conexão com o Google caiu. O dono da conta precisa conectar de novo em Configurações, na aba Integrações.", 409);
   memory.googlePass = pass;
   return pass.value;
 }

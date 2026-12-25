@@ -34,6 +34,17 @@
 }
 
 /* Peças */
+/* Cada serviço das Integrações começa com a marca dele. */
+.pc-page .st-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  font-size: 19px;
+}
+.pl-surface + .st-brand {
+  margin-top: 34px;
+}
 .st-block {
   padding: clamp(18px, 1.7vw, 26px);
 }

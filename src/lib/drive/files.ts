@@ -7,7 +7,7 @@ export type DriveView =
   | { state: "sem-google" | "sem-drive" }
   | { state: "pasta"; drive: DrivePlace; path: DrivePlace[]; entries: DriveEntry[]; more?: boolean };
 
-/** O que a aba Google Drive das Configurações recebe. `linked` é projeto → drive. */
+/** O que a aba Integrações das Configurações recebe. `linked` é projeto → drive. */
 export type GoogleState = { ready: boolean; email?: string; connectedAt?: string; problem?: string; drives?: DrivePlace[]; linked?: Record<string, string> };
 
 export const FOLDER = "application/vnd.google-apps.folder";

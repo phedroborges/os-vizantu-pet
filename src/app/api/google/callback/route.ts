@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
   const agenda = use === "agenda";
   const auth = await requireUser(agenda ? rolesQueVeem("crm") : ["dono"]);
   if (isResponse(auth)) return auth;
-  const settings = (result: string) => home(`/configuracoes?aba=drive&google=${agenda ? "agenda-" : ""}${result}`);
+  const settings = (result: string) => home(`/configuracoes?aba=integracoes&google=${agenda ? "agenda-" : ""}${result}`);
   if (query.get("error")) return settings("cancelado");
   if (!code || !started) return settings("falhou");
   try {

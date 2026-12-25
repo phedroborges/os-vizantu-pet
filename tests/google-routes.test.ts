@@ -28,7 +28,7 @@ it("a ida guarda o segredo num cookie que a página não lê", async () => {
   expect(response.headers.get("set-cookie")).toMatch(/google-volta=drive\.estado\.prova\.Lw.*HttpOnly/i);
 });
 it("a volta só termina com o mesmo estado", async () => {
-  expect((await back("code=c&state=estado")).headers.get("location")).toBe("https://sistema.exemplo/configuracoes?aba=drive&google=ligado");
+  expect((await back("code=c&state=estado")).headers.get("location")).toBe("https://sistema.exemplo/configuracoes?aba=integracoes&google=ligado");
   expect(finish).toHaveBeenCalledWith("drive", "c", "prova");
   expect(drive).toHaveBeenCalledWith(grant);
   finish.mockClear();

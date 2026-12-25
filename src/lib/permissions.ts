@@ -118,7 +118,7 @@ export function apareceNoMenu(role: UserRole, area: AppArea): boolean {
   return podeVer(role, area) && !EM_CONFIGURACOES.includes(area) && !(area === "ranking" && rankingFicaNoPainel(role));
 }
 
-export type SettingsTab = "perfil" | "membros" | "conhecimento" | "ias" | "drive";
+export type SettingsTab = "perfil" | "membros" | "conhecimento" | "ias" | "integracoes";
 /** As abas de Configurações de cada cargo. Ligar uma IA ou o Google é do dono: abre o que é da empresa. */
 export function abasDeConfiguracoes(role: UserRole): SettingsTab[] {
   const abas: SettingsTab[] = ["perfil"];
@@ -126,7 +126,7 @@ export function abasDeConfiguracoes(role: UserRole): SettingsTab[] {
   if (podeVer(role, "conhecimento")) abas.push("conhecimento");
   if (role === "dono") abas.push("ias");
   // O Drive é do dono; a agenda do CRM, de quem usa o CRM.
-  if (role === "dono" || podeVer(role, "crm")) abas.push("drive");
+  if (role === "dono" || podeVer(role, "crm")) abas.push("integracoes");
   return abas;
 }
 
