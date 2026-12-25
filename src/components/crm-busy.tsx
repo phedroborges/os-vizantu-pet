@@ -23,10 +23,9 @@ export async function clashAfterMove({ data, me, members, request }: Pick<CrmToo
   return found.connected ? clashText(day, step.dueTime, step.kind, takenOn(day, found.busy, data.deals, { id: person, me }, step.id), nameOf({ members, me }, person), step.minutes) : "";
 }
 
-export function TakenHours({ deal, day, time, kind, step, minutes }: { /** Sem lead, vale a agenda de quem está usando. */ deal?: CrmDeal; day: string; time: string; kind: ActivityKind; /** O passo que está sendo mudado. */ step?: CrmActivity; minutes?: number }) {
+export function TakenHours({ deal, day, time, kind, step, minutes, except = step?.googleEventId }: { /** Sem lead, vale a agenda de quem está usando. */ deal?: CrmDeal; day: string; time: string; kind: ActivityKind; /** O passo que está sendo mudado. */ step?: CrmActivity; minutes?: number; /** O evento do Google que está sendo mudado. */ except?: string | null }) {
   const { data, request, members, me } = useCrm();
   const person = deal?.ownerId ?? me;
-  const except = step?.googleEventId;
   const key = `${person} ${day}`;
   const [answer, setAnswer] = useState<Busy & { key: string }>();
   useEffect(() => {

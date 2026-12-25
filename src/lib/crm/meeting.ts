@@ -1,4 +1,4 @@
-import { cancelMeeting, changeMeeting, createMeeting, type Made, type Meeting } from "../google/events";
+import { cancelMeeting, changeMeeting, createMeeting, shareWithTeam, type Edit, type Made, type Meeting } from "../google/events";
 import { validDate } from "../finance/calculations";
 import { unwrap } from "../storage";
 import { getSupabase } from "../supabase-client";
@@ -32,6 +32,21 @@ export function readOpenMeeting(body: Row): Meeting {
   if (!TIME.test(time)) fail("Escolha o horário.");
   return { title, day, time, ...readMeeting(body), weekly: body.weekly === true, team: body.team === true };
 }
+/** O que a pessoa mudou em um evento do Google. Só vem o que ela mexeu. */
+export function readEdit(body: Row): Edit {
+  const edit: Edit = {};
+  if (body.title !== undefined) edit.title = String(body.title).trim().slice(0, 160) || fail("Dê um nome para o evento.");
+  if (body.when && typeof body.when === "object") {
+    const { day, time, minutes } = body.when as Row;
+    if (day !== undefined && !validDate(String(day))) fail("Confira o dia.");
+    if (time && !TIME.test(String(time))) fail("Escolha o horário.");
+    // Um evento criado no Google pode durar mais de um dia.
+    if (time && (!Number.isInteger(minutes) || Number(minutes) < 5 || Number(minutes) > 20_160)) fail("Confira a duração.");
+    edit.when = { ...(day === undefined ? {} : { day: String(day) }), time: String(time ?? ""), minutes: Number(minutes) };
+  }
+  if (Array.isArray(body.guests)) edit.guests = { now: readMeeting({ guests: body.guests }).guests, before: readGuests(Array.isArray(body.before) ? body.before.join(",") : "").guests };
+  return edit;
+}
 
 const readStep = async (activityId: unknown) => (typeof activityId === "string" ? unwrap(await db().from("crm_activities").select("id, deal_id, minutes, guests, google_event_id, google_member_id").eq("id", activityId).maybeSingle()) as Step | null : null);
 
@@ -52,7 +67,7 @@ export async function saveStep(body: Row, memberId: string): Promise<Row> {
     if (!deal) return fail("Este lead não existe mais.");
     // Quem atende não é quem está marcando: entra como convidado.
     const attends = deal.owner_id && deal.owner_id !== (before?.memberId ?? memberId) ? (unwrap(await db().from("members").select("email").eq("id", deal.owner_id).maybeSingle()) as { email: string | null } | null)?.email?.toLowerCase() : undefined;
-    const meeting: Meeting = { title: `${title} · ${contactTitle(deal.contact as CrmContact)}`, day: String(body.dueOn), time: String(body.dueTime), minutes: minutes!, guests: [...new Set([...guests, ...(attends ? [attends] : [])])] };
+    const meeting: Meeting = { title: `${title} · ${contactTitle(deal.contact as CrmContact)}`, day: String(body.dueOn), time: String(body.dueTime), minutes: minutes!, guests: [...new Set([...guests, ...(attends ? [attends] : [])])], team: asked?.team === true };
     if (before) { made = await changeMeeting(before.memberId, before.id, meeting, old!.guests); home = before.memberId; }
     if (!made) { home = memberId; made = await createMeeting(memberId, meeting); fresh = true; }
     if (!deal.contact.email && guests.length === 1) unwrap(await db().from("crm_contacts").update({ email: guests[0] }).eq("id", deal.contact_id));
@@ -65,6 +80,8 @@ export async function saveStep(body: Row, memberId: string): Promise<Row> {
     if (made && fresh) await cancelMeeting(home, made.id).catch(() => undefined);
     throw error;
   }
+  // A reunião nova já nasce com a etiqueta. Só o dono compartilha, e só o que está na agenda dele.
+  if (made && !fresh && home === memberId && typeof asked?.team === "boolean") await shareWithTeam(home, made.id, asked.team);
   return { meetUrl: made?.meet ?? null };
 }
 export async function removeStep(body: Row, memberId: string): Promise<Row> {

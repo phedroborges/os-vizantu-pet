@@ -8,8 +8,8 @@ import { call, gone, passOf, readCalendar, refused, type CalendarRow } from "./c
 import { GoogleError } from "./oauth";
 
 // Os eventos da agenda principal da pessoa: ler para mostrar na Agenda do CRM e
-// criar as reuniões com link do Meet e convite. O sistema só escreve no evento que
-// ele mesmo criou, ou na descrição, quando o dono marca que a equipe toda vê.
+// criar as reuniões com link do Meet e convite. O sistema só muda um
+// evento quando a pessoa pede, na janela dele.
 
 const HOME = "calendars/primary/events";
 const ZONE = "America/Sao_Paulo";
@@ -143,24 +143,59 @@ export async function createMeeting(memberId: string, meeting: Meeting): Promise
   const later = await call(pass, at(event.id)).catch(() => null);
   return { id: event.id, meet: (later?.ok && (await later.json() as RawEvent).hangoutLink) || null };
 }
-/** Muda hora, nome e convidados. Vazio quando o evento foi apagado lá no Google. */
-export async function changeMeeting(memberId: string, id: string, meeting: Meeting, invitedBefore: string[]): Promise<Made | null> {
+const LOCKED = "Só quem criou o evento no Google pode mudar isso.";
+/** O que mudar em um evento. O que não veio fica como está lá. */
+export type Edit = {
+  title?: string;
+  /** Sem o dia, só troca a hora: é o que vale para todas as vezes de um evento que se repete. Sem a hora, só troca o dia. */
+  when?: { day?: string; time: string; minutes: number };
+  guests?: { now: string[]; /** Os que a pessoa viu na tela. Quem entrou direto no Google continua. */ before: string[] };
+};
+function newTimes({ start, end }: RawEvent, { day, time, minutes }: NonNullable<Edit["when"]>) {
+  if (start?.date && !time) {
+    const days = Math.round((Date.parse(end!.date!) - Date.parse(start.date)) / 86_400_000), first = day ?? start.date;
+    return first === start.date ? {} : { start: { date: first }, end: { date: addDays(first, days) } };
+  }
+  if (!time) throw new GoogleError("Escolha o horário.", 400);
+  const next = times({ day: day ?? start?.date ?? dayOf(start!.dateTime!), time, minutes });
+  if (start?.date) return { start: { ...next.start, date: null }, end: { ...next.end, date: null } };
+  const same = Date.parse(start!.dateTime!) === Date.parse(next.start.dateTime) && Date.parse(end!.dateTime!) === Date.parse(next.end.dateTime);
+  return same ? {} : next;
+}
+/** Muda um evento que já existe. Vazio quando ele foi apagado lá no Google. */
+export async function changeEvent(memberId: string, id: unknown, edit: Edit): Promise<Made | null> {
+  if (!isEvent(id)) throw new GoogleError("Este evento não existe mais.", 400);
   const pass = await passFor(memberId), found = await call(pass, at(id));
   if (gone(found)) return null;
   if (!found.ok) throw refused(found);
   const event = await found.json() as RawEvent;
   if (event.status === "cancelled") return null;
-  // Quem foi convidado direto no Google continua; as respostas também.
-  const now = event.attendees ?? [], has = (email: string) => now.some((guest) => guest.email?.toLowerCase() === email);
-  const attendees = [...now.filter((guest) => { const email = guest.email?.toLowerCase() ?? ""; return meeting.guests.includes(email) || !invitedBefore.includes(email); }), ...meeting.guests.filter((email) => !has(email)).map((email) => ({ email }))];
-  const answer = await call(pass, `${at(id)}?sendUpdates=all`, "PATCH", { summary: meeting.title, ...times(meeting), attendees });
+  const patch: Record<string, unknown> = edit.when ? newTimes(event, edit.when) : {};
+  if (edit.title && edit.title !== dropTag(event.summary)) {
+    patch.summary = edit.title;
+    // A etiqueta estava no nome antigo: passa para a descrição, e a equipe continua vendo.
+    if (hasTag(event) && !hasTag({ description: event.description })) patch.description = addTag(event.description);
+  }
+  if (edit.guests) {
+    const { now, before } = edit.guests, invited = event.attendees ?? [], mail = (guest: { email?: string }) => guest.email?.toLowerCase() ?? "";
+    // As respostas de quem fica continuam.
+    const staying = invited.filter((guest) => now.includes(mail(guest)) || !before.includes(mail(guest))), added = now.filter((email) => !invited.some((guest) => mail(guest) === email));
+    if (added.length || staying.length < invited.length) patch.attendees = [...staying, ...added.map((email) => ({ email }))];
+  }
+  if (!Object.keys(patch).length) return { id, meet: event.hangoutLink ?? null };
+  const answer = await call(pass, `${at(id)}?sendUpdates=all`, "PATCH", patch);
   if (gone(answer)) return null;
-  if (!answer.ok) throw refused(answer);
+  if (!answer.ok) throw answer.status === 403 ? new GoogleError(LOCKED, 403) : refused(answer);
+  kept.clear();
   return { id, meet: (await answer.json() as RawEvent).hangoutLink ?? event.hangoutLink ?? null };
 }
-export async function cancelMeeting(memberId: string, id: string): Promise<void> {
+/** Muda hora, nome e convidados da reunião de um lead. */
+export const changeMeeting = (memberId: string, id: string, { title, day, time, minutes, guests }: Meeting, invitedBefore: string[]) => changeEvent(memberId, id, { title, when: { day, time, minutes }, guests: { now: guests, before: invitedBefore } });
+export async function cancelMeeting(memberId: string, id: unknown): Promise<void> {
+  if (!isEvent(id)) throw new GoogleError("Este evento não existe mais.", 400);
   const answer = await call(await passFor(memberId), `${at(id)}?sendUpdates=all`, "DELETE");
-  if (!answer.ok && !gone(answer)) throw refused(answer);
+  if (!answer.ok && !gone(answer)) throw answer.status === 403 ? new GoogleError(LOCKED, 403) : refused(answer);
+  kept.clear();
 }
 
 /** Põe ou tira a etiqueta #vizantu. No que se repete, vale para todas as vezes. */
@@ -172,7 +207,7 @@ export async function shareWithTeam(memberId: string, id: unknown, on: boolean):
   const mark = async (event: RawEvent) => {
     if (hasTag(event) === on) return;
     const answer = await call(pass, `${at(event.id)}?sendUpdates=none`, "PATCH", on ? { description: addTag(event.description) } : { summary: dropTag(event.summary), description: dropTag(event.description) });
-    if (!answer.ok) throw answer.status === 403 ? new GoogleError("Só quem criou o evento no Google pode mudar isso.", 403) : refused(answer);
+    if (!answer.ok) throw answer.status === 403 ? new GoogleError(LOCKED, 403) : refused(answer);
   };
   await mark(await found.json() as RawEvent);
   // A vez que mudou de hora guarda a descrição dela à parte.

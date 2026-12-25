@@ -2,7 +2,7 @@
 // são inventados: nenhum existe e nada é enviado.
 import { isoDateInSaoPaulo, todayIso } from "@/lib/dates";
 import { addDays } from "@/lib/plan-schedule";
-import { funnelLabel } from "@/lib/crm/figures";
+import { contactTitle, funnelLabel, openActivities } from "@/lib/crm/figures";
 import { previewOf } from "@/lib/crm/message";
 import { channelInfo } from "@/lib/crm/origin";
 import { normalizePhone } from "@/lib/crm/phone";
@@ -11,7 +11,7 @@ import type { CrmReply, CrmScheduled } from "@/lib/crm/types";
 import type { CrmFiles, CrmMember } from "@/components/crm-context";
 import type { SendRequest } from "@/lib/send-request";
 import { USUARIO } from "../previa/mock";
-import { demoAgenda, demoMeet } from "./demo-agenda";
+import { demoAgenda, demoMeet, demoShare } from "./demo-agenda";
 import { DEMO_AUDIO, DEMO_IMAGE, DEMO_VIDEO, demoFace } from "./demo-media";
 import { readDemo, writeDemo } from "./demo-store";
 
@@ -175,7 +175,7 @@ export const crmRequest: SendRequest = async (url, init) => {
   const { pathname, searchParams } = new URL(url, "http://previa");
   const link = (): WhatsappLink => ({ configured: true, online: true, number: "5564900000099", name: "Vizantu (prévia)", receiving: state.receiving, since: past(10), lastAt: past(0), taken: false });
 
-  const agenda = demoAgenda(pathname, searchParams, post, body);
+  const agenda = demoAgenda(pathname, searchParams, post, body, state.data.deals.flatMap((deal) => openActivities(deal).flatMap((step) => (step.googleEventId && step.dueTime ? [{ id: step.googleEventId, title: `${step.title} · ${contactTitle(deal.contact)}`, day: step.dueOn, time: step.dueTime, minutes: step.minutes ?? 60, guests: step.guests ?? [] }] : []))));
   if (agenda) return agenda;
   if (pathname === "/api/crm/whatsapp") { if (post) state.receiving = body.action !== "desligar"; return ok(link()); }
   if (pathname === "/api/crm/conversas") {
@@ -314,6 +314,7 @@ export const crmRequest: SendRequest = async (url, init) => {
       const invite = body.kind === "reuniao" && body.dueTime && (body.meeting ? body.meeting.invite : old?.googleEventId);
       const eventId = invite ? old?.googleEventId ?? uid() : null;
       Object.assign(values, { minutes: body.kind === "reuniao" ? body.meeting?.minutes ?? old?.minutes ?? 60 : null, guests: body.kind === "reuniao" ? body.meeting?.guests ?? old?.guests ?? [] : [], googleEventId: eventId, googleMemberId: eventId && "m1", meetUrl: eventId && demoMeet(eventId) });
+      if (eventId && typeof body.meeting?.team === "boolean") demoShare(eventId, body.meeting.team);
       if (old) Object.assign(old, values); else deal!.activities.push({ id: uid(), dealId: deal!.id, doneAt: null, ...values });
       return ok();
     }

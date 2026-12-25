@@ -3,7 +3,7 @@
 // equipe, e o da equipe antes do pessoal.
 
 export type DayKind = "crm" | "equipe" | "pessoal";
-const LINES = [10, 5, 1];
+const LINES = [10, 6, 2];
 
 /** Os que aparecem, na ordem em que vieram, e quantos ficaram de fora. */
 export function fitDay<T>(list: T[], kindOf: (item: T) => DayKind): { shown: T[]; more: number } {

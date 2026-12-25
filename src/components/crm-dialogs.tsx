@@ -1,14 +1,15 @@
 "use client";
-import { CalendarDays, Clock } from "lucide-react";
+import { CalendarDays, ChevronRight, Clock } from "lucide-react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { TakenHours } from "@/components/crm-busy";
+import { CompletionMark } from "@/components/project-controls";
 import { useCrm } from "@/components/crm-context";
-import { InviteSwitch, MeetingFields, useMeetings, wrongGuest } from "@/components/crm-meeting";
-import { ChannelMark, KindIcon, kindColor } from "@/components/crm-icons";
+import { EventLinks, InviteSwitch, MeetingFields, RemoveButton, SwitchLine, useMeetings, wrongGuest } from "@/components/crm-meeting";
+import { ChannelMark, KindIcon, kindColor, kindLabel } from "@/components/crm-icons";
 import { ChannelChoice, dayWord, Field, LeadPhoto, MoneyInput, moneyText, OwnerChoice, Picks, SERVICES, ServiceChoice, StageChoice, TagChips, TagMenu } from "@/components/crm-parts";
 import { TaskDatePicker } from "@/components/task-options";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { readGuests } from "@/lib/crm/agenda";
+import { readGuests, type AgendaEvent } from "@/lib/crm/agenda";
 import { ACTIVITIES, centsFrom, contactTitle, funnelStages, suggestions } from "@/lib/crm/figures";
 import { MONTHS } from "@/lib/crm/options";
 import { channelInfo } from "@/lib/crm/origin";
@@ -196,8 +197,9 @@ export function HourPick({ value, choose, empty }: { value: string; choose: (tim
 }
 
 const PLAIN: Record<CrmActivity["kind"], string> = { whatsapp: "Mandar mensagem", ligacao: "Ligar", reuniao: "Reunião", email: "Mandar e-mail", tarefa: "" };
-export function ActivityDialog({ deal, activity, day: startDay, title: startTitle, close }: { deal: CrmDeal; activity?: CrmActivity; day?: string; title?: string; close: () => void }) {
-  const { act, today, data, say } = useCrm();
+type StepProps = { deal: CrmDeal; activity?: CrmActivity; day?: string; title?: string; close: () => void; /** Aberto pela Agenda: o evento dele no Google. */ event?: AgendaEvent; changed?: () => void; /** Ir para o lead. Na barra do próprio lead não aparece. */ visit?: () => void };
+export function ActivityDialog({ deal, activity, day: startDay, title: startTitle, close, event, changed, visit }: StepProps) {
+  const { act, today, data, full, say } = useCrm();
   const [kind, setKind] = useState(activity?.kind ?? (startTitle ? "tarefa" : "whatsapp"));
   const [title, setTitle] = useState(activity?.title ?? startTitle ?? "");
   const [day, setDay] = useState(activity?.dueOn ?? startDay ?? addDays(today, 1));
@@ -210,26 +212,41 @@ export function ActivityDialog({ deal, activity, day: startDay, title: startTitl
   const [invite, setInvite] = useState(inGoogle || !activity?.dueTime);
   // Sem poder mexer no Google daqui, a reunião que já está lá continua lá.
   const invites = meeting && Boolean(time) && (can ? invite : inGoogle);
-  const ideas = [...suggestions(data.stages.find((stage) => stage.id === deal.stageId)), { kind: "whatsapp" as const, title: "Retomar a conversa" }, { kind: "reuniao" as const, title: "Reunião de apresentação" }, { kind: "ligacao" as const, title: "Ligar" }];
+  // Vazio enquanto ninguém mexeu: o evento pode chegar do Google com a janela já aberta.
+  const [team, setTeam] = useState<boolean>();
+  const shares = full && can === true && invites && (!inGoogle || Boolean(event?.editable));
+  const stage = data.stages.find((item) => item.id === deal.stageId);
+  const ideas = [...suggestions(stage), { kind: "whatsapp" as const, title: "Retomar a conversa" }, { kind: "reuniao" as const, title: "Reunião de apresentação" }, { kind: "ligacao" as const, title: "Ligar" }];
   const fits = [...new Set(ideas.filter((item) => item.kind === kind).map((item) => item.title))];
   async function submit() {
     if (!title.trim() && !PLAIN[kind]) return "Escreva o que precisa ser feito.";
     const wrong = meeting && wrongGuest(guests);
     if (wrong) return wrong;
     const list = readGuests(guests).guests;
-    const result = await act({ action: "atividade", activityId: activity?.id, dealId: deal.id, kind, title: title.trim() || PLAIN[kind], dueOn: day, dueTime: time || null, ...(meeting ? { meeting: { minutes, guests: list, invite: invites } } : {}) });
+    const result = await act({ action: "atividade", activityId: activity?.id, dealId: deal.id, kind, title: title.trim() || PLAIN[kind], dueOn: day, dueTime: time || null, ...(meeting ? { meeting: { minutes, guests: list, invite: invites, ...(shares && team !== undefined && team !== Boolean(event?.team) ? { team } : {}) } } : {}) });
     if (result.error) return result.error;
+    changed?.();
     if (invites && !inGoogle) say(list.length ? "Reunião marcada e convite enviado" : "Reunião marcada com link do Meet");
     close();
   }
+  async function finish(body: Record<string, unknown>, done: string, undo?: () => void) {
+    const { error } = await act(body);
+    if (error) return say(error);
+    say(done, undo);
+    changed?.();
+    close();
+  }
   return (
-    <Shell title={activity ? "Mudar próximo passo" : "Próximo passo"} intro={contactTitle(deal.contact)} action={invites && !inGoogle && guests.trim() ? "Salvar e convidar" : "Salvar"} close={close} submit={submit} size={720}>
+    <Shell title={!activity ? "Próximo passo" : visit ? kindLabel(activity.kind) : "Mudar próximo passo"} intro={visit ? undefined : contactTitle(deal.contact)} action={invites && !inGoogle && guests.trim() ? "Salvar e convidar" : "Salvar"} close={close} submit={submit} size={720}
+      foot={activity ? <div className="crm-stepfoot"><RemoveButton sure={inGoogle && activity.guests?.length ? "Apagar e avisar os convidados" : "Apagar mesmo"} remove={() => finish({ action: "apagarAtividade", activityId: activity.id }, "Apagado")} /><button type="button" className="pl-text" onClick={() => void finish({ action: "concluir", activityId: activity.id }, "Feito", () => void act({ action: "concluir", activityId: activity.id, done: false }))}><CompletionMark done={false} filled /> Concluir</button></div> : null}>
+      {visit ? <button type="button" className="crm-evlead" onClick={visit}><LeadPhoto deal={deal} size={36} /><span className="crm-evname"><strong>{contactTitle(deal.contact)}</strong><small>{stage?.name}</small></span><b>Ver lead</b><ChevronRight size={16} /></button> : null}
+      <EventLinks meet={activity?.meetUrl} link={event?.link} />
       <div className="ct-cells">
         <Field label="Tipo" wide>{() => <Picks label="Tipo" value={kind} choose={(next) => { if (fits.includes(title)) setTitle(""); setKind(next); }} options={ACTIVITIES.map((item) => ({ ...item, icon: <KindIcon kind={item.id} size={15} />, look: kindColor(item.id) }))} />}</Field>
         <Field label="O que fazer" wide>{(id) => <>{fits.length ? <Picks label="Sugestões" value={title} choose={setTitle} options={fits.map((item) => ({ id: item, label: item }))} /> : null}<input id={id} className="vz-input" maxLength={160} placeholder={PLAIN[kind] ? "Ou escreva outro" : "Ex.: preparar a proposta"} value={title} onChange={(event) => setTitle(event.target.value)} /></>}</Field>
         <Field label="Dia" wide>{() => <DayPick title="Dia" value={day} choose={setDay} days={nextDays(today)} />}</Field>
         <Field label="Horário" wide>{() => <><HourPick value={time} choose={setTime} empty="Sem hora" /><TakenHours deal={deal} day={day} time={time} kind={kind} step={activity} minutes={minutes} /></>}</Field>
-        {meeting ? <MeetingFields minutes={minutes} setMinutes={setMinutes} guests={guests} setGuests={setGuests} can={can} client>{can ? <InviteSwitch time={time} guests={guests} checked={invite} change={setInvite} /> : null}</MeetingFields> : null}
+        {meeting ? <MeetingFields minutes={minutes} setMinutes={setMinutes} guests={guests} setGuests={setGuests} can={can} client>{can ? <InviteSwitch time={time} guests={guests} checked={invite} change={setInvite} made={inGoogle} /> : null}{shares ? <SwitchLine label="Toda a equipe vê" hint="Aparece na Agenda do CRM de todos." checked={team ?? Boolean(event?.team)} change={setTeam} /> : null}</MeetingFields> : null}
       </div>
     </Shell>
   );

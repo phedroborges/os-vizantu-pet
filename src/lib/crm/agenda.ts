@@ -8,13 +8,13 @@ import type { Span } from "./busy";
 export type Guest = { email: string; answer: "sim" | "nao" | "talvez" | "espera" };
 export type AgendaEvent = {
   id: string; /** O evento que se repete, de onde este veio. */ series?: string; uid: string; title: string; from: string; to: string; allDay: boolean;
-  meet?: string; link?: string; guests: Guest[]; /** Aparece para todos. */ team: boolean; /** Está na agenda de quem está vendo. */ mine: boolean;
+  meet?: string; link?: string; guests: Guest[]; /** Aparece para todos. */ team: boolean; /** Está na agenda de quem está vendo. */ mine: boolean; /** Foi criado por ela: dá para mudar daqui. */ editable: boolean;
 };
 export type AgendaAnswer = { connected: boolean; events: AgendaEvent[]; /** Falta a permissão de ver os eventos. */ reconnect?: boolean; failed?: boolean; /** Uma reunião do CRM mudou de hora lá no Google. */ moved?: boolean };
 
 type Moment = { date?: string; dateTime?: string };
 export type RawEvent = {
-  id: string; iCalUID?: string; recurringEventId?: string; status?: string; eventType?: string; transparency?: string; summary?: string; description?: string; htmlLink?: string; hangoutLink?: string;
+  id: string; iCalUID?: string; recurringEventId?: string; status?: string; eventType?: string; transparency?: string; summary?: string; description?: string; htmlLink?: string; hangoutLink?: string; organizer?: { self?: boolean };
   start?: Moment; end?: Moment; attendees?: { email?: string; responseStatus?: string; self?: boolean; resource?: boolean }[];
 };
 const TAG = /(^|[^\p{L}\p{N}_#])#vizantu(?![\p{L}\p{N}_-])/iu;
@@ -32,10 +32,11 @@ export function readEvent(raw: RawEvent): AgendaEvent | null {
   return {
     id: raw.id, series: raw.recurringEventId, uid: raw.iCalUID ?? raw.id, title: dropTag(raw.summary) || "Sem título", from: instant(raw.start!), to: instant(raw.end!), allDay: Boolean(raw.start!.date), meet: raw.hangoutLink, link: raw.htmlLink,
     guests: (raw.attendees ?? []).flatMap((guest) => (guest.self || guest.resource || !guest.email ? [] : [{ email: guest.email, answer: ANSWER[guest.responseStatus ?? ""] ?? "espera" }])), team: hasTag(raw), mine: true,
+    editable: raw.organizer?.self !== false && (raw.eventType ?? "default") === "default",
   };
 }
 /** O que o resto da equipe vê de um evento do dono: sem convidados e sem o link do Google. */
-export const forTeam = ({ id, series, uid, title, from, to, allDay, meet }: AgendaEvent): AgendaEvent => ({ id, series, uid, title, from, to, allDay, meet, guests: [], team: true, mine: false });
+export const forTeam = ({ id, series, uid, title, from, to, allDay, meet }: AgendaEvent): AgendaEvent => ({ id, series, uid, title, from, to, allDay, meet, guests: [], team: true, mine: false, editable: false });
 /** As horas que o evento ocupa. O marcado como "livre" no Google não ocupa. */
 export const busyOf = (list: RawEvent[]): Span[] => list.flatMap((raw) => (counts(raw) && raw.transparency !== "transparent" ? [{ from: instant(raw.start!), to: instant(raw.end!) }] : []));
 

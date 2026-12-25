@@ -79,6 +79,44 @@ it("marcar para a equipe vale também para a vez que mudou de hora, e desmarcar 
   expect([store.serie_2.description, hasTag(store.serie)]).toEqual(["Pauta", false]);
   expect(sent.every(({ url }) => url.searchParams.get("sendUpdates") === "none")).toBe(true);
 });
+it("mudar um evento só manda o que mudou, e a etiqueta no nome não se perde", async () => {
+  const guests = [{ email: "ana@x.com", responseStatus: "accepted" }, { email: "socio@x.com" }];
+  store = { cafe: event("cafe", "09:00", { summary: "Café #vizantu", attendees: guests }) };
+  const { changeEvent } = await events();
+  await changeEvent(OWNER, "cafe", { title: "Café", when: { day: "2026-12-29", time: "09:00", minutes: 45 }, guests: { now: ["ana@x.com"], before: ["ana@x.com"] } });
+  expect(sent).toEqual([]);
+  await changeEvent(OWNER, "cafe", { title: "Café com visão", guests: { now: ["bia@x.com"], before: ["ana@x.com"] } });
+  expect(sent[0].body).toEqual({ summary: "Café com visão", description: "#vizantu", attendees: [{ email: "socio@x.com" }, { email: "bia@x.com" }] });
+  expect(await changeEvent(OWNER, "sumiu", { title: "x" })).toBeNull();
+});
+it("todas as vezes: troca a hora e guarda o dia em que a série começou; o de dia inteiro guarda a duração", async () => {
+  store = { serie: event("serie", "10:00"), viagem: { id: "viagem", start: { date: "2026-12-30" }, end: { date: "2027-01-02" } } };
+  const { changeEvent } = await events();
+  await changeEvent(OWNER, "serie", { when: { time: "14:00", minutes: 30 } });
+  expect(sent[0].body).toMatchObject({ start: { dateTime: "2026-12-29T17:00:00.000Z" }, end: { dateTime: "2026-12-29T17:30:00.000Z" } });
+  await changeEvent(OWNER, "viagem", { when: { day: "2027-01-05", time: "", minutes: 0 } });
+  expect(sent[1].body).toEqual({ start: { date: "2027-01-05" }, end: { date: "2027-01-08" } });
+});
+it("só quem criou muda pela janela", () => {
+  expect([{}, { organizer: { self: true } }, { organizer: { self: false } }, { eventType: "focusTime" }].map((more) => readEvent({ ...event("a", "09:00"), ...more })!.editable)).toEqual([true, true, false, false]);
+});
+it("lê o que veio da janela e recusa o que está errado", async () => {
+  const { readEdit } = await meeting();
+  expect(readEdit({ title: " Café ", when: { time: "09:00", minutes: 45 }, guests: ["Ana@x.com"], before: [] })).toEqual({ title: "Café", when: { time: "09:00", minutes: 45 }, guests: { now: ["ana@x.com"], before: [] } });
+  expect(readEdit({ team: true })).toEqual({});
+  for (const wrong of [{ title: " " }, { when: { day: "2026-13-01", time: "09:00", minutes: 45 } }, { when: { time: "25:00", minutes: 45 } }, { when: { time: "09:00", minutes: 1 } }, { guests: ["ana@"] }]) expect(() => readEdit(wrong)).toThrow();
+});
+it("a reunião do lead também pode ser da equipe, criando ou depois", async () => {
+  const { saveStep } = await meeting(), invite = { minutes: 60, guests: [], invite: true };
+  await saveStep({ ...step, meeting: { ...invite, team: true } }, OWNER);
+  expect(sent[0].body.description).toBe("#vizantu");
+  tables.crm_activities = [{ id: "a1", deal_id: "d1", minutes: 45, guests: [], google_event_id: "reuniao", google_member_id: OWNER }];
+  store = { reuniao: event("reuniao", "09:00") };
+  await saveStep({ ...step, activityId: "a1", meeting: { ...invite, team: true } }, OWNER);
+  expect(hasTag(store.reuniao)).toBe(true);
+  await saveStep({ ...step, activityId: "a1", meeting: invite }, OWNER);
+  expect(hasTag(store.reuniao)).toBe(true);
+});
 it("reunião da semana sai com link, convite e etiqueta", async () => {
   const { createMeeting } = await events();
   expect(await createMeeting(OWNER, { title: "Café com visão", day: "2026-12-30", time: "09:00", minutes: 45, guests: ["ana@x.com"], weekly: true, team: true })).toEqual({ id: "novo", meet: "https://meet.google.com/abc" });
@@ -102,7 +140,10 @@ it("arrastar muda o evento e guarda as respostas; tirar o convite cancela", asyn
   store = { reuniao: event("reuniao", "09:00", { attendees: [{ email: "sofia@x.com", responseStatus: "accepted" }, { email: "socio@x.com" }] }) };
   const { saveStep } = await meeting();
   await saveStep({ ...step, activityId: "a1" }, OWNER);
-  expect(sent[0]).toMatchObject({ method: "PATCH", body: { start: { dateTime: "2026-12-30T17:00:00.000Z" }, end: { dateTime: "2026-12-30T17:45:00.000Z" }, attendees: [{ email: "sofia@x.com", responseStatus: "accepted" }, { email: "socio@x.com" }] } });
+  expect(sent[0]).toMatchObject({ method: "PATCH", body: { start: { dateTime: "2026-12-30T17:00:00.000Z" }, end: { dateTime: "2026-12-30T17:45:00.000Z" }, }  });
+  // Só vai o que mudou: os convidados e as respostas ficam como estão lá.
+  expect(Object.keys(sent[0].body)).toEqual(["start", "end", "summary"]);
+  expect(store.reuniao.attendees).toHaveLength(2);
   await saveStep({ ...step, activityId: "a1", kind: "ligacao" }, OWNER);
   expect(sent.at(-1)!.method).toBe("DELETE");
   expect(saved.mock.calls.at(-1)![2]).toMatchObject({ google_event_id: null, guests: [] });

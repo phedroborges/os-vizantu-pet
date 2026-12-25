@@ -3641,10 +3641,35 @@ label.crm-fact {
   border: 1px solid var(--rule);
   border-radius: 17px;
 }
-.crm-agenda .vz-cal-card {
+/* A altura é a do conteúdo: sem vazio entre o nome e a hora. */
+.os-tasks.crm-agenda .task-calendar .vz-cal-card {
   width: 100%;
+  height: auto;
+  min-height: 0;
   text-align: left;
   cursor: grab;
+}
+.crm-agenda .vz-cal-card .calendar-badges {
+  flex-wrap: nowrap;
+  margin-top: 2px;
+}
+.crm-agenda .calendar-badges .vz-minitag:first-child {
+  min-width: 0;
+}
+.crm-agenda .calendar-badges .vz-minitag--outline {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+/* Dia estreito: só a hora de começar, para o tipo não ficar cortado. */
+@container (min-width: 901px) and (max-width: 1250px) {
+  .crm-until {
+    display: none;
+  }
+}
+.crm-agenda .calendar-badges > svg {
+  flex: none;
+  margin-left: auto;
+  color: var(--accent);
 }
 .crm-agenda .task-cal-project .avatar {
   flex: none;
@@ -3742,7 +3767,7 @@ label.crm-fact {
 .crm-gevent > p {
   margin: 0;
 }
-.crm-gevent > ul {
+.crm-guests {
   display: grid;
   gap: 8px;
   max-height: 200px;
@@ -3752,27 +3777,76 @@ label.crm-fact {
   list-style: none;
   font-size: 13px;
 }
-.crm-gevent li {
+.crm-guests li {
   display: flex;
   justify-content: space-between;
   gap: 14px;
 }
-.crm-gevent li > span {
+.crm-guests li > span {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.crm-gevent li > small {
+.crm-guests li > small {
   flex: none;
   color: var(--quiet);
 }
-.crm-gevent li > small[data-answer="sim"] {
+.crm-guests li > small[data-answer="sim"] {
   color: var(--vz-green-ink);
 }
-.crm-gevent li > small[data-answer="nao"] {
+.crm-guests li > small[data-answer="nao"] {
   color: var(--vz-red-ink);
 }
-.crm-gevent > .pl-actions {
+.crm-evlinks {
   flex-wrap: wrap;
+}
+/* O lead do compromisso: uma linha que leva até ele. */
+.crm-evlead {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+.crm-evlead > .crm-evname {
+  flex: 1;
+  min-width: 0;
+}
+.crm-evlead :is(strong, small) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.crm-evlead small {
+  color: var(--quiet);
+  font-size: 12.5px;
+}
+.crm-evlead > b {
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 500;
+}
+.crm-evlead > svg {
+  flex: none;
+  color: var(--accent);
+}
+.crm-stepfoot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+/* Salvar fica sempre à vista, mesmo quando a janela é maior que a tela. */
+.pl-dialog.crm-dialog > form > footer {
+  position: sticky;
+  z-index: 1;
+  bottom: -26px;
+  margin-bottom: -26px;
+  padding: 16px 0;
+  background: var(--vz-panel);
+}
+.crm-dialog footer:has(> .crm-stepfoot, > .pl-text) > :first-child {
+  margin-right: auto;
 }
 .crm-meetlinks {
   display: inline-flex;

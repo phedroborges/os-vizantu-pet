@@ -12,8 +12,9 @@ it("cabendo, mostra tudo na ordem da hora", () => {
   expect(fit([])).toEqual(["", 0]);
 });
 it("não cabendo, o CRM fica primeiro, depois a equipe, e o resto vira número", () => {
-  expect(fit(day("pessoal", "crm", "pessoal", "crm"))).toEqual(["crm1 crm3", 2]);
+  expect(fit(day("pessoal", "crm", "pessoal", "crm"))).toEqual(["pessoal0 crm1 pessoal2 crm3", 0]);
+  expect(fit(day("pessoal", "crm", "pessoal", "crm", "pessoal"))).toEqual(["pessoal0 crm1 crm3", 2]);
   expect(fit(day("crm", "crm", "crm"))).toEqual(["crm0 crm1", 1]);
-  expect(fit(day("crm", ...many(5), "equipe"))).toEqual(["crm0 pessoal1 pessoal2 pessoal3 equipe6", 2]);
+  expect(fit(day("crm", ...many(6), "equipe"))).toEqual(["crm0 pessoal1 pessoal2 pessoal3 pessoal4 equipe7", 2]);
   expect(fit(day(...many(11)))[1]).toBe(2);
 });

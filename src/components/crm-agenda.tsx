@@ -6,6 +6,7 @@ import { CompletionMark } from "@/components/project-controls";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clashAfterMove } from "@/components/crm-busy";
 import { useCrm } from "@/components/crm-context";
+import { ActivityDialog } from "@/components/crm-dialogs";
 import { KindIcon, KindMark, kindLabel } from "@/components/crm-icons";
 import { EventDialog, eventHours, GoogleNotice, MeetingDialog, useGoogleEvents } from "@/components/crm-meeting";
 import { clock, dealWorth, LeadPhoto, Owner, stepWhen } from "@/components/crm-parts";
@@ -15,17 +16,20 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Button, Count, IconButton } from "@/components/vz";
 import { daysOf, type AgendaEvent } from "@/lib/crm/agenda";
 import { fitDay } from "@/lib/crm/agenda-day";
+import { stepMinutes } from "@/lib/crm/busy";
 import { contactTitle, openActivities } from "@/lib/crm/figures";
 import type { ActivityKind, CrmActivity, CrmDeal, CrmScheduled } from "@/lib/crm/types";
 import { currentMonthKey, isoDateInSaoPaulo, monthLabel, moveMonth } from "@/lib/dates";
 import { responseError } from "@/lib/request-error";
 import { jsonBody } from "@/lib/send-request";
 
-type Item = { id: string; day: string; time: string; title: string; label: string; icon: ReactNode; tone: string; deal?: CrmDeal; who: string; late: boolean } & ({ type: "passo"; step: CrmActivity } | { type: "mensagem"; message: CrmScheduled } | { type: "venda" } | { type: "google"; event: AgendaEvent });
+type Item = { id: string; day: string; time: string; title: string; label: string; icon: ReactNode; tone: string; deal?: CrmDeal; who: string; late: boolean; /** A que horas a reunião termina, e se a equipe toda vê. */ until?: string; team?: boolean } & ({ type: "passo"; step: CrmActivity } | { type: "mensagem"; message: CrmScheduled } | { type: "venda" } | { type: "google"; event: AgendaEvent });
 const TONES: Record<ActivityKind, string> = { whatsapp: "green", ligacao: "blue", reuniao: "violet", email: "amber", tarefa: "slate" };
 const WEEK = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const VIEWS = [{ id: "tudo", label: "Tudo" }, { id: "passo", label: "Próximos passos" }, { id: "mensagem", label: "Mensagens" }, { id: "venda", label: "Vendas previstas" }, { id: "google", label: "Google Agenda" }] as const;
 
+/** Só a reunião tem hora de terminar. */
+const stepEnd = ({ kind, dueOn, dueTime, minutes }: CrmActivity) => (kind === "reuniao" && dueTime ? clock(new Date(Date.parse(`${dueOn}T${dueTime}:00-03:00`) + stepMinutes(kind, minutes) * 60_000).toISOString()) : undefined);
 const gone = (date: Date) => date.getTime() < Date.now();
 
 export function CrmAgenda() {
@@ -39,6 +43,7 @@ export function CrmAgenda() {
   const [adding, setAdding] = useState("");
   const [todayClick, goToday] = useState(0);
   const [event, setEvent] = useState<AgendaEvent | null>(null);
+  const [opened, setOpened] = useState<{ deal: CrmDeal; step: CrmActivity } | null>(null);
   const [meeting, setMeeting] = useState<{ day?: string } | null>(null);
   // As reuniões que o CRM já mostra: o evento delas no Google não aparece duas vezes.
   const known = useMemo(() => data.deals.flatMap((deal) => deal.activities.flatMap((step) => step.googleEventId ?? [])).sort().join(" "), [data.deals]);
@@ -47,7 +52,8 @@ export function CrmAgenda() {
   const open = data.deals.filter((deal) => deal.status === "aberto" && (!mine || deal.ownerId === me));
   const items = useMemo(() => {
     const deals = data.deals.filter((deal) => !mine || deal.ownerId === me);
-    const list: Item[] = deals.flatMap((deal) => openActivities(deal).map((step): Item => ({ type: "passo", id: step.id, step, day: step.dueOn, time: step.dueTime ?? "", title: step.title, label: kindLabel(step.kind), icon: <KindIcon kind={step.kind} size={10} />, tone: TONES[step.kind], deal, who: contactTitle(deal.contact), late: step.dueOn < today })));
+    const shared = new Set(answer?.events.flatMap((item) => (item.team ? item.id : [])));
+    const list: Item[] = deals.flatMap((deal) => openActivities(deal).map((step): Item => ({ type: "passo", id: step.id, step, day: step.dueOn, time: step.dueTime ?? "", title: step.title, label: kindLabel(step.kind), icon: <KindIcon kind={step.kind} size={10} />, tone: TONES[step.kind], deal, who: contactTitle(deal.contact), late: step.dueOn < today, until: stepEnd(step), team: Boolean(step.googleEventId && shared.has(step.googleEventId)) })));
     for (const message of data.scheduled) {
       const deal = data.deals.find((item) => item.chat?.id === message.chatId);
       if (mine && deal?.ownerId !== me) continue;
@@ -68,7 +74,12 @@ export function CrmAgenda() {
     if (panel) panel.scrollTop = focus && grid ? focus.getBoundingClientRect().top - grid.getBoundingClientRect().top : 0;
   }, [month, todayClick]);
 
-  const show = (item: Item) => (item.type === "google" ? setEvent(item.event) : item.type === "mensagem" ? talk(item.message.chatId) : item.deal && peek(item.deal.id));
+  // Clicar abre o próprio compromisso, para mudar. O lead fica a um clique, dentro dele.
+  function showEvent(found: AgendaEvent) {
+    for (const deal of data.deals) for (const step of openActivities(deal)) if (step.googleEventId === found.id) return setOpened({ deal, step });
+    setEvent(found);
+  }
+  const show = (item: Item) => (item.type === "google" ? showEvent(item.event) : item.type === "passo" ? setOpened({ deal: item.deal!, step: item.step }) : item.type === "mensagem" ? talk(item.message.chatId) : item.deal && peek(item.deal.id));
   async function move(item: Item, day: string) {
     if (item.day === day || item.type === "google") return;
     if (item.type === "mensagem") {
@@ -144,7 +155,7 @@ export function CrmAgenda() {
                       <span className="task-cal-project">{item.deal ? <LeadPhoto deal={item.deal} size={18} /> : null}<b>{item.who}</b>{item.deal?.ownerId ? <span className="calendar-card-avatar"><Owner id={item.deal.ownerId} size={19} /></span> : null}</span>
                       {item.late ? <span className="calendar-late-mark" title="Em atraso">Em atraso</span> : null}
                       <span className="vz-cal-card__title">{item.title}</span>
-                      <div className="calendar-badges"><span className={`vz-minitag vz-minitag--${item.tone}`}>{item.icon}{item.label}</span>{item.time ? <span className="vz-minitag vz-minitag--outline">{item.time}</span> : null}</div>
+                      <div className="calendar-badges"><span className={`vz-minitag vz-minitag--${item.tone}`}>{item.icon}{item.label}</span>{item.time ? <span className="vz-minitag vz-minitag--outline">{item.time}{item.until ? <span className="crm-until">–{item.until}</span> : null}</span> : null}{item.team ? <UsersRound size={13} aria-label="Toda a equipe vê" /> : null}</div>
                     </button>
                   ))}
                   {more ? (
@@ -161,6 +172,7 @@ export function CrmAgenda() {
         <div className="vz-cal__legend">{[["green", "WhatsApp"], ["blue", "Ligação"], ["violet", "Reunião"], ["amber", "E-mail e venda prevista"], ["slate", "Tarefa"]].map(([tone, label]) => <span key={tone}><i className={`vz-dot vz-dot--${tone}`} />{label}</span>)}{answer?.connected ? <span><i className="crm-gring" />Seu Google</span> : null}<span className="crm-gteam"><UsersRound size={13} />Toda a equipe</span></div>
       </section>
       {event ? <EventDialog key={event.id} event={event} close={() => setEvent(null)} changed={refresh} /> : null}
+      {opened ? <ActivityDialog key={opened.step.id} deal={opened.deal} activity={opened.step} event={answer?.events.find((item) => item.id === opened.step.googleEventId)} close={() => setOpened(null)} changed={refresh} visit={() => { setOpened(null); peek(opened.deal.id); }} /> : null}
       {meeting ? <MeetingDialog day={meeting.day} close={() => setMeeting(null)} done={() => { setMeeting(null); refresh(); }} /> : null}
     </div>
   );
