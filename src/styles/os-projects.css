@@ -919,12 +919,13 @@
   max-width: 100%;
   border-radius: 10px;
 }
-.pc-report table {
+/* O calendário do filtro também é uma tabela, mas tem o desenho dele. */
+.pc-report table:where(:not(.rdp-month_grid)) {
   width: 100%;
   text-align: left;
   margin: 12px 0;
 }
-.pc-report :is(td, th) {
+.pc-report :is(td, th):where(:not(.rdp-month_grid *)) {
   padding: 10px;
   border-bottom: 1px solid var(--rule);
 }
@@ -1450,6 +1451,22 @@
   font: 600 12px/1 OsText, sans-serif;
   white-space: nowrap;
 }
+/* Trocar o período refaz a conta no servidor: o que está na tela ainda é o anterior. */
+.pc-service:has(.os-controls[aria-busy="true"]) > :not(header) {
+  opacity: 0.5;
+  pointer-events: none;
+}
+.pc-service > .pc-line {
+  position: relative;
+  z-index: 8;
+}
+.pc-service > .pc-span {
+  margin: 6px 0 14px;
+}
+.pc-service > .pc-reading-on {
+  color: var(--accent);
+  font-weight: 500;
+}
 .pc-lane .os-plot > button span {
   width: 100%;
   line-height: 1.3;
@@ -1557,6 +1574,9 @@
     margin-left: 50px;
     font-size: 10px;
   }
+  .pc-lane[data-many="true"] .os-plot > i:not([data-on="true"]) b {
+    display: none;
+  }
   .pc-hours li {
     gap: 8px;
   }
@@ -1575,10 +1595,13 @@
   }
   .pc-picks button > span {
     gap: 5px;
-    font-size: 11px;
+    font-size: 10.5px;
+    letter-spacing: -0.02em;
   }
   .pc-service .crm-nodes > * {
-    font-size: 10px;
+    font-size: 9.5px;
+    letter-spacing: -0.03em;
+    overflow-wrap: normal;
   }
   .pc-hours li > span {
     gap: 4px;

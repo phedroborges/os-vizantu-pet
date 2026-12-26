@@ -47,6 +47,8 @@ const MINUTE = 60_000;
 const NEW_AFTER = 12 * 60 * MINUTE;
 /** Resposta que chega depois disso já é outro assunto (lembrete de vacina, cobrança). */
 const LATE_REPLY = 3 * 24 * 60 * MINUTE;
+/** Nenhuma loja fica fechada tanto tempo: não precisa olhar além para saber se ela abriu. */
+const LONGEST_CLOSED = 60 * 24 * 60 * MINUTE;
 // Goiás e São Paulo seguem o mesmo horário, sem horário de verão.
 const OFFSET = -3 * 60 * MINUTE;
 
@@ -78,7 +80,7 @@ export function measure({ replies, talked, waiting, ...item }: StoredAttendance,
     ...item,
     waits: replies.map(([asked, answered]) => openWait(asked, answered, hours)),
     duration: talked && openWait(talked[0], talked[1], hours),
-    unanswered: waiting !== null && openMinutes(waiting, now, hours) > 0,
+    unanswered: waiting !== null && openMinutes(waiting, Math.min(now, waiting + LONGEST_CLOSED), hours) > 0,
   };
 }
 
@@ -182,9 +184,8 @@ function readAttendance(conversation: ServiceConversation, group: ServiceMessage
   };
 }
 
-export function readAttendances(conversations: ServiceConversation[], from = ""): StoredAttendance[] {
-  return conversations.flatMap((conversation) => splitAttendances(conversation.messages).map((group) => readAttendance(conversation, group)))
-    .filter((item) => item.startedAt >= from);
+export function readAttendances(conversations: ServiceConversation[]): StoredAttendance[] {
+  return conversations.flatMap((conversation) => splitAttendances(conversation.messages).map((group) => readAttendance(conversation, group)));
 }
 
 /** Junta os nomes curtos ao completo, olhando todas as conversas da loja. */
@@ -264,7 +265,9 @@ export type ServiceStretch = {
   conversations: number; ads: number; sold: number;
   service: Pick<ServiceSummary, "attendances" | "messages" | "firstReply" | "laterReplies" | "quick" | "introduced" | "sold" | "unanswered">;
 };
-export type ServiceWeek = ServiceStretch & { label: string };
+export type ServiceEvery = "hora" | "dia" | "semana" | "mês";
+/** Um ponto do gráfico. `partial`: pega só um pedaço da semana ou do mês, ou ainda está em andamento. */
+export type ServiceStep = ServiceStretch & { label: string; short: string; partial: boolean };
 /** De qual canal a conversa nova veio e no que deu: comprou, seguiu em conversa ou ficou sem resposta. */
 export type ServiceFlow = { channel: "meta_ads" | "google_ads" | "direto"; door: "whatsapp"; status: "ganho" | "aberto" | "perdido"; count: number };
 
@@ -272,6 +275,8 @@ export type ServiceFlow = { channel: "meta_ads" | "google_ads" | "direto"; door:
 export type ServiceReport = {
   period: string;
   conversations: number;
+  /** Conversas do período cujas mensagens antigas ainda não foram lidas: os números vão crescer. */
+  reading: number;
   /** Horário de atendimento usado na conta do tempo. */
   hours: OpeningHours;
   /** De onde sai a venda: do que a equipe escreve ou da marca de compra no Tintim. */
@@ -279,9 +284,11 @@ export type ServiceReport = {
   /** Contatos que não são clientes: entregador, fornecedor, golpe. */
   others: number;
   summary: ServiceSummary;
-  weeks: ServiceWeek[];
-  /** A semana passada até este mesmo dia e hora, para comparar com a atual sem injustiça. */
-  before: ServiceStretch;
+  every: ServiceEvery;
+  steps: ServiceStep[];
+  /** O período inteiro e, quando dá para comparar, os mesmos dias imediatamente antes. */
+  total: ServiceStretch;
+  before?: ServiceStretch & { label: string };
   flows: ServiceFlow[];
   /** Quem já falou com a loja antes do corte: voltou a falar ou sumiu. */
   clients: { quietDays: number; active: number; quiet: number; quietBuyers: number; since: string };

@@ -7,6 +7,7 @@ import { Clock, MessagesSquare, Trophy, UserRoundCheck, UserRoundX } from "lucid
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { DashboardControls } from "@/components/os-controls";
 import { FlowMap, Legend, type FlowEnd } from "@/components/flow-map";
 import { ServiceChart } from "@/components/service-chart";
 import { Card, EmptyState } from "@/components/vz";
@@ -27,7 +28,7 @@ const number = (value: number) => value.toLocaleString("pt-BR");
 const plural = (value: number, one: string, many: string) => `${number(value)} ${value === 1 ? one : many}`;
 const percent = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0) + "%";
 
-export function ProjectServicePanel({ projectId, report, updatedAt, problem, previewHours }: ServiceState & { projectId: string; /** Na prévia, o horário fica só no navegador. */ previewHours?: (hours: OpeningHours) => void }) {
+export function ProjectServicePanel({ projectId, report, period, updatedAt, problem, previewHours }: ServiceState & { projectId: string; /** Na prévia, o horário fica só no navegador. */ previewHours?: (hours: OpeningHours) => void }) {
   const router = useRouter();
   const [adjusting, setAdjusting] = useState(false);
   const [focus, setFocus] = useState("");
@@ -41,7 +42,7 @@ export function ProjectServicePanel({ projectId, report, updatedAt, problem, pre
         />
       </Card>
     );
-  const { summary, flows, clients, weeks, before, sale } = report;
+  const { summary, flows, clients, sale } = report;
   const slowest = Math.max(...summary.speed.map((step) => step.typical ?? 0), 0.01);
   const named = summary.sellers.filter((seller) => seller.name);
   const unnamed = summary.sellers.find((seller) => !seller.name);
@@ -71,8 +72,10 @@ export function ProjectServicePanel({ projectId, report, updatedAt, problem, pre
     <section className="pc-report pc-service">
       <header className="pc-line">
         <h2>Atendimento no WhatsApp</h2>
-        <span className="pc-muted">{read}{updatedAt ? ` · atualizado em ${formatDateTime(updatedAt)}` : ""}</span>
+        {period && <DashboardControls projects={[]} period={period} />}
       </header>
+      <p className="pc-muted pc-span">{read}{updatedAt ? ` · atualizado em ${formatDateTime(updatedAt)}` : ""}</p>
+      {report.reading > 0 && <p className="pc-span pc-reading-on" role="status">Ainda lendo {plural(report.reading, "conversa", "conversas")} deste período no Tintim. Os números se completam sozinhos em alguns minutos.</p>}
       <div className="pc-open">
         <Clock size={17} />
         <p><b>Horário de atendimento</b> {describeHours(report.hours)}</p>
@@ -89,7 +92,7 @@ export function ProjectServicePanel({ projectId, report, updatedAt, problem, pre
         ))}
       </div>
       <div className="pc-sections">
-        <ServiceChart weeks={weeks} before={before} sale={sale} />
+        <ServiceChart report={report} />
         <article className="pc-wide pc-origin">
           <header className="pc-line">
             <h3>De onde vêm as conversas</h3>
@@ -122,7 +125,7 @@ export function ProjectServicePanel({ projectId, report, updatedAt, problem, pre
             <i data-good="true" style={{ flexGrow: clients.active }} /><i data-good="false" style={{ flexGrow: clients.quiet }} />
           </div>
           {clients.quietBuyers > 0 && <p className="pc-lost"><b>{plural(clients.quietBuyers, "cliente que já comprou sumiu", "clientes que já compraram sumiram")}.</b> São os primeiros para a equipe chamar de volta.</p>}
-          <small className="pc-when">{clients.since}</small>
+          <small className="pc-when">{clients.since}. É a situação de hoje, não muda com o período.</small>
         </article>
         <article className="pc-wide">
           <h3>Vendedores</h3>
@@ -132,7 +135,8 @@ export function ProjectServicePanel({ projectId, report, updatedAt, problem, pre
               <div className="pc-split" role="img" aria-label={`${summary.introduced} com apresentação, ${unnamed.attendances} sem`}><i data-good="true" style={{ flexGrow: summary.introduced }} /><i data-good="false" style={{ flexGrow: unnamed.attendances }} /></div>
             </div>
           )}
-          <table>
+          {!summary.attendances && <p>Nenhum atendimento no período.</p>}
+          <table hidden={!summary.attendances}>
             <thead>
               <tr>{["Vendedor", "Atendimentos", "1ª resposta", "Demais respostas", "Puxou a venda", "Vendeu", "Sem resposta"].map((label) => <th key={label}>{label}</th>)}</tr>
             </thead>

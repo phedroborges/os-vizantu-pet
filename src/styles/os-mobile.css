@@ -206,25 +206,25 @@
 
 /* Relatório do cliente: cada linha da tabela vira um bloco com nome e números. */
 @media screen and (max-width: 700px) {
-  .pc-report table,
-  .pc-report table tbody {
+  .pc-report table:where(:not(.rdp-month_grid)),
+  .pc-report table:where(:not(.rdp-month_grid)) tbody {
     display: block;
   }
-  .pc-report table thead {
+  .pc-report table:where(:not(.rdp-month_grid)) thead {
     display: none;
   }
-  .pc-report table tr {
+  .pc-report table:where(:not(.rdp-month_grid)) tr {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
     gap: 10px 14px;
     padding: 14px 0;
     border-bottom: 1px solid var(--rule);
   }
-  .pc-report table tr:last-child {
+  .pc-report table:where(:not(.rdp-month_grid)) tr:last-child {
     border-bottom: 0;
   }
-  .pc-report table td,
-  .pc-report table td:not(:first-child) {
+  .pc-report table:where(:not(.rdp-month_grid)) td,
+  .pc-report table:where(:not(.rdp-month_grid)) td:not(:first-child) {
     display: block;
     padding: 0;
     border: 0;
@@ -233,10 +233,10 @@
     font-size: 14px;
     font-weight: 550;
   }
-  .pc-report table td:first-child {
+  .pc-report table:where(:not(.rdp-month_grid)) td:first-child {
     grid-column: 1 / -1;
   }
-  .pc-report table td:not(:first-child)::before {
+  .pc-report table:where(:not(.rdp-month_grid)) td:not(:first-child)::before {
     content: attr(data-label);
     display: block;
     color: var(--quiet);

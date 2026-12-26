@@ -6,7 +6,8 @@ import { getSupabase } from "../supabase-client";
 import { readAttendances, type OpeningHours, type ServiceMessage, type ServiceReport, type ServiceSource } from "./analysis";
 import { SERVICE_CLIENTS } from "./clients";
 import { checkHours } from "./hours";
-import { buildReport, periodStart, type ServiceClient, type ServiceContact } from "./report";
+import type { DashboardPeriod } from "../dashboard-period";
+import { buildReport, type ServiceClient, type ServiceContact } from "./report";
 
 const API = "https://s.tintim.app/api/v2";
 const BUCKET = "atendimento";
@@ -16,6 +17,8 @@ const EVERY = 30 * 60_000;
 /** O Tintim aceita 600 pedidos por minuto, somando tudo que usa o mesmo usuário. */
 const PACE = 140;
 const READERS = 12;
+/** De quantas em quantas conversas lidas o que já deu certo é guardado. */
+const KEEP_EVERY = 200;
 
 type Snapshot = { rules: number; updatedAt: string; contacts: ServiceContact[] };
 type Lead = { id: number; source: ServiceSource; status_id: number | null; first_message_datetime: string | null; last_message_datetime: string | null; last_status_change_datetime: string | null; is_active: boolean };
@@ -60,8 +63,7 @@ async function readMessages(account: string, lead: number): Promise<ServiceMessa
 }
 
 /** Lê a conta. Conversa que não teve mensagem nova desde a última leitura não é baixada de novo. */
-export async function readAccount(client: ServiceClient, before: ServiceContact[], now: number): Promise<ServiceContact[]> {
-  const start = periodStart(now);
+export async function readAccount(client: ServiceClient, before: ServiceContact[], keep?: (contacts: ServiceContact[]) => Promise<void>): Promise<ServiceContact[]> {
   const [leads, stages] = await Promise.all([readLeads(client.account), read<Page<{ id: number; is_sales: boolean }>>(`/accounts/${client.account}/pipeline-stages?page_size=100`)]);
   const sales = new Set(stages.results.filter((stage) => stage.is_sales).map((stage) => stage.id));
   const old = new Map(before.map((contact) => [contact.id, contact]));
@@ -70,18 +72,24 @@ export async function readAccount(client: ServiceClient, before: ServiceContact[
     const id = String(lead.id);
     const contact: ServiceContact = { id, source: lead.source, bought: sales.has(lead.status_id ?? 0), first: lead.first_message_datetime, last: lead.last_message_datetime, changed: lead.last_status_change_datetime, items: [] };
     const known = old.get(id);
-    const current = Date.parse(contact.last) >= start;
-    if (current && known?.last === contact.last) contact.items = known.items;
-    return [{ contact, lead: lead.id, missing: current && known?.last !== contact.last && !client.ignore?.includes(id) }];
+    // Enquanto a leitura nova não chega, vale a medida que já existe.
+    if (known) contact.items = known.items;
+    if (known?.whole && known.last === contact.last) contact.whole = true;
+    return [{ contact, lead: lead.id }];
   });
-  const queue = contacts.filter((item) => item.missing);
+  const all = contacts.map((item) => item.contact);
+  // As mais recentes primeiro: são as que a tela mostra ao abrir.
+  const queue = contacts.filter(({ contact }) => !contact.whole && !client.ignore?.includes(contact.id)).sort((a, b) => Date.parse(b.contact.last) - Date.parse(a.contact.last));
+  let done = 0;
   await Promise.all(Array.from({ length: READERS }, async () => {
     for (let item = queue.shift(); item; item = queue.shift()) {
       const messages = await readMessages(client.account, item.lead);
-      item.contact.items = readAttendances([{ ...item.contact, messages }], new Date(start).toISOString());
+      item.contact.items = readAttendances([{ ...item.contact, messages }]);
+      item.contact.whole = true;
+      if (++done % KEEP_EVERY === 0) await keep?.(all);
     }
   }));
-  return contacts.map((item) => item.contact);
+  return all;
 }
 
 const file = (projectId: string) => `${projectId}.json`;
@@ -136,9 +144,10 @@ export async function syncService() {
   let problem: string | undefined;
   for (const [projectId, client] of Object.entries(SERVICE_CLIENTS)) {
     try {
-      const now = Date.now();
+      const updatedAt = new Date().toISOString();
       const before = await load(projectId);
-      await save(projectId, { rules: RULES, updatedAt: new Date(now).toISOString(), contacts: await readAccount(client, before?.contacts ?? [], now) });
+      const keep = (contacts: ServiceContact[]) => save(projectId, { rules: RULES, updatedAt, contacts });
+      await keep(await readAccount(client, before?.contacts ?? [], keep));
     } catch (error) {
       problem = error instanceof Error ? error.message : "O Tintim não respondeu.";
       console.error("[tintim]", projectId, problem);
@@ -158,14 +167,14 @@ export function scheduleService(): void {
   setInterval(run, EVERY).unref();
 }
 
-export type ServiceState = { report?: ServiceReport; updatedAt?: string; problem?: string };
+export type ServiceState = { report?: ServiceReport; period?: DashboardPeriod; updatedAt?: string; problem?: string };
 /** O que a aba mostra. Nada quando o projeto não tem conta no Tintim. */
-export async function readService(projectId: string): Promise<ServiceState | undefined> {
+export async function readService(projectId: string, period?: DashboardPeriod): Promise<ServiceState | undefined> {
   const client = SERVICE_CLIENTS[projectId];
   if (!client) return undefined;
   if (!token()) return { problem: "Falta colocar a chave do Tintim no Easypanel, em TINTIM_TOKEN." };
   const snapshot = await load(projectId).catch(() => undefined);
   if (!snapshot) return { problem: state().problem };
   const hours = await readHours(projectId).catch(() => client.hours);
-  return { report: buildReport(snapshot.contacts, { ...client, hours }, Date.parse(snapshot.updatedAt)), updatedAt: snapshot.updatedAt };
+  return { period, report: buildReport(snapshot.contacts, { ...client, hours }, Date.parse(snapshot.updatedAt), period), updatedAt: snapshot.updatedAt };
 }

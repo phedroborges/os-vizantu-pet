@@ -8,11 +8,13 @@ import { projectSection } from "@/lib/project-overview";
 import { contractRequest, demoContracts, demoHistory, demoProfile, demoTeam } from "./demo-contracts";
 import { demoFileUrl, filesRequest } from "./demo-files";
 import { reports, managementSamples } from "./client-sample";
-import { demoService } from "./demo-service";
+import { demoHours, demoService } from "./demo-service";
+import { resolveDashboardPeriod } from "@/lib/dashboard-period";
 import { DemoPlans, demoPlans } from "./planos/demo";
 import { isoDateInSaoPaulo } from "@/lib/dates";
 import type { Task, Plan, ProjectProfile } from "@/lib/types";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { AdminShell } from "@/components/admin-shell";
 import { TarefasView } from "@/components/tarefas-view";
 import { defaultPreferences } from "@/lib/preferences";
@@ -47,6 +49,7 @@ export function DemoWorkspace(props: Props) {
 function Workspace(props: Props) {
   const { area, id, aba, taskId } = props;
   const [{ projects, tasks, key, nowIso }, setData] = useState(demoData);
+  const query = useSearchParams();
   function save(list: Task[]) {
     writeDemo(key, id ? [...tasks.filter((t) => t.projectId !== id), ...list] : list);
   }
@@ -82,6 +85,7 @@ function Workspace(props: Props) {
   const demo = id === "pet-0" ? managementSamples(project) : null;
   const abas = abasDoProjeto(USUARIO.role);
   const plans = allPlans.filter((p) => p.projectId === id);
+  const period = resolveDashboardPeriod(Object.fromEntries(query), isoDateInSaoPaulo(Date.parse(nowIso)));
   return (
     <ProjectProfileView
       preview
@@ -124,7 +128,7 @@ function Workspace(props: Props) {
         hoje: isoDateInSaoPaulo(Date.parse(nowIso)),
       }}
       previewResults={sample ? reports(id) : []}
-      service={sample ? { report: { ...demoService, hours: read("demo-hours-" + id, demoService.hours) } } : undefined}
+      service={sample ? { period, report: aba === "atendimento" ? demoService(read("demo-hours-" + id, demoHours), period, Date.parse(nowIso)) : undefined } : undefined}
       previewServiceHours={(hours) => {
         writeDemo("demo-hours-" + id, hours);
         setData((current) => ({ ...current }));

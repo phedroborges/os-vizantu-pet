@@ -11,6 +11,7 @@ import { readService } from "@/lib/service/tintim";
 import { SERVICE_CLIENTS } from "@/lib/service/clients";
 import { listTimeline } from "@/lib/timeline/store";
 import { todayIso } from "@/lib/dates";
+import { resolveDashboardPeriod } from "@/lib/dashboard-period";
 import {
   contractsWithClient,
   getProject,
@@ -37,11 +38,12 @@ export default async function ProjetoPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ aba?: string }>;
+  searchParams: Promise<{ aba?: string; periodo?: string | string[]; de?: string | string[]; ate?: string | string[] }>;
 }) {
-  const [user, { id }, { aba }] = await Promise.all([requirePageAccess("projetos"), params, searchParams]);
+  const [user, { id }, { aba, ...query }] = await Promise.all([requirePageAccess("projetos"), params, searchParams]);
   if (!podeAbrirProjeto(user, id)) notFound();
   const abas = abasDoProjeto(user.role);
+  const period = resolveDashboardPeriod(query, todayIso());
   const tab = projectSection(aba, abas);
   const home = tab === "informacoes",
     tasks = tab === "calendario",
@@ -88,7 +90,7 @@ export default async function ProjetoPage({
     tasks ? readMemberPreferences(user.id) : null,
     tab === "planos" ? listPlanProgressItems(scope) : [],
     // Fora da aba, basta saber se o cliente tem conta para mostrar o item no menu.
-    !abas.includes("atendimento") ? undefined : tab === "atendimento" ? readService(id) : id in SERVICE_CLIENTS ? {} : undefined,
+    !abas.includes("atendimento") ? undefined : tab === "atendimento" ? readService(id, period) : id in SERVICE_CLIENTS ? {} : undefined,
   ]);
   if (!project) notFound();
   const visible = filterTasksByListAccess(
