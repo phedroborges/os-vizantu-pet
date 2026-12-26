@@ -21,8 +21,8 @@ import { jsonBody } from "@/lib/send-request";
 type Data = { connections: AiConnection[]; access: AiAccess[] };
 const provider = (value: AiProvider) => AI_PROVIDERS.find((item) => item.value === value)!.label;
 
-const READS = ["Documentos liberados da base", "Guia e momento atual de cada cliente", "Planos, tarefas e aprovações do escopo da pessoa", "Contratos e financeiro (somente quando o cargo permite)"];
-const NEVER = ["Senhas e acessos de clientes", "Exclusão de projetos ou planos", "Alterações no financeiro", "Nossa opinião sobre o cliente"];
+const READS = ["Documentos liberados da base", "Guia e momento atual de cada cliente", "Planos, tarefas e aprovações do escopo da pessoa"];
+const NEVER = ["Senhas e acessos de clientes", "Contratos e financeiro", "Exclusão de projetos ou planos", "Nossa opinião sobre o cliente"];
 
 const STEPS: Record<AiProvider, { steps: string[]; note: string }> = {
   claude: {

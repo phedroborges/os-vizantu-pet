@@ -30,7 +30,7 @@ import type { CurrentUser } from "@/lib/current-user";
 import { formatDateTime } from "@/lib/dates";
 import { AI_PROVIDERS, MCP_PATH, type AiAccess, type AiConnection, type AiProvider } from "@/lib/knowledge/connections";
 import { MCP_PROMPTS, MCP_TOOLS, toolsForRole, type McpPromptSpec, type McpToolSpec } from "@/lib/knowledge/mcp";
-import { podePlanejar, podeVer } from "@/lib/permissions";
+import { podePlanejar } from "@/lib/permissions";
 import { networkError, responseError } from "@/lib/request-error";
 import { jsonBody, sendRequest, type SendRequest } from "@/lib/send-request";
 import { USER_ROLES, type UserRole } from "@/lib/types";
@@ -51,13 +51,13 @@ const GROUP_LABELS: Record<McpToolSpec["group"], { title: string; hint: string }
   conhecimento: { title: "Base de conhecimento e clientes", hint: "Diretrizes da Vizantu, guia do cliente, linha do tempo e equipe." },
   operacao: { title: "Operação: planos e tarefas", hint: "Planos mensais, pacotes, prazos, comentários e aprovações." },
   escrita: { title: "Ações em demandas e aprendizados", hint: "Criação (com nomenclatura automática), edição, comentários e exclusão simples." },
-  gestao: { title: "Gestão, contratos e financeiro", hint: "Liberado automaticamente só para cargos que enxergam essas telas." },
 };
 
 const NEVER_EXPOSED = [
   "Senhas e acessos de clientes (credenciais de redes/ferramentas)",
-  "Exclusão de projetos inteiros, planos mensais ou contratos",
-  "Alteração ou lançamento no financeiro da agência",
+  "Contratos e valores dos clientes",
+  "Financeiro da agência e o extrato de cada pessoa",
+  "Exclusão de projetos inteiros ou planos mensais",
   "Nossa opinião interna sobre o cliente",
 ];
 
@@ -65,11 +65,11 @@ const ROLE_LABEL = new Map(USER_ROLES.map((item) => [item.value, item.label]));
 const providerLabel = (value: AiProvider) => AI_PROVIDERS.find((item) => item.value === value)?.label ?? value;
 
 function roleSummary(role: UserRole): string {
-  if (role === "dono") return "Acesso total: todos os clientes, base, planos, tarefas, contratos e financeiro da agência (somente leitura). Pode criar, editar e apagar tarefas.";
-  if (role === "gestor") return "Todos os clientes, base, planos, tarefas e contratos. Não vê financeiro da agência. Pode criar, editar e apagar tarefas.";
-  if (role === "social_media") return "Apenas os clientes da equipe dele, base, planos e tarefas. Não vê contratos nem financeiro. Pode criar, editar e apagar tarefas nos seus clientes.";
-  if (role === "diretor_criativo") return "Apenas os clientes/tarefas dele e o próprio extrato (Meu financeiro). Não apaga tarefas e não vê contratos nem financeiro da agência.";
-  return "Todos os clientes, base, planos e tarefas. Pode criar, comentar e apagar só demandas criadas por ele. Não vê contratos nem financeiro.";
+  if (role === "dono") return "Todos os clientes, base, planos e tarefas. Pode criar, editar e apagar tarefas.";
+  if (role === "gestor") return "Todos os clientes, base, planos e tarefas. Pode criar, editar e apagar tarefas.";
+  if (role === "social_media") return "Apenas os clientes da equipe dele, base, planos e tarefas. Pode criar, editar e apagar tarefas nos seus clientes.";
+  if (role === "diretor_criativo") return "Apenas os clientes e tarefas dele. Não apaga tarefas.";
+  return "Todos os clientes, base, planos e tarefas. Pode criar, comentar e apagar só demandas criadas por ele.";
 }
 
 function describeAccess(item: AiAccess, projectName?: string): string {
@@ -284,8 +284,6 @@ export function McpHub({
                     </span>
                     <span className="st-tags">
                       <span className="rl-tag">{item.canWrite !== false ? "Lê + edita" : "Só leitura"}</span>
-                      {role && podeVer(role, "financeiro") ? <span className="rl-tag" data-tone="green">Financeiro</span> : null}
-                      {role && podeVer(role, "contratos") && !podeVer(role, "financeiro") ? <span className="rl-tag">Contratos</span> : null}
                       {item.canSuggest ? <span className="rl-tag">Sugere</span> : null}
                     </span>
                     <span className="cm-cell">{item.lastUsedAt ? formatDateTime(item.lastUsedAt) : <small>Ainda não usou</small>}</span>
@@ -316,10 +314,10 @@ export function McpHub({
                 <h2><ShieldCheck size={18} style={{ display: "inline", verticalAlign: "-3px", marginRight: 7 }} />Permissões por cargo</h2>
               </header>
               <ul className="st-reach">
-                <li><CompletionMark done filled /><span><strong>Dono:</strong> tudo da operação + base + contratos + financeiro da agência (somente leitura) + criar/editar/apagar tarefas.</span></li>
-                <li><CompletionMark done filled /><span><strong>Gestor:</strong> todos os clientes, operação, base e contratos. Sem financeiro da agência.</span></li>
-                <li><CompletionMark done filled /><span><strong>Social media:</strong> apenas os clientes dele, base, planos e tarefas. Sem contratos nem financeiro.</span></li>
-                <li><CompletionMark done filled /><span><strong>Diretor criativo:</strong> apenas tarefas dos clientes dele + Meu financeiro. Não apaga tarefas.</span></li>
+                <li><CompletionMark done filled /><span><strong>Dono:</strong> todos os clientes, base, planos e tarefas. Cria, edita e apaga tarefas.</span></li>
+                <li><CompletionMark done filled /><span><strong>Gestor:</strong> todos os clientes, base, planos e tarefas. Cria, edita e apaga tarefas.</span></li>
+                <li><CompletionMark done filled /><span><strong>Social media:</strong> apenas os clientes dele, base, planos e tarefas.</span></li>
+                <li><CompletionMark done filled /><span><strong>Diretor criativo:</strong> apenas tarefas dos clientes dele. Não apaga tarefas.</span></li>
               </ul>
             </section>
 
@@ -346,7 +344,7 @@ export function McpHub({
           <header className="st-head">
             <div>
               <h2>Histórico de acessos das IAs</h2>
-              <p>Cada leitura, busca, criação, edição, exclusão ou consulta financeira feita via MCP aparece registrada aqui.</p>
+              <p>Cada leitura, busca, criação, edição ou exclusão feita via MCP aparece registrada aqui.</p>
             </div>
             <button type="button" className="pc-manage" onClick={() => void load()}>
               <RefreshCw size={15} /> Atualizar
@@ -426,7 +424,7 @@ function ToolsCatalog() {
     () => MCP_PROMPTS.filter((prompt) => prompt.roles === "all" || prompt.roles.includes(role)),
     [role],
   );
-  const groups: McpToolSpec["group"][] = ["conhecimento", "operacao", "escrita", "gestao"];
+  const groups: McpToolSpec["group"][] = ["conhecimento", "operacao", "escrita"];
 
   return (
     <div className="mcp-catalog">
@@ -766,7 +764,7 @@ function McpTester({
           </div>
         ) : (
           <div className="mcp-empty-output">
-            <p className="st-note">Dica: teste <code>quem_sou</code> como <strong>Dono</strong> e depois troque para um <strong>Social media</strong> ou <strong>Diretor criativo</strong> para conferir o bloqueio automático do financeiro.</p>
+            <p className="st-note">Dica: teste <code>quem_sou</code> como <strong>Dono</strong> e depois troque para um <strong>Social media</strong> ou <strong>Diretor criativo</strong> para conferir o que cada cargo alcança.</p>
           </div>
         )}
       </section>

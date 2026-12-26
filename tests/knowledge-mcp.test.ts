@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { handleMcp, type McpAccess } from "../src/lib/knowledge/mcp";
+import { USER_ROLES, type UserRole } from "../src/lib/types";
 
 const { byKey, accessOf } = vi.hoisted(() => ({ byKey: vi.fn(), accessOf: vi.fn() }));
 vi.mock("@/lib/knowledge/store", () => ({ connectionByKey: byKey }));
@@ -64,7 +66,7 @@ describe("ferramentas", () => {
 });
 
 describe("permissões por cargo e MCP completo", () => {
-  const fullAccess = (role: "dono" | "gestor" | "social_media" | "diretor_criativo", canWrite = true): McpAccess => ({
+  const fullAccess = (role: UserRole, canWrite = true): McpAccess => ({
     ...access,
     member: { id: "u1", name: "Pessoa", role },
     canWrite,
@@ -77,40 +79,37 @@ describe("permissões por cargo e MCP completo", () => {
     updateTask: vi.fn(async () => ({ task: { id: "t1", name: "V1 · Banho sem estresse", projectId: "a", projectName: "Casa Caramelo", status: "revisao" as const, formats: ["Reels"] } })),
     commentTask: vi.fn(async () => ({ ok: true })),
     deleteTask: vi.fn(async () => ({ ok: true, removedName: "V1 · Banho sem estresse", projectId: "a", projectName: "Casa Caramelo" })),
-    contracts: vi.fn(async () => "## Contratos"),
-    finance: vi.fn(async () => "## Financeiro — R$ 10.000,00"),
-    myFinance: vi.fn(async () => "## Meu financeiro — R$ 1.500,00"),
   });
 
   const listToolNames = async (on: McpAccess) =>
     (((await call("tools/list", {}, on)).body as { result: { tools: { name: string }[] } }).result.tools).map((t) => t.name);
 
-  it("dono vê financeiro, contratos e exclusão de tarefa; social media não vê financeiro nem contratos", async () => {
+  it("nenhum cargo alcança contratos nem financeiro, nem chamando a ferramenta pelo nome antigo", async () => {
+    for (const role of USER_ROLES.map((item) => item.value)) {
+      const member = fullAccess(role);
+      expect((await listToolNames(member)).filter((name) => /contrat|financ/.test(name))).toEqual([]);
+      for (const name of ["resumo_contratos", "resumo_financeiro", "meu_financeiro"]) {
+        expect((await call("tools/call", { name, arguments: {} }, member)).body).toMatchObject({ error: { code: -32602 } });
+      }
+    }
     const owner = fullAccess("dono");
-    const ownerTools = await listToolNames(owner);
-    expect(ownerTools).toContain("resumo_financeiro");
-    expect(ownerTools).toContain("resumo_contratos");
-    expect(ownerTools).toContain("apagar_tarefa");
-    expect((await tool("resumo_financeiro", { mes: "2026-12" }, owner)).content[0].text).toContain("R$ 10.000,00");
-
-    const social = fullAccess("social_media");
-    const socialTools = await listToolNames(social);
-    expect(socialTools).not.toContain("resumo_financeiro");
-    expect(socialTools).not.toContain("resumo_contratos");
-    expect(socialTools).toContain("criar_tarefa");
-    expect(socialTools).toContain("apagar_tarefa");
-    expect((await tool("resumo_financeiro", {}, social)).isError).toBe(true);
-    expect(social.finance).not.toHaveBeenCalled();
+    expect((await tool("quem_sou", {}, owner)).content[0].text).toContain("Contratos e financeiro: bloqueados");
+    const view = ((await call("prompts/get", { name: "visao_dono", arguments: { mes: "2026-12" } }, owner)).body as { result: { messages: { content: { text: string } }[] } }).result;
+    expect(view.messages[0].content.text).not.toMatch(/contrat|financ|receita/i);
   });
 
-  it("diretor criativo vê meu_financeiro mas nunca apaga tarefa nem vê financeiro da agência", async () => {
+  it("a montagem do acesso não carrega contratos nem financeiro", () => {
+    const source = readFileSync("src/lib/knowledge/service.ts", "utf8");
+    expect(source).not.toMatch(/listContracts|contract-client|\/finance\//);
+  });
+
+  it("diretor criativo não apaga tarefa; dono e social media apagam", async () => {
     const dc = fullAccess("diretor_criativo");
-    const dcTools = await listToolNames(dc);
-    expect(dcTools).toContain("meu_financeiro");
-    expect(dcTools).not.toContain("resumo_financeiro");
-    expect(dcTools).not.toContain("apagar_tarefa");
+    expect(await listToolNames(dc)).not.toContain("apagar_tarefa");
     expect((await tool("apagar_tarefa", { tarefa_id: "t1", confirmar: true }, dc)).isError).toBe(true);
     expect(dc.deleteTask).not.toHaveBeenCalled();
+    expect(await listToolNames(fullAccess("dono"))).toContain("apagar_tarefa");
+    expect(await listToolNames(fullAccess("social_media"))).toEqual(expect.arrayContaining(["criar_tarefa", "apagar_tarefa"]));
   });
 
   it("exige confirmar=true para apagar tarefa e respeita canWrite=false", async () => {

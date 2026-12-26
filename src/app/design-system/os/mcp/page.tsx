@@ -83,9 +83,6 @@ function previewMcpAccess(memberId: string, canWrite: boolean, canSuggest: boole
     commentTask: async () => ({ ok: true }),
     deleteTask: async (taskId) => ({ ok: true, removedName: taskId }),
     suggest: async () => "",
-    contracts: async () => "## Contratos (prévia)\n- Casa Caramelo · Social Media + Tráfego | status: assinado | R$ 4.500/mês\n- Clínica Patas · Social Media | status: assinado | R$ 3.200/mês",
-    finance: async (month) => `## Financeiro — ${month || todayIso().slice(0, 7)} (prévia)\nReceita recorrente prevista: R$ 7.700,00\nCusto de produção da equipe: R$ 2.150,00\nSaldo bruto: R$ 5.550,00`,
-    myFinance: async (month) => `## Meu financeiro — ${me.name} (${month || todayIso().slice(0, 7)} · prévia)\nTotal do mês: R$ 1.240,00 (aberto)`,
     log: async () => {},
   };
 }

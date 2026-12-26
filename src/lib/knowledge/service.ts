@@ -1,13 +1,8 @@
 // Junta, no servidor, o que a base e o MCP precisam ler e gravar em cada lugar.
 import { filterByAccess, filterTasksByAccess, filterTasksByListAccess, podeAbrirProjeto, podeAbrirTarefa } from "../authz";
-import { contractFigures, currentFigures, contractService } from "../contract-client";
 import { memberScope, type CurrentUser } from "../current-user";
 import { isOverdue, todayIso } from "../dates";
-import { contractBook } from "../finance/book";
-import { brl, monthName } from "../finance/calculations";
-import { loadFinanceContracts, loadFinanceProduction } from "../finance/storage";
-import { readTeam } from "../finance/team";
-import { podeApagarTarefa, podeVer } from "../permissions";
+import { podeApagarTarefa } from "../permissions";
 import {
   addComment,
   createTask,
@@ -17,7 +12,6 @@ import {
   getProject,
   getProjectProfile,
   getTask,
-  listContracts,
   listKnowledgeDocs,
   listMembers,
   listPlanApprovalResponses,
@@ -110,13 +104,11 @@ export type MemberMcpOptions = {
   log?: (action: string, detail: string, projectId?: string) => Promise<void>;
 };
 
-/** Monta o acesso MCP completo de um membro ativo, espelhando cargo e escopo em tempo real. */
+/** Monta o acesso MCP completo de um membro ativo, espelhando cargo e escopo em tempo real.
+ * Contratos e financeiro ficam de fora por decisão do dono (24/12/2026): não carregar aqui. */
 export async function memberMcpAccess(member: Member, options: MemberMcpOptions): Promise<McpAccess> {
   const scope = await memberScope(member.id, member.role);
   const user: CurrentUser = { ...member, ...scope };
-  const canSeeContracts = podeVer(member.role, "contratos");
-  const canSeeFinance = podeVer(member.role, "financeiro");
-  const canSeeMyFinance = podeVer(member.role, "meu_financeiro");
   const log = options.log ?? (async () => {});
 
   return {
@@ -442,83 +434,6 @@ export async function memberMcpAccess(member: Member, options: MemberMcpOptions)
         throw error;
       }
     },
-    ...(canSeeContracts
-      ? {
-          async contracts(projectId?: string) {
-            const [contracts, projects] = await Promise.all([listContracts(projectId), listProjects()]);
-            const projectNames = new Map(projects.map((project) => [project.id, project.name]));
-            if (!contracts.length) return "Nenhum contrato encontrado.";
-            return [
-              `## Contratos (${contracts.length})`,
-              ...contracts.map((contract) => {
-                const fig = contractFigures(contract);
-                const tpl = contractService(contract);
-                const value = currentFigures(contract, todayIso().slice(0, 7)).value;
-                const period = [contract.fields.vigencia_inicio, fig.end].filter(Boolean).join(" até ");
-                return `- ${projectNames.get(contract.projectId ?? "") ?? "Sem projeto"} · ${tpl} | status: ${contract.status}${value ? ` | valor: ${value}` : ""}${period ? ` | vigência: ${period}` : ""}`;
-              }),
-            ].join("\n");
-          },
-        }
-      : {}),
-    ...(canSeeFinance
-      ? {
-          async finance(month?: string) {
-            const competence = month || todayIso().slice(0, 7);
-            const [bookData, prodData] = await Promise.all([loadFinanceContracts(), loadFinanceProduction()]);
-            const [monthBook] = contractBook(bookData, [competence]);
-            const projectNames = new Map(bookData.projects.map((project) => [project.id, project.name]));
-            const team = readTeam(prodData).people(competence);
-            const teamTotal = team.reduce((sum, item) => sum + item.month.total, 0);
-            const totalRevenue = (monthBook?.total ?? 0) + (monthBook?.extraTotal ?? 0);
-            const lines = [
-              `## Financeiro — ${monthName(competence)} (${competence})`,
-              `Receita recorrente prevista: ${brl(monthBook?.total ?? 0)} (garantida em contrato vigente: ${brl(monthBook?.secured ?? 0)})`,
-              monthBook?.extraTotal ? `Projetos fechados / avulsos no mês: ${brl(monthBook.extraTotal)}` : "",
-              `Receita total do mês: ${brl(totalRevenue)}`,
-              `Custo de produção da equipe no mês: ${brl(teamTotal)}`,
-              `Saldo bruto (receita - produção): ${brl(totalRevenue - teamTotal)}`,
-              "",
-              "### Mensalidades por cliente",
-              ...(monthBook?.rows.length
-                ? monthBook.rows.map((row) => `- ${projectNames.get(row.projectId) ?? "Cliente"} · ${row.service}: ${brl(row.amount)}${row.secured ? "" : " (mês a mês)"}`)
-                : ["- Nenhuma mensalidade registrada neste mês."]),
-            ];
-            if (monthBook?.extras.length) {
-              lines.push("", "### Avulsos / projetos fechados", ...monthBook.extras.map((row) => `- ${projectNames.get(row.projectId) ?? "Cliente"} · ${row.service}: ${brl(row.amount)}`));
-            }
-            lines.push(
-              "",
-              "### Produção da equipe",
-              ...(team.length
-                ? team.map(({ member: person, month: pm }) => `- ${person.name}: ${brl(pm.total)} (${pm.pieces.length} peça(s), estado: ${pm.state})`)
-                : ["- Nenhuma produção registrada neste mês."]),
-            );
-            return lines.filter((line) => line !== undefined).join("\n");
-          },
-        }
-      : {}),
-    ...(canSeeMyFinance
-      ? {
-          async myFinance(month?: string) {
-            const prodData = await loadFinanceProduction();
-            const person = readTeam(prodData).person(member, todayIso());
-            const selected = month ? person.months.filter((item) => item.month === month) : person.months.slice(0, 3);
-            const lines = [
-              `## Meu financeiro — ${member.name}`,
-              `Em andamento: ${person.waiting.inProgress} | Em ajuste: ${person.waiting.adjusting.length}`,
-              "",
-              ...selected.flatMap((pm) => [
-                `### ${monthName(pm.month)} (${pm.month}) — ${brl(pm.total)} (${pm.state})`,
-                ...(pm.pieces.length
-                  ? pm.pieces.map((piece) => `- ${piece.name} (${piece.client}): ${piece.amount !== null ? brl(piece.amount) : piece.issue || "sem valor"}`)
-                  : ["- Nenhuma peça contabilizada neste mês."]),
-              ]),
-            ];
-            return lines.join("\n");
-          },
-        }
-      : {}),
     log,
   };
 }

@@ -2,14 +2,14 @@
 //
 // Cada conexão pertence a um membro real da equipe: as ferramentas, prompts e
 // dados expostos seguem em tempo real o cargo e o escopo dessa pessoa (ver
-// lib/permissions.ts). Senhas/credenciais de clientes e exclusão de projetos
-// nunca entram aqui, nem para o dono.
+// lib/permissions.ts). Senhas de clientes, contratos, financeiro e exclusão de
+// projetos nunca entram aqui, nem para o dono: não existe ferramenta para isso.
 //
 // Protocolo Streamable HTTP (JSON-RPC 2.0): atende a versão atual (2026-07-28)
 // e as versões anteriores usadas por Claude Desktop, Claude Code, Claude Web,
 // ChatGPT e Gemini CLI (2025-11-25, 2025-06-18, 2025-03-26).
 
-import { podeApagarTarefa, podePlanejar, podeVer } from "../permissions";
+import { podeApagarTarefa, podePlanejar } from "../permissions";
 import { TASK_STATUSES, USER_ROLES, type TaskStatus, type UserRole } from "../types";
 import { fold, type Brief } from "./model";
 
@@ -113,15 +113,12 @@ export type McpAccess = {
   updateTask?(input: McpUpdateTaskInput): Promise<{ task?: McpTaskSummary; error?: string }>;
   commentTask?(taskId: string, text: string): Promise<{ ok: boolean; error?: string }>;
   deleteTask?(taskId: string): Promise<{ ok: boolean; removedName?: string; projectId?: string; projectName?: string; error?: string }>;
-  contracts?(projectId?: string): Promise<string>;
-  finance?(month?: string): Promise<string>;
-  myFinance?(month?: string): Promise<string>;
 };
 
 export type McpToolSpec = {
   name: string;
   title: string;
-  group: "conhecimento" | "operacao" | "escrita" | "gestao";
+  group: "conhecimento" | "operacao" | "escrita";
   description: string;
   roles: UserRole[] | "all";
   requiresWrite?: boolean;
@@ -382,47 +379,6 @@ export const MCP_TOOLS: McpToolSpec[] = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
-
-  // ---------- Gestão e financeiro (restritos por cargo) ----------
-  {
-    name: "resumo_contratos",
-    title: "Ver contratos",
-    group: "gestao",
-    description: "Lista os contratos dos clientes (status, serviço, valor e vigência). Disponível apenas para Dono e Gestor.",
-    roles: ["dono", "gestor"],
-    inputSchema: {
-      type: "object",
-      properties: { cliente: text("Opcional: filtrar por nome ou ID do cliente.") },
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: true, openWorldHint: false },
-  },
-  {
-    name: "resumo_financeiro",
-    title: "Ver financeiro da agência",
-    group: "gestao",
-    description: "Resumo financeiro da agência: receita prevista em contratos por mês e produção/fechamentos da equipe. Exclusivo do Dono (somente leitura).",
-    roles: ["dono"],
-    inputSchema: {
-      type: "object",
-      properties: { mes: text("Opcional: competência no formato YYYY-MM (padrão: mês atual).") },
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: true, openWorldHint: false },
-  },
-  {
-    name: "meu_financeiro",
-    title: "Ver meu extrato",
-    group: "gestao",
-    description: "Mostra o extrato de produção e fechamentos do próprio diretor criativo dono desta conexão.",
-    roles: ["diretor_criativo"],
-    inputSchema: {
-      type: "object",
-      properties: { mes: text("Opcional: competência no formato YYYY-MM (padrão: mês atual).") },
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: true, openWorldHint: false },
-  },
 ];
 
 export const MCP_PROMPTS: McpPromptSpec[] = [
@@ -467,7 +423,7 @@ export const MCP_PROMPTS: McpPromptSpec[] = [
   {
     name: "visao_dono",
     title: "Visão executiva do dono",
-    description: "Relatório completo para o dono: carteira financeira do mês, contratos, produção da equipe, atrasos e aprovações pendentes.",
+    description: "Relatório da operação para o dono: planos do mês, produção da equipe, atrasos e aprovações pendentes.",
     roles: ["dono"],
     arguments: [{ name: "mes", description: "Competência YYYY-MM (opcional)", required: false }],
   },
@@ -495,9 +451,6 @@ function toolEnabled(tool: McpToolSpec, access: McpAccess): boolean {
     case "atualizar_tarefa": return Boolean(access.updateTask);
     case "comentar_tarefa": return Boolean(access.commentTask);
     case "apagar_tarefa": return Boolean(access.deleteTask && role && (podePlanejar(role) || role === "agente"));
-    case "resumo_contratos": return Boolean(access.contracts && role && podeVer(role, "contratos"));
-    case "resumo_financeiro": return Boolean(access.finance && role && podeVer(role, "financeiro"));
-    case "meu_financeiro": return Boolean(access.myFinance && role && podeVer(role, "meu_financeiro"));
     default: return true;
   }
 }
@@ -509,15 +462,11 @@ export function toolsForRole(role: UserRole, options: { canWrite?: boolean; canS
     if (!roleAllows(tool.roles, role)) return false;
     if (tool.requiresWrite && !canWrite) return false;
     if (tool.requiresSuggest && !canSuggest) return false;
-    if (tool.name === "resumo_contratos" && !podeVer(role, "contratos")) return false;
-    if (tool.name === "resumo_financeiro" && !podeVer(role, "financeiro")) return false;
-    if (tool.name === "meu_financeiro" && !podeVer(role, "meu_financeiro")) return false;
     return true;
   });
 }
 
 function buildInstructions(access: McpAccess): string {
-  const role = access.member?.role;
   const lines = [
     "Este é o servidor MCP oficial do Vizantu OS, o sistema da agência Vizantu (performance e vendas para negócios pet).",
     "Regras obrigatórias:",
@@ -527,12 +476,10 @@ function buildInstructions(access: McpAccess): string {
     "4. Projeto do cliente: sempre confirme o cliente correto antes de criar, editar ou apagar qualquer demanda. Nunca escolha cliente por suposição. Depois de gravar, informe o código oficial e o projeto salvo.",
     "5. Ajustes do cliente: antes de reescrever uma peça com ajuste, abra ver_tarefa e leia o comentário literal. Ajuste explícito executado, mudança de data ou adaptação de fala na gravação não exigem nova aprovação automática; mudança relevante de mensagem exige. Preserve o que já foi aceito e nunca finja aprovação do cliente.",
     "6. Senhas/credenciais de clientes nunca são expostas aqui e projetos inteiros nunca são apagados pelo MCP.",
+    "7. Contratos, valores e financeiro não passam por aqui. Se pedirem, diga para abrir a tela Contratos ou Financeiro no Vizantu OS e nunca estime esses números.",
   ];
   if (access.member) {
     lines.push(`Conexão autenticada como ${access.member.name} (${ROLE_LABELS.get(access.member.role) ?? access.member.role}).`);
-  }
-  if (role && podeVer(role, "financeiro")) {
-    lines.push("Acesso administrativo ativo: resumo_financeiro e resumo_contratos estão liberados para esta conexão.");
   }
   if (access.canSuggest) {
     lines.push("Quando a pessoa corrigir você ou contar uma preferência que vale para as próximas vezes, ofereça registrar com sugerir_aprendizado.");
@@ -592,8 +539,7 @@ async function callTool(name: string, args: Record<string, unknown>, access: Mcp
         `Clientes acessíveis: ${clients.length}`,
         `Pode criar/editar demandas: ${access.canWrite ? "sim" : "não"}`,
         `Pode apagar tarefas simples: ${access.canWrite && (podePlanejar(member.role) || member.role === "agente") ? "sim" : "não"}`,
-        `Pode ver contratos: ${podeVer(member.role, "contratos") ? "sim" : "não"}`,
-        `Pode ver financeiro da agência: ${podeVer(member.role, "financeiro") ? "sim" : "não"}`,
+        "Contratos e financeiro: bloqueados para IA. Só no Vizantu OS.",
         `Pode sugerir aprendizados: ${access.canSuggest ? "sim" : "não"}`,
         `Ferramentas liberadas (${enabled.length}): ${enabled.join(", ")}`,
       ].join("\n"),
@@ -859,35 +805,6 @@ async function callTool(name: string, args: Record<string, unknown>, access: Mcp
     return { text: "Sugestão enviada. Ela passa a valer quando o dono aprovar." };
   }
 
-  if (name === "resumo_contratos") {
-    const askedClient = read("cliente");
-    let client: McpClient | undefined;
-    if (askedClient) {
-      const found = findClient(await access.clients(), askedClient);
-      if (typeof found === "string") return { text: found, isError: true };
-      client = found;
-    }
-    const textReply = await access.contracts!(client?.id);
-    await access.log("leu", client ? `Contratos de ${client.name}` : "Contratos", client?.id);
-    return { text: textReply };
-  }
-
-  if (name === "resumo_financeiro") {
-    const month = read("mes", 7);
-    if (month && !/^\d{4}-\d{2}$/.test(month)) return { text: "Informe o mês no formato YYYY-MM.", isError: true };
-    const textReply = await access.finance!(month || undefined);
-    await access.log("financeiro", month || "mês atual");
-    return { text: textReply };
-  }
-
-  if (name === "meu_financeiro") {
-    const month = read("mes", 7);
-    if (month && !/^\d{4}-\d{2}$/.test(month)) return { text: "Informe o mês no formato YYYY-MM.", isError: true };
-    const textReply = await access.myFinance!(month || undefined);
-    await access.log("financeiro", `meu extrato (${month || "mês atual"})`);
-    return { text: textReply };
-  }
-
   return { text: "Ferramenta desconhecida.", isError: true };
 }
 
@@ -1001,8 +918,8 @@ async function getPrompt(name: string, args: Record<string, unknown>, access: Mc
           type: "text",
           text: [
             `Gere uma visão executiva completa da Vizantu${mes ? ` para ${mes}` : " para o mês atual"}.`,
-            `1. Chame resumo_financeiro(${mes ? `mes="${mes}"` : ""}), resumo_contratos(), listar_tarefas(apenas_atrasadas=true) e listar_tarefas(aguardando_aprovacao=true).`,
-            "2. Entregue um resumo direto com: receita prevista do mês, contratos ativos/pendentes, custo de produção da equipe, gargalos operacionais e ações recomendadas.",
+            "1. Chame listar_planos(), listar_tarefas(apenas_atrasadas=true) e listar_tarefas(aguardando_aprovacao=true).",
+            "2. Entregue um resumo direto com: andamento dos planos do mês, atrasos por responsável, peças esperando o cliente, gargalos e ações recomendadas.",
           ].join("\n"),
         },
       },
