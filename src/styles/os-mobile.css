@@ -78,6 +78,18 @@
   .os-tasks .task-calendar .task-cal-more {
     min-height: 40px;
   }
+  /* "Hoje" para logo abaixo do topo fixo. */
+  .os-tasks .task-calendar .vz-cal__day {
+    scroll-margin-top: 84px;
+  }
+  /* Etapa do funil: nome em cima, chance e prazo embaixo. */
+  .crm-stagerow {
+    flex-wrap: wrap;
+  }
+  .crm-stagerow .crm-stageinfo {
+    flex: 1 0 100%;
+    justify-content: space-between;
+  }
 
   /* Abas que não cabem rolam para o lado, numa linha só. */
   .pc-page .pc-nav {

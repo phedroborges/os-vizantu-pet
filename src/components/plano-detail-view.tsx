@@ -461,12 +461,13 @@ export function PlanoDetailView({
           initialMembers={members}
           initialFormatTags={formatTags}
           initialChannelTags={channelTags}
+          categoryTags={categoryTags}
           initialStatusColors={statusColors}
           currentUserId={currentUserId}
           canEdit={editTasks}
           canDelete={editable}
           initialPreferences={{ ...defaultPreferences(), showFinalized: true }}
-          planScope={{ plan, packages: creativeOnly ? [] : packages, categoryTags, canCreate: editable, setTasks }}
+          planScope={{ plan, packages: creativeOnly ? [] : packages, canCreate: editable, setTasks }}
         />
       </div>
       {tab === "pacotes" && (

@@ -105,6 +105,8 @@ export function WinDialog({ deal, close, done }: { deal: CrmDeal; close: () => v
   const [month, setMonth] = useState(moneyText(deal.monthCents));
   const [once, setOnce] = useState(moneyText(deal.onceCents));
   const [months, setMonths] = useState(deal.months ? String(deal.months) : "");
+  // Quem digita 36 passa pelo 3: o campo não pode virar atalho no meio do caminho.
+  const [typing, setTyping] = useState(false);
   const [day, setDay] = useState(today);
   const recompra = deal.funnel === "recorrencia";
   async function submit() {
@@ -131,7 +133,7 @@ export function WinDialog({ deal, close, done }: { deal: CrmDeal; close: () => v
         <Field label="Serviço" wide>{() => <ServiceChoice value={service} choose={(next) => { setService(next); const item = SERVICES.find((option) => option.label === next); if (!month && item?.month) setMonth(moneyText(Number(item.month) * 100)); if (!months && item?.months) setMonths(String(item.months)); }} />}</Field>
         <Field label="Valor por mês">{(id) => <MoneyInput id={id} value={month} change={setMonth} />}</Field>
         <Field label="Valor avulso">{(id) => <MoneyInput id={id} value={once} change={setOnce} />}</Field>
-        <Field label="Meses de contrato" wide>{(id) => <div className="crm-quick"><Picks label="Meses de contrato" value={months} choose={setMonths} options={MONTHS.map((item) => ({ id: String(item), label: `${item} meses` }))} /><input id={id} className="vz-input crm-short" inputMode="numeric" maxLength={3} placeholder="Outro" value={MONTHS.includes(Number(months)) ? "" : months} onChange={(event) => setMonths(event.target.value.replace(/\D/g, ""))} /></div>}</Field>
+        <Field label="Meses de contrato" wide>{(id) => <div className="crm-quick"><Picks label="Meses de contrato" value={typing ? "" : months} choose={(next) => { setTyping(false); setMonths(next); }} options={MONTHS.map((item) => ({ id: String(item), label: `${item} meses` }))} /><input id={id} className="vz-input crm-short" inputMode="numeric" maxLength={3} placeholder="Outro" value={!typing && MONTHS.includes(Number(months)) ? "" : months} onChange={(event) => { setTyping(true); setMonths(event.target.value.replace(/\D/g, "")); }} /></div>}</Field>
         <Field label="Dia da venda" wide>{() => <DayPick value={day} choose={setDay} days={[[today, "Hoje"], [addDays(today, -1), "Ontem"]]} title="Dia da venda" />}</Field>
       </div>
     </Shell>

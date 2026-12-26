@@ -28,6 +28,8 @@ export function Tally({ children }: { children: string | number }) {
     node.removeAttribute("data-soon");
     if (!moves() || typeof IntersectionObserver === "undefined" || goal.every((value, i) => value === start[i])) {
       shown.current = goal;
+      // Sem número ("–") nada anda, mas o texto de antes ainda está escrito.
+      label.nodeValue = text;
       return;
     }
     const time = shown.current.length ? 550 : 1000;

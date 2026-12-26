@@ -7,14 +7,26 @@ import type { CommentAttachment, Member } from "@/lib/types";
 import { uploadAudioBlob } from "@/lib/upload-audio";
 import { imagesFromTransfer, isUploadableImage, uploadImageFile } from "@/lib/upload-image";
 import { MAX_COMMENT_LENGTH } from "@/lib/types";
+import { clearDraft, readDraft, saveDraft } from "@/lib/draft";
 
 const MAX_ATTACHMENTS = 6;
+
+/** O comentário que ainda não foi enviado. Fechar a tarefa não joga fora o que a pessoa escreveu. */
+type CommentDraft = { text: string; mentioned: string[]; attachments: CommentAttachment[] };
+export const commentDraftKey = (taskId: string, memberId: string) => `comentario:${taskId}:${memberId}`;
+export function readCommentDraft(key: string): CommentDraft {
+  const saved = readDraft(key);
+  const { text = "", mentioned = [], attachments = [] } = saved ? (JSON.parse(saved) as { value: Partial<CommentDraft> }).value : {};
+  return { text, mentioned, attachments };
+}
 
 function clock(seconds: number) { return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`; }
 
 // `onSubmit` pode devolver `false` (ou uma promessa de `false`) para dizer que
 // o envio falhou: aí os anexos continuam no formulário em vez de sumirem.
-export function MentionCommentForm({ value, onChange, members, disabled, onSubmit }: {
+export function MentionCommentForm({ value, onChange, members, disabled, onSubmit, draftKey }: {
+  /** Onde guardar o que não foi enviado. O texto inicial vem de fora, por `value`. */
+  draftKey?: string;
   value: string; onChange: (value: string) => void; members: Member[]; disabled?: boolean;
   onSubmit: (mentionedMemberIds: string[], attachments: CommentAttachment[]) => void | boolean | Promise<void | boolean>;
 }) {
@@ -22,9 +34,9 @@ export function MentionCommentForm({ value, onChange, members, disabled, onSubmi
   const fileRef = useRef<HTMLInputElement>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const [mentioned, setMentioned] = useState<string[]>([]);
+  const [mentioned, setMentioned] = useState<string[]>(() => (draftKey ? readCommentDraft(draftKey).mentioned : []));
   const [activeIndex, setActiveIndex] = useState(0);
-  const [attachments, setAttachments] = useState<CommentAttachment[]>([]);
+  const [attachments, setAttachments] = useState<CommentAttachment[]>(() => (draftKey ? readCommentDraft(draftKey).attachments : []));
   const [uploading, setUploading] = useState(0);
   const [recordingSeconds, setRecordingSeconds] = useState<number | null>(null);
   const [problem, setProblem] = useState("");
@@ -37,6 +49,12 @@ export function MentionCommentForm({ value, onChange, members, disabled, onSubmi
   const isRecording = recordingSeconds !== null;
   const full = attachments.length >= MAX_ATTACHMENTS;
   const busy = uploading > 0 || isRecording;
+
+  useEffect(() => {
+    if (!draftKey) return;
+    if (value.trim() || attachments.length) saveDraft(draftKey, { text: value, mentioned, attachments } satisfies CommentDraft, false);
+    else if (readDraft(draftKey)) clearDraft(draftKey);
+  }, [draftKey, value, mentioned, attachments]);
 
   // Fechar a tarefa no meio de uma gravação não pode deixar o microfone aberto.
   useEffect(() => () => {

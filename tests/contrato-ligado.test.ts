@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { applyChange, changeContract, ContractRuleError } from "../src/lib/contract-change";
-import { clientFields, contractFigures, contractPending, withClient } from "../src/lib/contract-client";
+import { clientFields, contractFigures, contractPending, pendingLabel, withClient } from "../src/lib/contract-client";
 import { clauseTitle, inlineRuns, parseContractBlocks } from "../src/lib/contract-blocks";
 import { buildContractPdf } from "../src/lib/contract-pdf";
 import { renderContract } from "../src/lib/contract-render";
@@ -134,4 +134,14 @@ describe("documento e PDF", () => {
     expect(filename).toMatch(/^contrato-.+\.pdf$/);
     if (process.env.PDF_DIR) pdf.save(`${process.env.PDF_DIR}/${id}.pdf`);
   });
+});
+
+it("CPF ou CNPJ pela metade não conta como preenchido nem deixa o contrato sair", () => {
+  const half = withClient(draft(), { name: "Pata Fina" }, { ...profile, documento: "11.222.333/00", representanteCpf: "529.982.247-26" });
+  expect(contractPending(ready())).toEqual([]);
+  expect(contractPending(half).sort()).toEqual(["contratante_documento", "contratante_representante_cpf"]);
+  expect(contractPending(half).map((key) => pendingLabel(half, key)).sort()).toEqual(["CNPJ ou CPF (faltam números)", "CPF de quem assina (número não existe)"]);
+  expect(() => changeContract(half, { status: "enviado" }, TODAY)).toThrow("faltam números");
+  // Pessoa física: o CPF do representante não aparece na tela, então não pode travar.
+  expect(contractPending(withClient(draft(), { name: "Joana" }, { ...profile, documento: "529.982.247-25", representanteCpf: "123" }))).toEqual([]);
 });

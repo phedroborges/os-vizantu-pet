@@ -1,12 +1,12 @@
 import type { CurrentUser } from "@/lib/current-user";
-import { filterTasksByAccess, filterTasksByListAccess } from "@/lib/authz";
-import { listMembers, listProjects, listStatusColors, listTags, listTasksWithTimers } from "@/lib/storage";
+import { podeAbrirTarefa } from "@/lib/authz";
+import { listMembers, listProjects, listStatusColors, listTags, listMemberQueue } from "@/lib/storage";
 
 // Compartilhado entre /tarefas e /tarefas/[id] — mesma busca + filtro por
 // acesso, pra não divergir entre as duas rotas.
 export async function loadTarefasData(user: CurrentUser) {
   const [tasks, projects, members, tags, statusColors] = await Promise.all([
-    listTasksWithTimers({ projectIds: user.accessibleProjectIds, listKinds: user.accessibleListKinds }),
+    listMemberQueue({ projectIds: user.accessibleProjectIds, listKinds: user.accessibleListKinds }, user.id),
     listProjects(),
     listMembers(),
     listTags(),
@@ -14,8 +14,12 @@ export async function loadTarefasData(user: CurrentUser) {
   ]);
 
   const visibleProjects = user.accessibleProjectIds === "all" ? projects : projects.filter((p) => user.accessibleProjectIds.includes(p.id));
-  const byProject = filterTasksByAccess(tasks, user.accessibleProjectIds);
-  const visibleTasks = filterTasksByListAccess(byProject, user.accessibleListKinds);
+  const visibleTasks = tasks.filter((task) => podeAbrirTarefa(user, task));
+  // De cliente que não é da pessoa, mas em que ela tem tarefa, só vai o que a
+  // lista mostra: o nome e a foto.
+  const own = new Set(visibleProjects.map((project) => project.id));
+  const visiting = new Set(visibleTasks.map((task) => task.projectId).filter((id) => !own.has(id)));
+  const guestProjects = projects.filter((project) => visiting.has(project.id)).map(({ id, name, avatarUrl, avatarColor, status, createdAt, updatedAt }) => ({ id, name, avatarUrl, avatarColor, status, createdAt, updatedAt }));
 
-  return { tasks: visibleTasks, projects: visibleProjects, members, formatTags: tags.filter((tag) => tag.kind === "formato"), channelTags: tags.filter((tag) => tag.kind === "canal"), statusColors };
+  return { tasks: visibleTasks, projects: visibleProjects, guestProjects, members, categoryTags: tags.filter((tag) => tag.kind === "categoria"), formatTags: tags.filter((tag) => tag.kind === "formato"), channelTags: tags.filter((tag) => tag.kind === "canal"), statusColors };
 }

@@ -9,6 +9,7 @@ import { CLIENT_FIELDS } from "./client-fields";
 import { contractTemplate } from "./contract-templates";
 import { derivedFields, missingInputKeys, parseFaixas, renderContract, type ContractFields } from "./contract-render";
 import { CONTRACT_FIELD_BY_KEY } from "./contract-templates";
+import { documentProblem } from "./documento";
 import { formatarReais } from "./numero-extenso";
 import type { Contract, ContractStatus, Project, ProjectProfile } from "./types";
 
@@ -70,8 +71,22 @@ export function contractPending(contract: Contract): string[] {
       if (empty("contratante_representante_cpf")) keys.add("contratante_representante_cpf");
     }
   }
+  for (const key of Object.keys(DOCUMENT_KEYS)) if (documentIssue(contract, key)) keys.add(key);
   return [...keys];
 }
+
+const DOCUMENT_KEYS: Record<string, "cpf" | undefined> = { contratante_documento: undefined, contratante_representante_cpf: "cpf" };
+
+/** CPF ou CNPJ preenchido, mas errado: iria assim para dentro do contrato. */
+function documentIssue({ body, fields }: Contract, key: string): string {
+  if (!["contratante_qualificacao", "contratante_assinatura", key].some((name) => body.includes(`{{${name}}}`))) return "";
+  // Pessoa física assina por si: o CPF do representante nem aparece na tela.
+  if (key === "contratante_representante_cpf" && digits(fields.contratante_documento) === 11) return "";
+  return documentProblem(fields[key] || "", DOCUMENT_KEYS[key]);
+}
+/** O que falta, do jeito que a pessoa lê: campo vazio ou número errado. */
+export const pendingLabel = (contract: Contract, key: string) => (Object.hasOwn(DOCUMENT_KEYS, key) && documentIssue(contract, key) ? `${fieldLabel(key)} (${documentIssue(contract, key).startsWith("Faltam") ? "faltam números" : "número não existe"})` : fieldLabel(key));
+
 /** O mesmo nome que a pessoa vê no campo, para achar o que falta. */
 export const fieldLabel = (key: string) => (isPartyField(key) ? CLIENT_FIELDS[PARTY_FIELDS[key]].label : CONTRACT_FIELD_BY_KEY.get(key)?.label || key);
 

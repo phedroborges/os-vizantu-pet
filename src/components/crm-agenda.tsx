@@ -1,7 +1,7 @@
 "use client";
 // A agenda do CRM no mesmo calendário das tarefas e dos planos: próximos passos,
 // mensagens agendadas, vendas que devem fechar e os eventos do Google de cada um.
-import { CalendarClock, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, HandCoins, Plus, UsersRound } from "lucide-react";
+import { CalendarClock, CalendarDays, CalendarPlus, ChevronLeft, ChevronRight, ChevronUp, HandCoins, Plus, UsersRound } from "lucide-react";
 import { CompletionMark } from "@/components/project-controls";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clashAfterMove } from "@/components/crm-busy";
@@ -10,7 +10,7 @@ import { ActivityDialog } from "@/components/crm-dialogs";
 import { KindIcon, KindMark, kindLabel } from "@/components/crm-icons";
 import { EventDialog, eventHours, GoogleNotice, MeetingDialog, useGoogleEvents } from "@/components/crm-meeting";
 import { clock, dealWorth, LeadPhoto, Owner, stepWhen } from "@/components/crm-parts";
-import { calendarDates } from "@/components/plan-calendar";
+import { calendarDates, showToday } from "@/components/plan-calendar";
 import { ChoiceList, MenuTitle } from "@/components/task-options";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button, Count, IconButton } from "@/components/vz";
@@ -42,6 +42,9 @@ export function CrmAgenda() {
   const [dayOpen, setDayOpen] = useState("");
   const [adding, setAdding] = useState("");
   const [todayClick, goToday] = useState(0);
+  const lastClick = useRef(0);
+  /** No celular a agenda começa em hoje; os dias que passaram ficam a um toque. */
+  const [older, setOlder] = useState(false);
   const [event, setEvent] = useState<AgendaEvent | null>(null);
   const [opened, setOpened] = useState<{ deal: CrmDeal; step: CrmActivity } | null>(null);
   const [meeting, setMeeting] = useState<{ day?: string } | null>(null);
@@ -67,11 +70,10 @@ export function CrmAgenda() {
   }, [data.deals, data.scheduled, answer, mine, me, today, view]);
   const late = items.filter((item) => item.late && item.type === "passo");
   const inMonth = items.filter((item) => item.day.startsWith(month));
+  const folded = !older && month === currentMonthKey();
   useLayoutEffect(() => {
-    const panel = box.current;
-    const focus = panel?.querySelector<HTMLElement>(".vz-cal__day--today:not(.vz-cal__day--out)") ?? panel?.querySelector<HTMLElement>(".vz-cal__day--has-tasks");
-    const grid = panel?.querySelector<HTMLElement>(".vz-cal__grid");
-    if (panel) panel.scrollTop = focus && grid ? focus.getBoundingClientRect().top - grid.getBoundingClientRect().top : 0;
+    showToday(box.current, lastClick.current !== todayClick);
+    lastClick.current = todayClick;
   }, [month, todayClick]);
 
   // Clicar abre o próprio compromisso, para mudar. O lead fica a um clique, dentro dele.
@@ -128,8 +130,9 @@ export function CrmAgenda() {
         </div>
         <div className="calendar-scroll" ref={box} tabIndex={0}>
           <div className="vz-cal__weekdays">{["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"].map((day) => <span key={day}>{day}</span>)}</div>
-          {inMonth.length ? null : <div className="calendar-mobile-empty">Nada marcado neste mês.</div>}
-          <div className="vz-cal__grid">
+          {inMonth.some((item) => !folded || item.day >= today) ? null : <div className="calendar-mobile-empty">{inMonth.length ? "Nada marcado de hoje em diante." : "Nada marcado neste mês."}</div>}
+          {folded && inMonth.some((item) => item.day < today) ? <button type="button" className="crm-pastdays" onClick={() => setOlder(true)}><ChevronUp size={15} /> Dias que já passaram</button> : null}
+          <div className="vz-cal__grid" data-from-today={folded}>
             {calendarDates(month).map((cell) => {
               const list = cell.outside ? [] : items.filter((item) => item.day === cell.iso);
               const date = new Date(`${cell.iso}T12:00:00`);
@@ -137,7 +140,7 @@ export function CrmAgenda() {
               const past = cell.iso < today;
               const { shown, more } = fitDay(list, (item) => (item.type !== "google" ? "crm" : item.event.team ? "equipe" : "pessoal"));
               return (
-                <div key={cell.iso} className={`vz-cal__day${cell.outside ? " vz-cal__day--out" : ""}${list.length ? " vz-cal__day--has-tasks" : ""}${cell.iso === today ? " vz-cal__day--today" : ""}${drop === cell.iso ? " vz-cal__day--drop" : ""}`}
+                <div key={cell.iso} className={`vz-cal__day${cell.outside ? " vz-cal__day--out" : ""}${list.length ? " vz-cal__day--has-tasks" : ""}${cell.iso === today ? " vz-cal__day--today" : past ? " vz-cal__day--past" : ""}${drop === cell.iso ? " vz-cal__day--drop" : ""}`}
                   onDragOver={(event) => { if (drag && !cell.outside && !past) { event.preventDefault(); setDrop(cell.iso); } }} onDragLeave={() => setDrop((now) => (now === cell.iso ? "" : now))} onDrop={(event) => { event.preventDefault(); if (drag && !cell.outside && !past) void move(drag, cell.iso); setDrag(null); setDrop(""); }}>
                   <span className="vz-cal__daynum">{cell.day}<small>{WEEK[date.getDay()]}</small></span>
                   {cell.outside || past ? null : (

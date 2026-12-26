@@ -994,7 +994,7 @@ a.upcoming-item { color: inherit; text-decoration: none; }
   }
   .task-calendar .vz-cal__daynum small { display: block; font-size: 8px; font-weight: 700; text-transform: uppercase; }
   .task-calendar .vz-cal__day--today .vz-cal__daynum { background: var(--vz-brand); color: #fff; }
-  .task-calendar .vz-cal-card { grid-column: 2; }
+  .task-calendar .vz-cal__day > :is(.vz-cal-card, .vz-cal-item) { grid-column: 2; }
   .calendar-mobile-empty { display: block; padding: 22px 16px; color: var(--vz-text-muted); font-size: var(--vz-t-xs); text-align: center; border-bottom: 1px solid var(--vz-line); }
   .calendar-card-config { align-items: flex-start; }
   .calendar-card-config .vz-cal__config { flex-basis: 100%; }

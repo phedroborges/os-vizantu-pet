@@ -64,7 +64,8 @@ import type {
   TaskStatus,
 } from "@/lib/types";
 import { celebrateFrom } from "@/lib/celebrate";
-import { MentionCommentForm } from "@/components/mention-comment-form";
+import { commentDraftKey, MentionCommentForm, readCommentDraft } from "@/components/mention-comment-form";
+import { clearDraft } from "@/lib/draft";
 import { TaskDatePicker } from "./task-options";
 import { createActivityComments, isUserComment, taskActivity } from "@/lib/task-activity";
 import { TaskActivityPanel } from "@/components/task-activity-panel";
@@ -236,7 +237,8 @@ export function TaskModal({
   const [revealed, setRevealed] = useState<DescriptionSectionKey[]>([]);
   const [liveTaskId, setLiveTaskId] = useState(task?.id);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
-  const [commentText, setCommentText] = useState("");
+  const draftKey = task ? commentDraftKey(task.id, currentUserId) : undefined;
+  const [commentText, setCommentText] = useState(() => (draftKey ? readCommentDraft(draftKey).text : ""));
   const [comments, setComments] = useState((task?.comments || []).filter(isUserComment));
   const [isSendingComment, setIsSendingComment] = useState(false);
   const [isDuplicating, setIsDuplicating] = useState(false);
@@ -628,6 +630,8 @@ export function TaskModal({
       setError(await responseError(response, "enviar o comentário"));
       return false;
     }
+    // Aqui também: se a tarefa foi fechada durante o envio, o formulário já não está para limpar.
+    if (draftKey) clearDraft(draftKey);
     setComments((await response.json()).task.comments.filter(isUserComment));
     setCommentText("");
     return true;
@@ -1033,6 +1037,7 @@ export function TaskModal({
                       <MentionCommentForm
                         value={commentText}
                         onChange={setCommentText}
+                        draftKey={draftKey}
                         members={members}
                         disabled={isSendingComment}
                         onSubmit={sendComment}

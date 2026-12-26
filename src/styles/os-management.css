@@ -1136,6 +1136,17 @@
 .mg-vault .contrato-campo :is(input, textarea):focus {
   border-color: var(--accent);
 }
+.mg-vault .credencial-form > .pc-danger {
+  margin: 16px 0 0;
+  color: var(--vz-red-ink);
+  font-size: 13px;
+}
+.mg-vault .mg-accounts > li > .credencial-form {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
 .mg-vault .credencial-form-acoes {
   gap: 12px;
   flex-wrap: wrap;

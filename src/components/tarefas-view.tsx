@@ -160,9 +160,11 @@ function semColuna(larguras: Record<string, number>, chave: string): Record<stri
 export function TarefasView({
   initialTasks,
   initialProjects,
+  guestProjects,
   initialMembers,
   initialFormatTags,
   initialChannelTags,
+  categoryTags: initialCategoryTags = [],
   initialStatusColors,
   initialPreferences,
   hasSavedPreferences = false,
@@ -178,9 +180,12 @@ export function TarefasView({
 }: {
   initialTasks: Task[];
   initialProjects: Project[];
+  /** Clientes de outra equipe em que a pessoa tem tarefa: aparecem na fila, mas ela não cria nem move nada para lá. */
+  guestProjects?: Project[];
   initialMembers: Member[];
   initialFormatTags: Tag[];
   initialChannelTags: Tag[];
+  categoryTags?: Tag[];
   initialStatusColors: StatusColor[];
   initialPreferences: MemberPreferences;
   hasSavedPreferences?: boolean;
@@ -194,7 +199,6 @@ export function TarefasView({
   planScope?: {
     plan: import("@/lib/types").Plan;
     packages: import("@/lib/types").PlanCaptacao[];
-    categoryTags: Tag[];
     canCreate: boolean;
     setTasks: React.Dispatch<React.SetStateAction<Task[]>>;
   };
@@ -215,6 +219,7 @@ export function TarefasView({
   const formatTags = useVisibleTags(formatCatalog);
   const [channelCatalog, setChannelTags] = useState(initialChannelTags);
   const channelTags = useVisibleTags(channelCatalog);
+  const [categoryTags, setCategoryTags] = useState(initialCategoryTags);
   const [statusColors, setStatusColors] = useState(initialStatusColors);
 
   const [selectedTask, setSelectedTask] = useState<Task | "new" | null>(
@@ -347,9 +352,10 @@ export function TarefasView({
   const toggleColumn = (key: MemberPreferences["taskColumns"][number]) =>
     updatePreferences({ taskColumns: toggleColumnKey(visibleColumns, key) });
 
+  const shownProjects = useMemo(() => (guestProjects?.length ? [...initialProjects, ...guestProjects] : initialProjects), [initialProjects, guestProjects]);
   const projectById = useMemo(
-    () => new Map(initialProjects.map((project) => [project.id, project])),
-    [initialProjects],
+    () => new Map(shownProjects.map((project) => [project.id, project])),
+    [shownProjects],
   );
   const memberById = useMemo(() => new Map(initialMembers.map((member) => [member.id, member])), [initialMembers]);
   const formatTagById = useMemo(() => new Map(formatTags.map((tag) => [tag.id, tag])), [formatTags]);
@@ -651,6 +657,7 @@ export function TarefasView({
 
   function handleTagCreated(tag: Tag) {
     if (tag.kind === "formato") setFormatTags((current) => [...current, tag]);
+    else if (tag.kind === "categoria") setCategoryTags((current) => [...current, tag]);
     else setChannelTags((current) => [...current, tag]);
   }
 
@@ -880,7 +887,7 @@ export function TarefasView({
               if (Object.keys(filterPatch).length) setTaskFilters(filterPatch);
               if (next.showFinalized !== undefined) setShowFinalized(next.showFinalized);
             }}
-            projects={fixedProject ? [] : initialProjects}
+            projects={fixedProject ? [] : shownProjects}
             members={activeMembers}
             formatTags={formatTags}
             view={view}
@@ -1048,7 +1055,7 @@ export function TarefasView({
                 key={queue}
                 preferredMonth={planScope?.plan.periodMonth}
                 onNew={(planScope?.canCreate ?? canEdit) ? startNew : undefined}
-                projects={initialProjects}
+                projects={shownProjects}
                 tasks={queue === "undated" ? filteredTasks : visibleTasks}
                 formatTags={formatTags}
                 channelTags={channelTags}
@@ -1128,12 +1135,12 @@ export function TarefasView({
       {selectedTask && selectedTask !== "new" ? (
         <TaskModal
           captacoes={planScope?.packages}
-          categoryTags={planScope?.categoryTags}
+          categoryTags={categoryTags}
           allowDeleteAndDuplicate={planScope?.canCreate ?? true}
           fixedProject={fixedProject}
           task={selectedTask}
           listed={tasks.find((task) => task.id === selectedTask.id)}
-          projects={initialProjects}
+          projects={guestProjects?.some((project) => project.id === selectedTask.projectId) ? shownProjects : initialProjects}
           members={initialMembers}
           formatTags={formatTags}
           channelTags={channelTags}

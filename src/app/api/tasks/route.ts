@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiFailure } from "@/lib/api-error";
-import { filterTasksByAccess, filterTasksByListAccess, isResponse, requireUser } from "@/lib/authz";
+import { filterTasksByAccess, filterTasksByListAccess, isResponse, podeAbrirTarefa, requireUser } from "@/lib/authz";
 import { ROLES_DO_TIME } from "@/lib/permissions";
-import { TaskRuleError, createTask, listTaskCounts, listTasks, listTasksWithTimers, notifyTaskAssigned } from "@/lib/storage";
+import { TaskRuleError, createTask, listMemberQueue, listTaskCounts, listTasks, notifyTaskAssigned } from "@/lib/storage";
 import { TASK_KINDS, TASK_STATUSES } from "@/lib/types";
 
 export async function GET(request?: NextRequest) {
@@ -12,14 +12,19 @@ export async function GET(request?: NextRequest) {
   if (id && auth.accessibleProjectIds !== "all" && !auth.accessibleProjectIds.includes(id)) return NextResponse.json({error:"Sem acesso."},{status:403});
   const projectIds = id ? [id] : auth.accessibleProjectIds;
   if (request?.nextUrl.searchParams.get("view") === "counts") {
-    const counts = await listTaskCounts({ projectIds, listKinds: auth.accessibleListKinds });
-    return NextResponse.json({ counts }, { headers: { "Cache-Control": "private, no-store" } });
+    const everything = !id && projectIds === "all" && auth.accessibleListKinds === "all";
+    const [counts, own] = await Promise.all([
+      listTaskCounts({ projectIds, listKinds: auth.accessibleListKinds }),
+      id || everything ? [] : listTaskCounts({ assigneeId: auth.id }),
+    ]);
+    const known = new Set(counts.map((item) => item.id));
+    return NextResponse.json({ counts: [...counts, ...own.filter((item) => !known.has(item.id))] }, { headers: { "Cache-Control": "private, no-store" } });
   }
   // A mesma busca da página de tarefas (ver tarefas-data.ts), pra tela se
   // atualizar em segundo plano sem recarregar.
   if (request?.nextUrl.searchParams.get("view") === "list") {
-    const list = await listTasksWithTimers({ projectIds, listKinds: auth.accessibleListKinds });
-    const visible = filterTasksByListAccess(filterTasksByAccess(list, projectIds), auth.accessibleListKinds);
+    const list = await listMemberQueue({ projectIds, listKinds: auth.accessibleListKinds }, auth.id);
+    const visible = list.filter((task) => podeAbrirTarefa(auth, task) && (!id || task.projectId === id));
     return NextResponse.json({ tasks: visible }, { headers: { "Cache-Control": "private, no-store" } });
   }
   const tasks = await listTasks({ projectIds, listKinds: auth.accessibleListKinds });

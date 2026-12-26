@@ -16,6 +16,7 @@ import {
   Infinity as InfinityIcon,
   Camera,
   LockKeyhole,
+  Pencil,
   Eye,
   EyeOff,
   KeyRound,
@@ -126,6 +127,7 @@ export function ProjectProfileView({
   initialTeam,
   formatTags,
   channelTags,
+  categoryTags,
   members,
   initialPlans,
   initialSurveys,
@@ -163,6 +165,7 @@ export function ProjectProfileView({
   initialTeam: string[];
   formatTags: TaskTag[];
   channelTags: TaskTag[];
+  categoryTags: TaskTag[];
   members: Member[];
   initialPlans: Plan[];
   initialSurveys: Survey[];
@@ -199,6 +202,7 @@ export function ProjectProfileView({
   }, [credentials, preview, project.id]);
   const [error, setError] = useState("");
   const [isAdding, setIsAdding] = useState(false);
+  const [changing, setChanging] = useState("");
   const [equipe, setEquipe] = useState<string[]>(initialTeam);
   const [equipeState, setEquipeState] = useState<"idle" | "saving" | "saved" | "error">("idle");
 
@@ -446,6 +450,7 @@ export function ProjectProfileView({
             initialProjects={[project]}
             initialMembers={members}
             initialChannelTags={channelTags}
+            categoryTags={categoryTags}
             initialFormatTags={formatTags}
             initialStatusColors={colors}
             initialPreferences={{
@@ -542,18 +547,32 @@ export function ProjectProfileView({
                       setCredentials((atual) => [...atual, credential]);
                       setIsAdding(false);
                     }}
-                    onError={setError}
                   />
                 ) : null}
 
                 {credentials.length ? (
                   <ul className="mg-accounts">
-                    {credentials.map((credential) => (
+                    {credentials.map((credential) => canManageCredentials && changing === credential.id ? (
+                      <li key={credential.id}>
+                        <CredentialForm
+                          preview={preview}
+                          projectId={project.id}
+                          credential={credential}
+                          secretsConfigured={secretsConfigured}
+                          onCancel={() => setChanging("")}
+                          onSaved={(saved) => {
+                            setCredentials((atual) => atual.map((item) => (item.id === saved.id ? saved : item)));
+                            setChanging("");
+                          }}
+                        />
+                      </li>
+                    ) : (
                       <CredentialRow
                         preview={preview}
                         key={credential.id}
                         credential={credential}
                         canManage={canManageCredentials}
+                        onChange={() => setChanging(credential.id)}
                         onRemove={() => removerCredencial(credential)}
                         onError={setError}
                       />
@@ -591,12 +610,14 @@ function CredentialRow({
   preview,
   credential,
   canManage,
+  onChange,
   onRemove,
   onError,
 }: {
   preview: boolean;
   credential: ProjectCredential;
   canManage: boolean;
+  onChange: () => void;
   onRemove: () => void;
   onError: (message: string) => void;
 }) {
@@ -662,9 +683,14 @@ function CredentialRow({
             </button>
           )}
           {canManage && (
-            <button onClick={onRemove} title="Excluir acesso">
-              <Trash2 size={16} />
-            </button>
+            <>
+              <button onClick={onChange} title="Editar acesso">
+                <Pencil size={16} />
+              </button>
+              <button onClick={onRemove} title="Excluir acesso">
+                <Trash2 size={16} />
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -693,27 +719,37 @@ function CredentialRow({
 function CredentialForm({
   preview,
   projectId,
+  credential,
   secretsConfigured,
   onCancel,
   onSaved,
-  onError,
 }: {
   preview: boolean;
   projectId: string;
+  /** O acesso que está sendo mudado. Sem ele, é um novo. */
+  credential?: ProjectCredential;
   secretsConfigured: boolean;
   onCancel: () => void;
   onSaved: (credential: ProjectCredential) => void;
-  onError: (message: string) => void;
 }) {
-  const [form, setForm] = useState({ label: "", kind: "instagram", username: "", secret: "", url: "", notes: "" });
+  const [form, setForm] = useState({
+    label: credential?.label ?? "",
+    kind: (credential?.kind ?? "instagram") as string,
+    username: credential?.username ?? "",
+    secret: "",
+    url: credential?.url ?? "",
+    notes: credential?.notes ?? "",
+  });
   const [isSaving, setIsSaving] = useState(false);
+  const [problem, onError] = useState("");
 
   async function salvar(event: React.FormEvent) {
     event.preventDefault();
-    if (![form.username, form.secret, form.url, form.notes].some((value) => value.trim()))
+    onError("");
+    if (!credential?.hasSecret && ![form.username, form.secret, form.url, form.notes].some((value) => value.trim()))
       return onError("Informe pelo menos usuário, senha, link ou observação.");
     if (preview) {
-      const id = crypto.randomUUID();
+      const id = credential?.id ?? crypto.randomUUID();
       const now = new Date().toISOString();
       const service = CREDENTIAL_KINDS.find((c) => c.value === form.kind)!;
       if (form.secret) demoPasswords.set(id, form.secret);
@@ -725,23 +761,24 @@ function CredentialForm({
         username: form.username,
         notes: form.notes,
         url: form.url,
-        hasSecret: !!form.secret,
-        createdAt: now,
+        hasSecret: !!form.secret || !!credential?.hasSecret,
+        createdAt: credential?.createdAt ?? now,
         updatedAt: now,
       });
       return;
     }
     setIsSaving(true);
     try {
-      const response = await fetch(`/api/projects/${projectId}/credentials`, {
-        method: "POST",
+      const response = await fetch(credential ? `/api/credentials/${credential.id}` : `/api/projects/${projectId}/credentials`, {
+        method: credential ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        // Sem nome, vale o do serviço, igual ao cadastro.
+        body: JSON.stringify({ ...form, label: form.label.trim() || CREDENTIAL_KINDS.find((c) => c.value === form.kind)?.label }),
       });
-      if (!response.ok) return onError(await responseError(response, "salvar a credencial"));
+      if (!response.ok) return onError(await responseError(response, "salvar o acesso"));
       onSaved((await response.json()).credential);
     } catch {
-      onError(networkError("salvar a credencial"));
+      onError(networkError("salvar o acesso"));
     } finally {
       setIsSaving(false);
     }
@@ -782,7 +819,7 @@ function CredentialForm({
             value={form.secret}
             disabled={!secretsConfigured}
             onChange={(e) => setForm({ ...form, secret: e.target.value })}
-            placeholder={secretsConfigured ? "" : "Chave de criptografia não configurada"}
+            placeholder={!secretsConfigured ? "Chave de criptografia não configurada" : credential?.hasSecret ? "Em branco, continua a mesma" : ""}
           />
         </label>
         <label className="contrato-campo" style={{ gridColumn: "1 / -1" }}>
@@ -798,12 +835,13 @@ function CredentialForm({
           />
         </label>
       </div>
+      {problem ? <p role="alert" className="pc-danger">{problem}</p> : null}
       <div className="credencial-form-acoes">
         <button type="button" className="pc-manage" onClick={onCancel}>
           Cancelar
         </button>
         <button type="submit" className="os-new" disabled={isSaving}>
-          {isSaving ? "Salvando..." : "Guardar acesso"}
+          {isSaving ? "Salvando…" : credential ? "Salvar" : "Guardar acesso"}
         </button>
       </div>
     </form>

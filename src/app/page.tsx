@@ -3,7 +3,7 @@ import { AdminShell } from "@/components/admin-shell";
 import { filterTasksByAccess, filterTasksByListAccess } from "@/lib/authz";
 import { requirePageAccess } from "@/lib/page-guard";
 import { listClientLinkAccess } from "@/lib/client-links";
-import { listClientApprovalActivity, listMembers, listProjects, listTags, listTasks } from "@/lib/storage";
+import { listClientApprovalActivity, listMembers, listProjects, listTags, listTasksForMetrics } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,7 @@ export default async function Home({ searchParams }: HomeProps) {
 
   const [allTasks, allProjects, members, tags, events, links] = await Promise.all([
     // O painel mede períodos passados, então lê também os planos de meses encerrados.
-    listTasks({ projectIds: user.accessibleProjectIds, listKinds: user.accessibleListKinds, all: true, includeArchivedPlans: true }), listProjects(), listMembers(), listTags(),
+    listTasksForMetrics({ projectIds: user.accessibleProjectIds, listKinds: user.accessibleListKinds }), listProjects(), listMembers(), listTags(),
     listClientApprovalActivity(), listClientLinkAccess(),
   ]);
   const tasks = filterTasksByListAccess(filterTasksByAccess(allTasks, user.accessibleProjectIds), user.accessibleListKinds);

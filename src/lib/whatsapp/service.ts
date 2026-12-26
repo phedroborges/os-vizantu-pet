@@ -17,7 +17,7 @@ import { isClientPlanAvailable, planDisplayName } from "../plan-month";
 import { submitPlanApprovalResponse } from "../storage";
 import { getSupabase } from "../supabase-client";
 import type { PlanApprovalStatus, StatusHistoryEntry, TaskStatus } from "../types";
-import { composeMessage, insideSendWindow, isBusinessDay, nextGapMs, noticeFromKey, planBroadcast, reminderStep, shuffled, startDeadlineClockByStage, type SentNotice } from "./messages";
+import { composeMessage, insideSendWindow, isBusinessDay, nextGapMs, noticeFromKey, planBroadcast, reminderStep, shuffled, startDeadlineClockByStage, type AutomationSettings, type SentNotice } from "./messages";
 import { sendWhatsappMedia, sendWhatsappText, whatsappConfigured, type WhatsappMedia } from "./provider";
 import { getAutomationSettings, listProjectCommunications, type ProjectCommunication } from "./queue";
 
@@ -217,6 +217,15 @@ const PLAN_NOTICES = ["approval", "reminder", "last_day", "auto_approved"];
 const isPlanNotice = (message: { kind: string; project_id: string | null; dedupe_key: string | null }) =>
   PLAN_NOTICES.includes(message.kind) && Boolean(message.project_id) && !message.dedupe_key?.startsWith("standalone:");
 
+/** Por que uma mensagem da fila não deve mais sair. Comunicado e "Enviar agora"
+ * são decisão de quem mandou: só a parada geral segura. */
+function turnedOff(message: { kind: string; project_id: string | null; dedupe_key: string | null }, automation: AutomationSettings, muted: Set<string>): string {
+  if (message.kind === "team") return automation.team.enabled || message.dedupe_key?.includes(":manual-") ? "" : "Avisos da equipe desligados.";
+  if (!PLAN_NOTICES.includes(message.kind)) return "";
+  if (message.project_id && muted.has(message.project_id)) return "Avisos deste cliente desligados.";
+  return (message.kind === "approval" ? automation.enabled : automation.reminders) ? "" : message.kind === "approval" ? "Avisos automáticos desligados." : "Cobranças desligadas.";
+}
+
 /** Clientes que já receberam hoje um aviso de plano (material, lembrete,
  * último dia ou aprovado por prazo). Aviso de tarefa avulsa não conta. */
 async function projectsNoticedToday(now: Date): Promise<Set<string>> {
@@ -252,10 +261,19 @@ export async function processOutbox(): Promise<number> {
   // automático respeita a janela do dia.
   const windowOpen = insideSendWindow(new Date(now), automation);
   const due = unwrap<{ id: string; kind: string; project_id: string | null; dedupe_key: string | null }[]>(await db.from("whatsapp_messages").select("id, kind, project_id, dedupe_key").eq("status", "pending").lte("scheduled_at", new Date(now).toISOString()).order("scheduled_at").limit(30));
+  // Desligar vale também para o que já estava na fila.
+  const muted = new Set((await listProjectCommunications()).filter((item) => !item.notifyEnabled).map((item) => item.projectId));
+  const waiting: typeof due = [];
+  for (const message of due) {
+    const reason = turnedOff(message, automation, muted);
+    if (!reason) waiting.push(message);
+    // A chave é liberada: ligado de novo, o próximo aviso entra normalmente.
+    else await finish(message.id, { status: "skipped", error: reason, ...(message.dedupe_key?.endsWith(":pending") ? { dedupe_key: `${message.dedupe_key}:desligado:${message.id}` } : {}) });
+  }
   // Um aviso de plano por cliente por dia: o que entrou em aprovação depois
   // do aviso de hoje espera o de amanhã, junto com o resto.
-  const noticed = windowOpen && due.some(isPlanNotice) ? await projectsNoticedToday(new Date(now)) : new Set<string>();
-  const next = due.find((message) => message.kind === "broadcast" || (windowOpen && !(isPlanNotice(message) && noticed.has(message.project_id!))));
+  const noticed = windowOpen && waiting.some(isPlanNotice) ? await projectsNoticedToday(new Date(now)) : new Set<string>();
+  const next = waiting.find((message) => message.kind === "broadcast" || (windowOpen && !(isPlanNotice(message) && noticed.has(message.project_id!))));
   if (!next) return 0;
   const claimed = unwrap<MessageRow[]>(await db.from("whatsapp_messages").update({ status: "sent", sent_at: new Date(now).toISOString() }).eq("id", next.id).eq("status", "pending").select());
   if (!claimed.length) return 0;

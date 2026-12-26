@@ -11,7 +11,7 @@ import { serializeDescription, emptySections, parseDescription } from "@/lib/des
 import { moveMonth, todayIso } from "@/lib/dates";
 import { addDays } from "@/lib/plan-schedule";
 import { monthlyPlanTitle, isPlanClosed } from "@/lib/plan-month";
-import { CANAIS, FORMATOS, MEMBROS, USUARIO, CORES_STATUS } from "../../previa/mock";
+import { CANAIS, CATEGORIAS, FORMATOS, MEMBROS, USUARIO, CORES_STATUS } from "../../previa/mock";
 import { PlanosView } from "@/components/planos-view";
 import { readDemo, writeDemo } from "../demo-store";
 
@@ -290,7 +290,7 @@ export function DemoPlans({ id, aba, pacote, client, create, month, creative, pr
       members={MEMBROS}
       formatTags={FORMATOS}
       channelTags={CANAIS}
-      categoryTags={[]}
+      categoryTags={CATEGORIAS}
       statusColors={CORES_STATUS}
       onPreview={(state) => {
         const ids = new Set(state.tasks.map((t) => t.id));

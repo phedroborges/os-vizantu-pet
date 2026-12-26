@@ -1,7 +1,7 @@
 "use client";
 // Uma conversa aberta: as mensagens, o campo de escrever e tudo o que sai dele.
 import { ArrowDown, ArrowUp, CalendarClock, Camera, ChevronLeft, FileText, History, Images, MessageSquareText, Mic, Paperclip, Pencil, Plus, Search, SendHorizontal, Smile, StickyNote, Trash2, X } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useConfirm } from "@/components/confirm-dialog";
 import { useCrm } from "@/components/crm-context";
 import { DayPick, HourPick, nextDays, Shell } from "@/components/crm-dialogs";
@@ -35,6 +35,19 @@ type Page = { messages: CrmMessage[]; more: boolean; scheduled: CrmScheduled[] }
 type Out = { key: string; text: string; reply: CrmMessage | null; file?: File; seconds?: number; preview?: string; failed: string | null };
 // O que ficou escrito em cada conversa não se perde ao trocar de uma para outra.
 const drafts = new Map<string, string>();
+// A mensagem que está saindo, ou que não saiu, também: ela espera a pessoa voltar.
+const outbox = new Map<string, Out[]>();
+const watching = new Set<() => void>();
+const EMPTY: Out[] = [];
+const watch = (run: () => void) => { watching.add(run); return () => void watching.delete(run); };
+function changeOut(chatId: string, change: (current: Out[]) => Out[]) {
+  const next = change(outbox.get(chatId) ?? EMPTY);
+  if (next.length) outbox.set(chatId, next);
+  else outbox.delete(chatId);
+  // Só existe nesta aba: o sistema não se atualiza sozinho por cima.
+  holdVersion(`saida:${chatId}`, next.length > 0);
+  watching.forEach((run) => run());
+}
 const MAX = 25 * 1024 * 1024;
 
 export function ChatPane({ chatId, name, group, deal, unread = 0, replies, changed, head, tail, small = false }: {
@@ -55,7 +68,8 @@ export function ChatPane({ chatId, name, group, deal, unread = 0, replies, chang
   const [note, setNote] = useState(false);
   const [reply, setReply] = useState<CrmMessage | null>(null);
   const [editing, setEditing] = useState<CrmMessage | null>(null);
-  const [out, setOut] = useState<Out[]>([]);
+  const out = useSyncExternalStore(watch, () => outbox.get(chatId) ?? EMPTY, () => EMPTY);
+  const setOut = (change: (current: Out[]) => Out[]) => changeOut(chatId, change);
   const [busy, setBusy] = useState<"" | "historico" | "antes" | "nota">("");
   const [problem, setProblem] = useState("");
   const [picked, setPicked] = useState<File[]>([]);
@@ -108,14 +122,26 @@ export function ChatPane({ chatId, name, group, deal, unread = 0, replies, chang
   }, [request, url, waiting]);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- busca a conversa ao abrir
   useEffect(() => { void load(); }, [load]);
-  // Mensagem que não saiu e arquivo escolhido só existem nesta tela.
-  const pending = out.length + picked.length > 0;
+  // Saiu enquanto a pessoa estava em outra conversa: a mensagem guardada entra no lugar.
+  const leaving = useRef(out.length);
+  useEffect(() => { if (out.length < leaving.current) void load(); leaving.current = out.length; }, [out.length, load]);
+  // Arquivo escolhido só existe nesta tela.
+  const pending = picked.length > 0;
   useEffect(() => { holdVersion(`conversa:${chatId}`, pending); return () => holdVersion(`conversa:${chatId}`, false); }, [chatId, pending]);
   const tick = useCallback(() => { if (!past) void load(); }, [load, past]);
   usePolling(tick);
   // Foto e vídeo só ganham altura depois de carregar: a conversa continua no fim.
-  const settle = () => { if (stick.current && !past && box.current) box.current.scrollTop = box.current.scrollHeight; };
-  useLayoutEffect(() => { if (stick.current && !past && box.current) box.current.scrollTop = box.current.scrollHeight; }, [messages, out, past, scheduled.length]);
+  const settle = useCallback(() => { if (stick.current && !past && box.current) box.current.scrollTop = box.current.scrollHeight; }, [past]);
+  useLayoutEffect(settle, [settle, messages, out, scheduled.length]);
+  // A letra chega, a lista de agendadas abre, o campo cresce: tudo isso empurra o fim para baixo.
+  useEffect(() => {
+    const area = box.current;
+    if (!area || typeof ResizeObserver === "undefined") return;
+    const sizes = new ResizeObserver(settle);
+    for (const item of [area, ...area.children]) sizes.observe(item);
+    return () => sizes.disconnect();
+  }, [settle, messages, out]);
+  const height = useRef(0);
 
   const post = useCallback(async (body: Record<string, unknown>, action: string): Promise<{ error?: string; [key: string]: unknown }> => {
     try {
@@ -251,7 +277,7 @@ export function ChatPane({ chatId, name, group, deal, unread = 0, replies, chang
       {side ? <Finder key={side} kind={side} url={url} close={() => setSide("")} jump={(message) => { setSide(""); void jump(message); }} view={setViewing} writer={writer} /> : null}
 
       <div className="crm-stage">
-      <div className="crm-messages" ref={box} tabIndex={0} aria-label="Mensagens" onLoadCapture={settle} onLoadedMetadataCapture={settle} onScroll={(event) => { const el = event.currentTarget; const gap = el.scrollHeight - el.scrollTop - el.clientHeight; stick.current = gap < 60; setAway(gap > 260); }}>
+      <div className="crm-messages" ref={box} tabIndex={0} aria-label="Mensagens" onLoadCapture={settle} onLoadedMetadataCapture={settle} onScroll={(event) => { const el = event.currentTarget; const gap = el.scrollHeight - el.scrollTop - el.clientHeight; /* Só quem sobe a tela solta o fim; a conversa crescer não conta. */ if (gap < 60) stick.current = true; else if (el.scrollTop < height.current) stick.current = false; height.current = el.scrollTop; setAway(gap > 260); }}>
         {messages === null && !problem ? <VzLoading label="Abrindo conversa…" /> : null}
         {messages ? <div className="crm-older">{more ? <button type="button" disabled={Boolean(busy)} onClick={() => void before()}><ArrowUp size={14} /> {busy === "antes" ? "Abrindo…" : "Mensagens anteriores"}</button> : <button type="button" disabled={Boolean(busy) || !canSend} onClick={() => void history()}><History size={14} /> {busy === "historico" ? "Buscando no celular…" : "Trazer mensagens antigas do celular"}</button>}</div> : null}
         {messages?.length === 0 && !out.length ? <p className="crm-daymark"><span>Nenhuma mensagem guardada ainda</span></p> : null}

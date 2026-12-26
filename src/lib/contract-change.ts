@@ -1,7 +1,7 @@
 // As regras de mudança de um contrato, num lugar só. O servidor aplica e a
 // prévia simula com esta mesma função.
 
-import { contractPending, fieldLabel, isPartyField, isSigning, keepsGoing, NEXT_STATUS, withValue, type ValueChange } from "./contract-client";
+import { contractPending, pendingLabel, isPartyField, isSigning, keepsGoing, NEXT_STATUS, withValue, type ValueChange } from "./contract-client";
 import { buildPaymentClause, PAYMENT_STRUCTURES, replacePaymentClause, type ContractTemplateId, type PaymentMode, type PaymentStructure } from "./contract-templates";
 import { CONTRACT_STATUSES, type Contract, type ContractStatus } from "./types";
 
@@ -57,7 +57,7 @@ export function changeContract(contract: Contract, change: ContractPatch, today:
   if (from === "rascunho") {
     const next = { ...contract, ...patch, fields: { ...contract.fields, ...patch.fields } };
     const pending = contractPending(next);
-    if (pending.length) throw new ContractRuleError(`Falta preencher: ${pending.map(fieldLabel).join(", ")}.`);
+    if (pending.length) throw new ContractRuleError(`Falta preencher: ${pending.map((key) => pendingLabel(next, key)).join(", ")}.`);
     // Aqui os dados do cliente entram no contrato e param de acompanhar a ficha.
     patch.fields = next.fields;
   }

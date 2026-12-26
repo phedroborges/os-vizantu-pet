@@ -15,7 +15,7 @@ import Link from "next/link";
 import { AdminShell } from "@/components/admin-shell";
 import { TarefasView } from "@/components/tarefas-view";
 import { defaultPreferences } from "@/lib/preferences";
-import { CANAIS, FORMATOS, MEMBROS, USUARIO, CORES_STATUS } from "../previa/mock";
+import { CANAIS, CATEGORIAS, FORMATOS, MEMBROS, USUARIO, CORES_STATUS } from "../previa/mock";
 import { readDemo as read, writeDemo } from "./demo-store";
 import { demoData } from "./demo-tasks";
 
@@ -60,6 +60,7 @@ function Workspace(props: Props) {
         initialMembers={MEMBROS}
         initialFormatTags={FORMATOS}
         initialChannelTags={CANAIS}
+        categoryTags={CATEGORIAS}
         initialStatusColors={CORES_STATUS}
         initialPreferences={defaultPreferences()}
         currentUserId={USUARIO.id}
@@ -105,6 +106,7 @@ function Workspace(props: Props) {
       initialTeam={demoTeam(id)}
       formatTags={FORMATOS}
       channelTags={CANAIS}
+      categoryTags={CATEGORIAS}
       members={MEMBROS}
       initialPlans={plans}
       initialSurveys={demo?.surveys ?? []}

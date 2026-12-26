@@ -22,6 +22,7 @@ import { TaskPlay } from "@/components/task-play";
 import { timerState, type TimerAction } from "@/lib/task-timer";
 import { Button, Check, Count, IconButton } from "@/components/vz";
 import { isOverdue, currentMonthKey, monthKeyFromDate, monthLabel, moveMonth, todayIso } from "@/lib/dates";
+import { moves } from "@/lib/motion";
 import type { CalendarCardField } from "@/lib/preferences";
 import type { ApprovalStep, StepTone } from "@/lib/client-steps";
 import { isUserComment } from "@/lib/task-activity";
@@ -55,6 +56,21 @@ const STAGE_TONES: Record<StepTone, string> = {
   working: "outline",
 };
 const WEEKDAY_LABELS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+
+/** Leva a grade até hoje. No celular quem rola é a página, e só quando a pessoa pede. */
+export function showToday(panel: HTMLElement | null, asked: boolean) {
+  const grid = panel?.querySelector<HTMLElement>(".vz-cal__grid");
+  if (!panel || !grid) return;
+  const today = panel.querySelector<HTMLElement>(".vz-cal__day--today:not(.vz-cal__day--out)");
+  const busy = [...panel.querySelectorAll<HTMLElement>(".vz-cal__day--has-tasks")];
+  // No celular o dia vazio não aparece: vale o próximo que tem algo.
+  const hidden = today && getComputedStyle(today).display === "none";
+  const next = hidden ? busy.find((day) => today.compareDocumentPosition(day) & Node.DOCUMENT_POSITION_FOLLOWING) : undefined;
+  const focus = hidden ? next ?? busy.at(-1) : today ?? busy[0];
+  if (panel.scrollHeight > panel.clientHeight + 1 || !asked) {
+    panel.scrollTop = focus ? focus.getBoundingClientRect().top - grid.getBoundingClientRect().top : 0;
+  } else focus?.scrollIntoView?.({ block: "start", behavior: moves() ? "smooth" : "auto" });
+}
 
 export function calendarDates(month: string) {
   const [year, monthNumber] = month.split("-").map(Number);
@@ -132,17 +148,13 @@ export function PlanCalendar<T extends CalendarTask>({
   );
   const calendarRef = useRef<HTMLDivElement>(null);
   const [todayClick, goToday] = useState(0);
+  const lastClick = useRef(0);
   // Tarefas, Planos e o portal do cliente: mesma grade, mesmos cartões.
   const isTaskView = !!projects || !!stage;
   // Posiciona só a grade, preservando cabeçalho e filtros na tela.
   useLayoutEffect(() => {
-    const panel = calendarRef.current;
-    if (!isTaskView || !panel) return;
-    const focus =
-      panel.querySelector<HTMLElement>(".vz-cal__day--today:not(.vz-cal__day--out)") ??
-      panel.querySelector<HTMLElement>(".vz-cal__day--has-tasks");
-    const grid = panel.querySelector<HTMLElement>(".vz-cal__grid");
-    panel.scrollTop = focus && grid ? focus.getBoundingClientRect().top - grid.getBoundingClientRect().top : 0;
+    if (isTaskView) showToday(calendarRef.current, lastClick.current !== todayClick);
+    lastClick.current = todayClick;
   }, [isTaskView, month, todayClick]);
   const [localFields, setLocalFields] = useState<CalendarCardField[]>(["formato", "etapa", "responsavel", "link"]);
   const fields = cardFields ?? localFields;

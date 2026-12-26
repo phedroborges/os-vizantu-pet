@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { todayIso } from "../src/lib/dates";
 import { ClientDashboard, type DashboardItem } from "../src/components/client-dashboard";
 
 vi.mock("../src/lib/confetti", () => ({ burst: vi.fn() }));
@@ -386,5 +387,38 @@ describe("seções do conteúdo no portal", () => {
   it("marca como publicado o conteúdo finalizado", async () => {
     await mount({ ...comSecoes, status: "finalizado", reviewVersion: 100, approvalStatus: "approved", materialLink: "https://drive.google.com/drive/folders/abc" });
     expect(cartao("Publicado")?.querySelector(".cd-pill")?.textContent).toBe("Publicado");
+  });
+});
+
+describe("sem internet no portal", () => {
+  it("a nota só aparece como salva quando chegou de verdade", async () => {
+    await act(async () => root.render(<ClientDashboard clientName="Cliente" initialItems={[creative]} events={[]} initialScore={null} />));
+    const survey = () => Array.from(container.querySelectorAll("button")).find((item) => item.textContent?.includes("Sua avaliação da Vizantu"));
+    await click(survey());
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await click(button("9"));
+    expect(container.querySelector('[role="alert"]')?.textContent).toBeTruthy();
+    expect(survey()?.textContent).toContain("Avaliar");
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true })));
+    await click(button("9"));
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(survey()?.textContent).toContain("9/10");
+  });
+
+  it("pedir outra data avisa que não foi, e deixa tentar de novo", async () => {
+    await mount();
+    await click(button("Pedir outra data"));
+    await click(container.querySelector(".cd-date-change-form .vz-date-picker"));
+    const today = todayIso();
+    const past = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-day] button, button[data-day]")).filter((item) => item.disabled);
+    expect(past.length > 0 || today.endsWith("-01")).toBe(true);
+    await click(Array.from(document.querySelectorAll<HTMLButtonElement>("[data-day] button, button[data-day]")).find((item) => !item.disabled));
+    fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await click(button("Enviar pedido"));
+    expect(container.querySelector(".cd-date-error")?.textContent).toBeTruthy();
+    expect(button("Enviar pedido")?.disabled).toBe(false);
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ ok: true })));
+    await click(button("Enviar pedido"));
+    expect(container.textContent).toContain("Pedido de nova data enviado");
   });
 });

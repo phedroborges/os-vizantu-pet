@@ -1386,9 +1386,11 @@
   .os-tasks .task-calendar .vz-cal-card {
     height: auto;
     min-height: 87px;
-    grid-column: 2;
     gap: 7px;
     padding: 11px;
+  }
+  .os-tasks .task-calendar .vz-cal__day > .vz-cal-card {
+    grid-column: 2;
   }
   .os-tasks .task-calendar .vz-cal__unscheduled > div:first-child {
     align-items: flex-start;

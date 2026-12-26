@@ -3683,6 +3683,25 @@ label.crm-fact {
 .crm-agenda .vz-cal__legend {
   flex-wrap: wrap;
 }
+.crm-pastdays {
+  display: none;
+}
+@container (max-width: 900px) {
+  .crm-agenda .vz-cal__grid[data-from-today="true"] > .vz-cal__day--past {
+    display: none;
+  }
+  .crm-pastdays {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    min-height: 44px;
+    border-bottom: 1px solid var(--rule);
+    color: var(--accent);
+    font-size: 13px;
+  }
+}
 /* Os eventos do Google: uma linha por evento, para caber na altura do dia. */
 .crm-gline {
   display: flex;
@@ -4718,6 +4737,7 @@ details[open] > summary > svg:last-child {
 /* ---------- Janelas ---------- */
 .crm-dialog form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
 }
 .crm-dialog .ct-cell {

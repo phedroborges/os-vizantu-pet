@@ -2,7 +2,8 @@
 
 import { ProjectSelect } from "./project-choice";
 import { InlineNotes } from "./project-controls";
-import { currentMonthKey as currentPlanMonth, monthLabel } from "@/lib/dates";
+import { currentMonthKey as currentPlanMonth, monthLabel, todayIso } from "@/lib/dates";
+import { networkError, responseError } from "@/lib/request-error";
 import { diffWords, type ApprovalHistoryEntry } from "@/lib/approval-history";
 import { emptySections, serializeDescription } from "@/lib/description-sections";
 import { AlertCircle, ArrowRight, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Copy, ExternalLink, List, MessageCircleMore, RotateCcw, Sparkles, Undo2, X } from "lucide-react";
@@ -188,6 +189,8 @@ export function ClientDashboard({
   }, [planFilter, initialPlans,simulate]);
   const [score, setScore] = useState(initialScore);
   const [surveyOpen, setSurveyOpen] = useState(false);
+  const [surveyError, setSurveyError] = useState("");
+  const [surveySending, setSurveySending] = useState<number | null>(null);
   // Guarda só o id, não o objeto — assim o modal sempre reflete o item mais
   // recente de `items` depois de um approve/ajuste/reprova, em vez de ficar
   // preso a um snapshot de antes da resposta chegar.
@@ -346,7 +349,15 @@ export function ClientDashboard({
   }
 
   async function submitSurvey(newScore: number) {
-    if (!simulate) await fetch("/api/c/satisfaction", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ score: newScore }) });
+    if (surveySending !== null) return;
+    setSurveyError("");
+    if (!simulate) {
+      setSurveySending(newScore);
+      const response = await fetch("/api/c/satisfaction", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ score: newScore }) }).catch(() => null);
+      const problem = !response ? networkError("enviar sua nota") : response.ok ? "" : await responseError(response, "enviar sua nota");
+      setSurveySending(null);
+      if (problem) return setSurveyError(problem);
+    }
     setScore(newScore);
     setSurveyOpen(false);
   }
@@ -443,7 +454,7 @@ export function ClientDashboard({
                 )) : <span className="cd-deliveries-empty">Ainda sem entregas.</span>}
               </div>
             </details>
-            <button type="button" onClick={() => setSurveyOpen(true)}><Sparkles size={15} /><span>Sua avaliação da Vizantu</span><strong>{score !== null ? `${score}/10` : "Avaliar"}</strong></button>
+            <button type="button" onClick={() => { setSurveyError(""); setSurveyOpen(true); }}><Sparkles size={15} /><span>Sua avaliação da Vizantu</span><strong>{score !== null ? `${score}/10` : "Avaliar"}</strong></button>
           </div>
         </section>
 
@@ -494,11 +505,12 @@ export function ClientDashboard({
             <div className="ps-scale" data-kind="nps">
               <div>
                 {Array.from({ length: 11 }, (_, n) => n).map((n) => (
-                  <button key={n} type="button" aria-pressed={score === n} onClick={() => submitSurvey(n)}>{n}</button>
+                  <button key={n} type="button" aria-pressed={(surveySending ?? score) === n} disabled={surveySending !== null} onClick={() => submitSurvey(n)}>{n}</button>
                 ))}
               </div>
               <p><span>Nada provável</span><span>Muito provável</span></p>
             </div>
+            {surveyError ? <p className="cd-date-error" role="alert">{surveyError}</p> : null}
           </div>
         </div>
       ) : null}
@@ -673,11 +685,10 @@ function ApprovalModal({
     setDateSending(true);
     setDateError("");
     if (preview) { setDateSending(false); setDateSent(true); setDateRequestOpen(false); return; }
-    const response = await fetch("/api/c/date-change", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ taskId: item.id, reviewerName, requestedDate, reason: dateReason }) });
-    const result = await response.json().catch(() => ({}));
+    const response = await fetch("/api/c/date-change", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ taskId: item.id, reviewerName, requestedDate, reason: dateReason }) }).catch(() => null);
     setDateSending(false);
-    if (response.ok) { setDateSent(true); setDateRequestOpen(false); }
-    else setDateError(result.error || "Não foi possível enviar a sugestão. Tente novamente.");
+    if (response?.ok) { setDateSent(true); setDateRequestOpen(false); }
+    else setDateError(response ? await responseError(response, "enviar o pedido") : networkError("enviar o pedido"));
   }
 
   return (
@@ -699,7 +710,7 @@ function ApprovalModal({
           {item.status === "finalizado" ? null : <button type="button" className="pl-text cd-date-change-toggle" data-success={dateSent || undefined} aria-expanded={dateRequestOpen} onClick={() => setDateRequestOpen((open) => !open)}>{dateSent ? <Check size={14} /> : <CalendarDays size={14} />}{dateSent ? "Pedido de nova data enviado" : "Pedir outra data"}</button>}
         </div>
         {dateRequestOpen ? <div className="cd-date-change-form">
-          <div className="cd-date-pick"><h4>Nova data</h4><DatePicker value={requestedDate} onChange={setRequestedDate} placeholder="Escolher data" /></div>
+          <div className="cd-date-pick"><h4>Nova data</h4><DatePicker value={requestedDate} onChange={setRequestedDate} min={todayIso()} placeholder="Escolher data" /></div>
           <div className="cd-date-why"><h4>Motivo <em>opcional</em></h4><InlineNotes aria-label="Motivo da nova data" value={dateReason} onChange={(e) => setDateReason(e.target.value)} placeholder="Por que essa data funciona melhor?" /></div>
           {requestedDate ? <p className={`cd-date-conflict ${dateConflicts.length ? "has-conflict" : "is-free"}`} role="status">
             {dateConflicts.length ? <AlertCircle size={15} /> : <CheckCircle2 size={15} />}

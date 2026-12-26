@@ -24,6 +24,8 @@ export const CANAIS: Tag[] = [
   { id: "c2", kind: "canal", label: "TikTok", createdAt: AGORA },
 ];
 
+export const CATEGORIAS: Tag[] = ["Educativo", "Bastidores", "Oferta", "Prova social"].map((label, i) => ({ id: `cat${i + 1}`, kind: "categoria", label, createdAt: AGORA }));
+
 export const CORES_STATUS: StatusColor[] = TASK_STATUSES.map((s) => ({ status: s.value, color: DEFAULT_STATUS_COLORS[s.value] }));
 
 export const USUARIO = {

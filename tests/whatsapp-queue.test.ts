@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 const { getDb } = vi.hoisted(() => ({ getDb: vi.fn() }));
 vi.mock("@/lib/supabase-client", () => ({ getSupabase: getDb }));
 vi.mock("@/lib/whatsapp/provider", () => ({ whatsappConfigured: () => true, sendWhatsappText: vi.fn(), sendWhatsappMedia: vi.fn() }));
+import { sendWhatsappText } from "@/lib/whatsapp/provider";
 import { queueApprovalNotice, queueTaskNotice } from "@/lib/whatsapp/queue";
 import { pendingApprovalsByProject, processOutbox } from "@/lib/whatsapp/service";
 
@@ -29,6 +30,7 @@ beforeEach(() => {
     const matches = (row: Row) => [...url.searchParams].every(([key, value]) => {
       if (value.startsWith("eq.")) return String(row[key]) === value.slice(3);
       if (value.startsWith("lte.")) return String(row[key]) <= value.slice(4);
+      if (value.startsWith("lt.")) return new Date(String(row[key])) < new Date(value.slice(3));
       if (value.startsWith("gte.")) return row[key] != null && new Date(String(row[key])) >= new Date(value.slice(4));
       if (value.startsWith("in.(")) return value.slice(4, -1).split(",").map((item) => item.replace(/"/g, "")).includes(String(row[key]));
       if (value === "not.is.null") return row[key] != null;
@@ -46,7 +48,7 @@ beforeEach(() => {
     return Response.json(single ? result[0] ?? null : result);
   } } }));
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => { vi.useRealTimers(); vi.mocked(sendWhatsappText).mockClear(); });
 
 it("cliente que já recebeu aviso hoje espera o de amanhã; os outros seguem", async () => {
   tables.tasks = []; tables.plans = []; tables.tags = [];
@@ -97,4 +99,33 @@ it("a tarefa em Para aprovação entra na fila; com a pausa geral ligada, nada e
   tables.whatsapp_settings[0].settings = { enabled: true };
   await queueTaskNotice("cliente", "tarefa");
   expect(tables.whatsapp_messages.map((row) => row.dedupe_key)).toEqual(["standalone:tarefa:pending"]);
+});
+
+it("desligar os avisos segura também o que já estava na fila", async () => {
+  tables.whatsapp_settings = [{ id: 1, settings: { enabled: false, reminders: false, team: { enabled: false, groupId: "time" } } }];
+  tables.whatsapp_messages.push(
+    message({ project_id: "cliente", dedupe_key: "standalone:t1:pending" }),
+    message({ project_id: "cliente", kind: "reminder", dedupe_key: "reminder:cliente:hoje", body: "Lembrete" }),
+    message({ project_id: null, kind: "team", dedupe_key: "team:hoje", body: "Atrasadas" }),
+  );
+  expect(await processOutbox()).toBe(0);
+  expect(tables.whatsapp_messages.map((row) => row.status)).toEqual(["skipped", "skipped", "skipped"]);
+  expect(sendWhatsappText).not.toHaveBeenCalled();
+  // Ligado de novo, a mesma tarefa consegue avisar outra vez.
+  tables.whatsapp_settings = [{ id: 1, settings: { enabled: true } }];
+  await queueTaskNotice("cliente", "t1");
+  expect(tables.whatsapp_messages.filter((row) => row.status === "pending")).toHaveLength(1);
+});
+
+it("cliente com avisos desligados não recebe; comunicado e Enviar agora saem mesmo assim", async () => {
+  tables.whatsapp_settings = [{ id: 1, settings: { enabled: true, reminders: true, team: { enabled: false, groupId: "time" } } }];
+  tables.project_communication[0].notify_enabled = false;
+  tables.whatsapp_messages.push(
+    message({ project_id: "cliente", kind: "reminder", dedupe_key: "reminder:cliente:hoje", body: "Lembrete" }),
+    message({ project_id: "cliente", kind: "broadcast", dedupe_key: null, body: "Comunicado" }),
+    message({ project_id: null, kind: "team", dedupe_key: "team:hoje:manual-1", body: "Atrasadas" }),
+  );
+  expect(await processOutbox()).toBe(1);
+  expect(tables.whatsapp_messages.map((row) => row.status)).toEqual(["skipped", "sent", "pending"]);
+  expect(sendWhatsappText).toHaveBeenCalledWith("grupo", "Comunicado");
 });

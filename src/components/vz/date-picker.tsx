@@ -19,6 +19,7 @@ export function DatePicker({
   placeholder = "Selecionar data",
   className = "",
   disabled = false,
+  min,
   children,
 }: {
   value: string;
@@ -26,6 +27,8 @@ export function DatePicker({
   placeholder?: string;
   className?: string;
   disabled?: boolean;
+  /** O primeiro dia que pode ser escolhido. */
+  min?: string;
   children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -48,6 +51,8 @@ export function DatePicker({
           mode="single"
           locale={ptBR}
           defaultMonth={fromIso(value)}
+          disabled={min ? { before: fromIso(min)! } : undefined}
+          startMonth={min ? fromIso(min) : undefined}
           selected={fromIso(value)}
           onSelect={(date) => date && select(toIso(date))}
         />

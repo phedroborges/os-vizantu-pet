@@ -116,6 +116,7 @@ export default async function ProjetoPage({
         initialTeam={ids}
         formatTags={tags.filter((t) => t.kind === "formato")}
         channelTags={tags.filter((t) => t.kind === "canal")}
+        categoryTags={tags.filter((t) => t.kind === "categoria")}
         members={home ? members.filter((m) => teamIds.has(m.id) && m.active) : members}
         initialPlans={plans}
         initialSurveys={surveys}

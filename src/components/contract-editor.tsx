@@ -17,7 +17,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { clientFieldsFor, type ClientField } from "@/lib/client-fields";
 import { applyChange, type ContractPatch } from "@/lib/contract-change";
-import { contractFigures, contractPending, currentFigures, fieldLabel, isLocked, keepsGoing, PARTY_FIELDS, valueChanges, type ValueChange, contractService } from "@/lib/contract-client";
+import { contractFigures, contractPending, currentFigures, isLocked, keepsGoing, PARTY_FIELDS, pendingLabel, valueChanges, type ValueChange, contractService } from "@/lib/contract-client";
 import { contractSummary, shortDate } from "@/lib/contract-summary";
 import { isPetTemplate } from "@/lib/contract-templates";
 import { currentMonthKey, todayIso } from "@/lib/dates";
@@ -97,7 +97,7 @@ export function ContractClientData({ contract, edit }: { contract: Contract; edi
 
 export function PendingNotice({ contract }: { contract: Contract }) {
   const pending = contractPending(contract);
-  const labels = [...new Set(pending.map((key) => fieldLabel(key)))];
+  const labels = [...new Set(pending.map((key) => pendingLabel(contract, key)))];
   return pending.length ? (
     <p className="ct-pending"><FilePen size={17} /><span>Falta {labels.length === 1 ? "preencher" : `preencher ${labels.length} dados`}: {labels.join(", ")}.</span></p>
   ) : (
@@ -272,7 +272,7 @@ export function ContractEditor({ contract, project, canEdit, aiEnabled, request,
   const pending = locked ? [] : contractPending(contract);
   function openSigning() {
     setMenu(false);
-    setProblem(pending.length ? `Antes de assinar, falta preencher: ${pending.map(fieldLabel).join(", ")}.` : !contract.projectId ? "Este contrato não está ligado a um projeto, então não dá para marcar como assinado." : "");
+    setProblem(pending.length ? `Antes de assinar, falta preencher: ${pending.map((key) => pendingLabel(contract, key)).join(", ")}.` : !contract.projectId ? "Este contrato não está ligado a um projeto, então não dá para marcar como assinado." : "");
     if (!pending.length && contract.projectId) setSigning(true);
   }
 

@@ -6,7 +6,7 @@ import { CompletionMark } from "@/components/project-controls";
 import { useMemo, useRef, useState } from "react";
 import { useCrm } from "@/components/crm-context";
 import { Shell } from "@/components/crm-dialogs";
-import { EMPTY_FILTER, ownerFilterOptions, pickDeals, tagOptions, type LeadFilter } from "@/components/crm-filters";
+import { ownerFilterOptions, pickDeals, tagOptions, type LeadFilter } from "@/components/crm-filters";
 import { doorLabel, StageIcon } from "@/components/crm-icons";
 import { ChannelChoice, channelOptions, Field, ManyChoice, OwnerChoice, Picks, StageChoice, stageOptions, stepWhen } from "@/components/crm-parts";
 import { plural } from "@/components/finance-month";
@@ -16,7 +16,7 @@ import { doorOf, heat, inPeriod, nextStep, toCsv } from "@/lib/crm/figures";
 import { channelInfo } from "@/lib/crm/origin";
 import { showPhone } from "@/lib/crm/phone";
 import { checkRows, FIELDS, matchColumns, parseTable, readXlsx, template, type Field as SheetField } from "@/lib/crm/sheet";
-import type { CrmDeal, DealStatus } from "@/lib/crm/types";
+import { CRM_FUNNELS, type CrmDeal, type DealStatus } from "@/lib/crm/types";
 import { isoDateInSaoPaulo } from "@/lib/dates";
 import { addDays } from "@/lib/plan-schedule";
 
@@ -172,7 +172,7 @@ type Cell = (deal: CrmDeal) => string;
 export function ExportDialog({ filter, chosen, close }: { filter: LeadFilter; chosen: CrmDeal[]; close: () => void }) {
   const { data, members, today, say } = useCrm();
   const [only, setOnly] = useState(chosen.length > 0);
-  const [pick, setPick] = useState<LeadFilter>({ ...EMPTY_FILTER, status: filter.status, stageIds: filter.stageIds, channels: filter.channels, tagIds: filter.tagIds, owners: filter.owners });
+  const [pick, setPick] = useState<LeadFilter>(filter);
   const [span, setSpan] = useState<(typeof SPANS)[number]["id"]>("tudo");
   const [from, setFrom] = useState(addDays(today, -30));
   const [to, setTo] = useState(today);
@@ -201,9 +201,11 @@ export function ExportDialog({ filter, chosen, close }: { filter: LeadFilter; ch
       {chosen.length ? <Picks label="Quem exportar" value={only ? "sim" : "nao"} choose={(id) => setOnly(id === "sim")} options={[{ id: "sim", label: `Só os ${chosen.length} marcados` }, { id: "nao", label: "Escolher por filtro" }]} /> : null}
       {only ? null : (
         <>
+          {pick.query || pick.attention ? <p className="crm-found">{pick.query ? <>Só quem aparece na busca por “{pick.query}”{pick.attention ? " e precisa de você" : ""}</> : "Só quem precisa de você"} <button type="button" className="pl-text" onClick={() => patch({ query: "", attention: false })}>Tirar</button></p> : null}
+          <Field label="Funil">{() => <Picks label="Funil" value={pick.funnel} choose={(funnel) => patch({ funnel, stageIds: [] })} options={[{ id: "todos", label: "Todos" }, ...CRM_FUNNELS]} />}</Field>
           <Field label="Situação">{() => <Picks label="Situação" value={pick.status} choose={(status) => patch({ status })} options={STATUS} />}</Field>
           <div className="crm-tools">
-            <ManyChoice title="Etapa" all="Etapa" icon={<StageIcon icon="etapa" />} value={pick.stageIds} change={(stageIds) => patch({ stageIds })} options={stageOptions(data.stages)} />
+            <ManyChoice title="Etapa" all="Etapa" icon={<StageIcon icon="etapa" />} value={pick.stageIds} change={(stageIds) => patch({ stageIds })} options={stageOptions(data.stages, pick.funnel === "todos" ? undefined : pick.funnel)} />
             <ManyChoice title="Origem" all="Origem" icon={<Waypoints size={15} />} value={pick.channels} change={(channels) => patch({ channels })} options={channelOptions([...new Set(data.deals.map((deal) => deal.channel))])} />
             <ManyChoice title="Etiquetas" all="Etiqueta" icon={<Tag size={15} />} value={pick.tagIds} change={(tagIds) => patch({ tagIds })} options={tagOptions(data.tags)} />
             <ManyChoice title="Responsável" all="Responsável" icon={<UserRound size={15} />} value={pick.owners} change={(owners) => patch({ owners })} options={ownerFilterOptions(members)} />

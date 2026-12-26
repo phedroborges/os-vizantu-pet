@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient } from "@supabase/supabase-js";
-import { createDailyOverdueNotifications, listContracts, listPlanStages, listProjectPlanItems, listTaskSummaries, listTaskCounts, listTasks, listTasksWithTimers } from "@/lib/storage";
+import { createDailyOverdueNotifications, listContracts, listMemberQueue, listPlanStages, listProjectPlanItems, listTaskSummaries, listTaskCounts, listTasks, listTasksForMetrics, listTasksWithTimers } from "@/lib/storage";
 import { OVERDUE_STATUSES } from "@/lib/types";
 
 const { getDb } = vi.hoisted(() => ({ getDb: vi.fn() }));
@@ -32,6 +32,24 @@ describe("consultas proporcionais à tela", () => {
     expect(await listTasks({ projectIds: [] })).toEqual([]);
     expect(await listTaskSummaries({ projectIds: [] })).toEqual([]);
     expect(requests).toHaveLength(0);
+  });
+  it("a fila traz o que está no nome da pessoa, mesmo em cliente de outra equipe", async () => {
+    const row = (id: string, project_id: string, due_date: string) => ({ id, project_id, due_date, name: id, status: "ajuste" });
+    respond = (url) => url.searchParams.get("status") ? [] : url.searchParams.get("assignee_id") === "eq.eu" ? [row("minha", "outro", "2026-12-01"), row("comum", "a", "2026-12-02")] : [row("comum", "a", "2026-12-02")];
+    expect((await listMemberQueue({ projectIds: ["a"], listKinds: "all" }, "eu")).map((task) => task.id)).toEqual(["minha", "comum"]);
+    requests = [];
+    await listMemberQueue({ projectIds: "all", listKinds: "all" }, "eu");
+    expect(requests.some((url) => url.searchParams.has("assignee_id"))).toBe(false);
+  });
+  it("o Dashboard não baixa textos nem imagens, e ainda abre se o banco não tiver a função", async () => {
+    await listTasksForMetrics({ projectIds: "all" });
+    const select = requests[0].searchParams.get("select")!;
+    expect(select).toContain("comments:dashboard_comments");
+    expect(select).not.toMatch(/description|images|,comments,/);
+    let calls = 0;
+    getDb.mockReturnValue(createClient("https://database.example", "test-key", { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: async () =>
+      calls++ ? Response.json([{ id: "t", project_id: "a", status: "ajuste", comments: [] }]) : Response.json({ code: "42703", message: "column does not exist" }, { status: 400 }) } }));
+    expect(await listTasksForMetrics({ projectIds: "all" })).toHaveLength(1);
   });
   it("conta mais de 1000 tarefas sem baixar descrições, anexos e comentários", async () => {
     respond = (url) => Array.from({ length: url.searchParams.get("offset") === "0" ? 1000 : 1 }, () => ({ project_id: "a", status: "rascunho", due_date: null, lists: [] }));

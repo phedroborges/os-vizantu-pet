@@ -11,7 +11,7 @@ export default async function TarefaPage({ params }: { params: Promise<{ id: str
   const { id } = await params;
   const user = await requirePageAccess("tarefas");
 
-  const [{ tasks, projects, members, formatTags, channelTags, statusColors }, storedPreferences] = await Promise.all([
+  const [{ tasks, projects, guestProjects, members, formatTags, channelTags, categoryTags, statusColors }, storedPreferences] = await Promise.all([
     loadTarefasData(user),
     readMemberPreferences(user.id),
   ]);
@@ -21,9 +21,11 @@ export default async function TarefaPage({ params }: { params: Promise<{ id: str
       <TarefasView
         initialTasks={tasks}
         initialProjects={projects}
+        guestProjects={guestProjects}
         initialMembers={members}
         initialFormatTags={formatTags}
         initialChannelTags={channelTags}
+        categoryTags={categoryTags}
         initialStatusColors={statusColors}
         initialPreferences={storedPreferences.preferences}
         hasSavedPreferences={storedPreferences.saved}

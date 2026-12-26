@@ -457,7 +457,7 @@ function openStatusHistory(status: TaskStatus, at: string, assigneeId: string | 
   return [{ status, enteredAt: at, exitedAt: null, assigneeId }];
 }
 
-export type TaskQueryScope = { projectIds?: string[] | "all"; listKinds?: TaskListKind[] | "all"; includeArchivedPlans?: boolean };
+export type TaskQueryScope = { projectIds?: string[] | "all"; listKinds?: TaskListKind[] | "all"; includeArchivedPlans?: boolean; assigneeId?: string };
 
 function tasksQuery(columns: string, scope: TaskQueryScope) {
   let query = getSupabase().from("tasks").select(scope.includeArchivedPlans ? columns : `${columns},plan:plans!inner(period_month,status)`);
@@ -465,6 +465,7 @@ function tasksQuery(columns: string, scope: TaskQueryScope) {
     .or(`period_month.is.null,period_month.gte.${currentMonthKey()}`, { referencedTable: "plan" })
     .not("plan.status", "in", "(completed,archived)");
   if (scope.projectIds && scope.projectIds !== "all") query = query.in("project_id", scope.projectIds);
+  if (scope.assigneeId) query = query.eq("assignee_id", scope.assigneeId);
   if (scope.listKinds && scope.listKinds !== "all") {
     // Sem lista continua visível, como em filterTasksByListAccess. Os valores
     // vêm do enum interno, nunca de uma expressão PostgREST enviada pelo cliente.
@@ -506,6 +507,9 @@ export async function listPlanProgressItems(scope: TaskQueryScope) {
 }
 
 const TASK_LIST_COLUMNS = "id,project_id,name,kind,due_date,assignee_id,assignee_source,drive_link,format_tag_ids,channel_tag_ids,category_tag_ids,lists,status,plan_id,captacao_id,sequence_order,seasonal,created_at,updated_at";
+// O Dashboard mede quem mexeu e quando, não o que foi escrito. O histórico chega
+// enxuto do banco (ver a migração do dashboard_comments), sem textos nem imagens.
+const TASK_METRIC_COLUMNS = TASK_LIST_COLUMNS + ",status_history";
 const TASK_PRODUCTION_COLUMNS = "id,project_id,name,kind,due_date,assignee_id,format_tag_ids,status,status_history,comments,captacao_id,created_at,updated_at";
 
 export async function listTasks(options: TaskQueryScope & { all?: boolean; projection?: "list" | "production" } = {}): Promise<Task[]> {
@@ -542,6 +546,16 @@ export async function listTasksWithTimers(scope: TaskQueryScope): Promise<Task[]
   return tasks.map((task) => (histories.has(task.id) ? { ...task, statusHistory: histories.get(task.id)! } : task));
 }
 
+/** A fila de uma pessoa: o que é dos clientes dela mais o que está no nome dela,
+ * mesmo em cliente de outra equipe. É a regra de podeAbrirTarefa (ver authz). */
+export async function listMemberQueue(scope: Pick<TaskQueryScope, "projectIds" | "listKinds">, memberId: string): Promise<Task[]> {
+  const everything = (scope.projectIds ?? "all") === "all" && (scope.listKinds ?? "all") === "all";
+  const [tasks, own] = await Promise.all([listTasksWithTimers(scope), everything ? [] : listTasksWithTimers({ assigneeId: memberId })]);
+  const known = new Set(tasks.map((task) => task.id));
+  const extra = own.filter((task) => !known.has(task.id));
+  return extra.length ? [...tasks, ...extra].sort((a, b) => (a.dueDate || "9999-99-99").localeCompare(b.dueDate || "9999-99-99")) : tasks;
+}
+
 // Só o necessário para decidir há quanto tempo cada demanda da pessoa espera o
 // play (ver lib/ready-nudge.ts) — sem comentários, imagens ou copy.
 export async function listReadyTasksForAssignee(memberId: string): Promise<import("./ready-nudge").ReadyTask[]> {
@@ -559,6 +573,25 @@ export async function listTaskCounts(scope: TaskQueryScope) {
     counts.push(...rows.map((row) => ({ id: row.id, commentCount: (row.comments ?? []).filter((comment) => comment.kind !== "activity").length, imageCount: (row.images ?? []).length })));
     if (rows.length < 500) return counts;
   }
+}
+
+/** As tarefas do Dashboard, com os planos de meses encerrados. */
+export async function listTasksForMetrics(scope: TaskQueryScope): Promise<Task[]> {
+  if (Array.isArray(scope.projectIds) && !scope.projectIds.length) return [];
+  const read = async (comments: string) => {
+    const rows: TaskRow[] = [];
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await tasksQuery(`${TASK_METRIC_COLUMNS},${comments}`, { ...scope, includeArchivedPlans: true }).order("id").range(offset, offset + 999);
+      if (error) return { rows, error };
+      rows.push(...(data as unknown as TaskRow[]));
+      if (data.length < 1000) return { rows, error: null };
+    }
+  };
+  let result = await read("comments:dashboard_comments");
+  // Banco ainda sem a função: lê o histórico inteiro, mais devagar.
+  if (result.error?.code === "42703") result = await read("comments");
+  if (result.error) throw new Error(result.error.message);
+  return result.rows.map(mapTask).sort((a, b) => (a.dueDate || "9999-99-99").localeCompare(b.dueDate || "9999-99-99"));
 }
 
 export async function getTask(id: string): Promise<Task | undefined> {
@@ -1925,11 +1958,25 @@ export async function createSurvey(input: { projectId: string; title: string; de
 }
 
 export async function updateSurvey(id: string, patch: Partial<Pick<Survey, "title" | "description" | "status" | "questions">>): Promise<Survey | undefined> {
-  const current = await getSurvey(id);
-  if (!current) return undefined;
-  const payload: SurveyPayload = { projectId: current.projectId, title: patch.title?.trim() ?? current.title, description: patch.description?.trim() ?? current.description, status: patch.status ?? current.status, token: current.token, questions: patch.questions ?? current.questions, responses: current.responses };
-  const row = unwrap(await getSupabase().from("knowledge_docs").update({ title: `${SURVEY_PREFIX}${current.projectId}:${payload.title}`, content: JSON.stringify(payload), updated_at: nowIso() }).eq("id", id).select().maybeSingle());
-  return row ? mapSurvey(row as KnowledgeDocRow) ?? undefined : undefined;
+  return saveSurvey(id, (current) => ({ projectId: current.projectId, title: patch.title?.trim() ?? current.title, description: patch.description?.trim() ?? current.description, status: patch.status ?? current.status, token: current.token, questions: patch.questions ?? current.questions, responses: current.responses }));
+}
+
+// As respostas moram dentro do mesmo registro da pesquisa. Quem grava só vence se
+// ninguém gravou desde a leitura; senão lê de novo e tenta outra vez. Sem isso,
+// duas respostas no mesmo instante viravam uma.
+async function saveSurvey(id: string, change: (current: Survey) => SurveyPayload | undefined): Promise<Survey | undefined> {
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    if (attempt) await new Promise((resolve) => setTimeout(resolve, Math.random() * 40 * attempt));
+    const current = await getSurvey(id);
+    const payload = current && change(current);
+    if (!payload) return undefined;
+    // A hora também é a versão: precisa andar mesmo entre duas gravações no mesmo milissegundo.
+    const updatedAt = new Date(Math.max(Date.now(), Date.parse(current.updatedAt) + 1)).toISOString();
+    const row = unwrap(await getSupabase().from("knowledge_docs").update({ title: `${SURVEY_PREFIX}${payload.projectId}:${payload.title}`, content: JSON.stringify(payload), updated_at: updatedAt })
+      .eq("id", id).eq("updated_at", current.updatedAt).select().maybeSingle());
+    if (row) return mapSurvey(row as KnowledgeDocRow) ?? undefined;
+  }
+  throw new Error("A pesquisa recebeu muitas respostas ao mesmo tempo. Tente de novo.");
 }
 
 export async function deleteSurvey(id: string): Promise<boolean> {
@@ -1942,9 +1989,8 @@ export async function submitSurveyResponse(token: string, input: { respondentNam
   if (!current || current.status !== "published") return undefined;
   const now = nowIso();
   const response = { id: newId(), respondentName: input.respondentName?.trim() || undefined, answers: input.answers, createdAt: now };
-  const payload: SurveyPayload = { ...current, responses: [...current.responses, response] };
-  const row = unwrap(await getSupabase().from("knowledge_docs").update({ content: JSON.stringify(payload), updated_at: now }).eq("id", current.id).select().maybeSingle());
-  const survey = row ? mapSurvey(row as KnowledgeDocRow) ?? undefined : undefined;
+  const survey = await saveSurvey(current.id, ({ projectId, title, description, status, token, questions, responses }) =>
+    status === "published" ? { projectId, title, description, status, token, questions, responses: [...responses, response] } : undefined);
   if (!survey) return undefined;
   const npsIds = new Set(current.questions.filter((question: SurveyQuestion) => question.type === "nps").map((question) => question.id));
   const score = input.answers.find((answer) => npsIds.has(answer.questionId) && typeof answer.value === "number")?.value as number | undefined;

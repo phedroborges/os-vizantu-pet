@@ -12,7 +12,7 @@ export default async function TarefasPage() {
 
   // As preferências vêm junto com a página: sem isso a tela nasceria no padrão
   // e pularia pro jeito da pessoa depois de hidratar, piscando a cada carga.
-  const [{ tasks, projects, members, formatTags, channelTags, statusColors }, storedPreferences] = await Promise.all([
+  const [{ tasks, projects, guestProjects, members, formatTags, channelTags, categoryTags, statusColors }, storedPreferences] = await Promise.all([
     loadTarefasData(user),
     readMemberPreferences(user.id),
   ]);
@@ -22,9 +22,11 @@ export default async function TarefasPage() {
       <TarefasView
         initialTasks={tasks}
         initialProjects={projects}
+        guestProjects={guestProjects}
         initialMembers={members}
         initialFormatTags={formatTags}
         initialChannelTags={channelTags}
+        categoryTags={categoryTags}
         initialStatusColors={statusColors}
         initialPreferences={storedPreferences.preferences}
         hasSavedPreferences={storedPreferences.saved}
