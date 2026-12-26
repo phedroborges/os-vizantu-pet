@@ -183,7 +183,7 @@ export function telaInicial(role: UserRole): string {
 
 // Abas de dentro do cliente. "Documentos" são os contratos e "Acessos" são as
 // senhas — as duas seguem as mesmas regras do resto do app.
-export type ProjectTab = "informacoes" | "linha_do_tempo" | "onboard" | "calendario" | "planos" | "arquivos" | "resultados" | "pesquisas" | "documentos" | "acessos" | "equipe" | "comunicacao";
+export type ProjectTab = "informacoes" | "linha_do_tempo" | "onboard" | "calendario" | "planos" | "arquivos" | "resultados" | "atendimento" | "pesquisas" | "documentos" | "acessos" | "equipe" | "comunicacao";
 
 export function abasDoProjeto(role: UserRole): ProjectTab[] {
   // A linha do tempo é de todo mundo que abre o cliente: é o "para onde ele
@@ -194,6 +194,8 @@ export function abasDoProjeto(role: UserRole): ProjectTab[] {
   if (podePlanejar(role)) abas.push("onboard");
   // Arquivos e resultados vêm logo depois dos planos: é o que o plano entregou.
   abas.push("calendario", "planos", "arquivos", "resultados");
+  // Avalia pessoas da equipe do cliente: só para quem conduz a conta.
+  if (podePlanejar(role)) abas.push("atendimento");
   if (podeVer(role, "pesquisas")) abas.push("pesquisas");
   if (podeVer(role, "contratos")) abas.push("documentos");
   if (podeVerCredenciais(role)) abas.push("acessos");

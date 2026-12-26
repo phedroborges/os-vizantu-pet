@@ -1190,3 +1190,31 @@
   .pc-page .pc-nav { gap: 5px; }
   .pc-page .pc-nav a { font-size: 10px; }
 }
+
+/* Atendimento: tempos, origem e vendedores do cliente. */
+.pc-service .pc-line small,
+.pc-service .pc-when {
+  font-size: 12px;
+  color: var(--quiet);
+}
+.pc-service .pc-line b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.pc-service article > .pc-when {
+  margin-top: 10px;
+  display: block;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.pc-service article > .pc-when + h3 {
+  margin-top: 28px;
+}
+.pc-service article p b {
+  color: var(--vz-text);
+  font-weight: 600;
+}
+.pc-service tr[data-unknown="true"] td {
+  color: var(--quiet);
+}

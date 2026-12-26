@@ -137,9 +137,9 @@ describe("o que cada cargo pode fazer", () => {
   });
 
   it("as abas do cliente seguem as mesmas regras do menu", () => {
-    expect(abasDoProjeto("dono")).toEqual(["informacoes", "linha_do_tempo", "onboard", "calendario", "planos", "arquivos", "resultados", "pesquisas", "documentos", "acessos", "equipe", "comunicacao"]);
-    expect(abasDoProjeto("gestor")).toEqual(["informacoes", "linha_do_tempo", "onboard", "calendario", "planos", "arquivos", "resultados", "pesquisas", "documentos", "acessos", "equipe", "comunicacao"]);
-    expect(abasDoProjeto("social_media")).toEqual(["informacoes", "linha_do_tempo", "onboard", "calendario", "planos", "arquivos", "resultados", "pesquisas", "acessos", "comunicacao"]);
+    expect(abasDoProjeto("dono")).toEqual(["informacoes", "linha_do_tempo", "onboard", "calendario", "planos", "arquivos", "resultados", "atendimento", "pesquisas", "documentos", "acessos", "equipe", "comunicacao"]);
+    expect(abasDoProjeto("gestor")).toEqual(["informacoes", "linha_do_tempo", "onboard", "calendario", "planos", "arquivos", "resultados", "atendimento", "pesquisas", "documentos", "acessos", "equipe", "comunicacao"]);
+    expect(abasDoProjeto("social_media")).toEqual(["informacoes", "linha_do_tempo", "onboard", "calendario", "planos", "arquivos", "resultados", "atendimento", "pesquisas", "acessos", "comunicacao"]);
     expect(abasDoProjeto("diretor_criativo")).toEqual(["informacoes", "linha_do_tempo", "calendario", "planos", "arquivos", "resultados"]);
     // Contrato não aparece para quem não o vê no menu; senha, só para quem publica.
     for (const cargo of ["social_media", "diretor_criativo"] as UserRole[]) {
@@ -149,6 +149,8 @@ describe("o que cada cargo pode fazer", () => {
     expect(abasDoProjeto("diretor_criativo")).not.toContain("acessos");
     // O grupo e o prazo do cliente são de quem planeja.
     expect(abasDoProjeto("diretor_criativo")).not.toContain("comunicacao");
+    // Nota de vendedor do cliente não é assunto de quem só executa peça.
+    expect(abasDoProjeto("diretor_criativo")).not.toContain("atendimento");
     expect(abasDoProjeto("diretor_criativo")).not.toContain("onboard");
   });
 });

@@ -8,6 +8,7 @@ import { projectSection } from "@/lib/project-overview";
 import { contractRequest, demoContracts, demoHistory, demoProfile, demoTeam } from "./demo-contracts";
 import { demoFileUrl, filesRequest } from "./demo-files";
 import { reports, managementSamples } from "./client-sample";
+import { demoService } from "./demo-service";
 import { DemoPlans, demoPlans } from "./planos/demo";
 import { isoDateInSaoPaulo } from "@/lib/dates";
 import type { Task, Plan, ProjectProfile } from "@/lib/types";
@@ -123,6 +124,7 @@ function Workspace(props: Props) {
         hoje: isoDateInSaoPaulo(Date.parse(nowIso)),
       }}
       previewResults={sample ? reports(id) : []}
+      service={sample ? { report: read("demo-service-" + id, demoService) } : undefined}
     />
   );
 }

@@ -1,0 +1,103 @@
+// Monta o relatório de atendimento de um cliente a partir do que foi lido do Tintim.
+// Função pura: quem busca e guarda é o tintim.ts.
+
+import { sameSeller, summarize, type Attendance, type OpeningHours, type ServiceReport, type ServiceSource } from "./analysis";
+
+/** Um contato do cliente. Sem nome, telefone nem texto: só o que a conta precisa. */
+export type ServiceContact = {
+  id: string; source: ServiceSource; bought: boolean; first: string; last: string;
+  /** Quando a etapa mudou pela última vez: é a data da compra de quem comprou. */
+  changed: string | null;
+  /** Atendimentos medidos nas mensagens. Vazio para quem não falou no período. */
+  items: Attendance[];
+};
+export type ServiceClient = {
+  account: string; hours: OpeningHours;
+  /** O mesmo horário, por extenso, para a tela. */
+  open: string;
+  /** "conversa" só onde as frases de venda da equipe foram conferidas; no resto, vale a marca do Tintim. */
+  sale: "conversa" | "tintim";
+  /** Apelido que a pessoa usa e o nome dela. */
+  names?: Record<string, string>;
+  /** Contatos que já se sabe que não são clientes: entregador, fornecedor, golpe. */
+  ignore?: string[];
+};
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const WEEKS = 4;
+const QUIET_DAYS = 15;
+/** Dias contados no horário de São Paulo, que não tem horário de verão. */
+const local = (at: number) => new Date(at - 3 * HOUR);
+const midnight = (at: number) => Math.floor((at - 3 * HOUR) / DAY) * DAY + 3 * HOUR;
+const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const longDay = (at: number) => `${local(at).getUTCDate()} de ${MONTHS[local(at).getUTCMonth()]}`;
+const shortMonth = (at: number) => MONTHS[local(at).getUTCMonth()].slice(0, 3);
+
+/** Segunda-feira de três semanas atrás: a tela compara a semana atual com as três anteriores. */
+export function periodStart(now: number): number {
+  const today = midnight(now);
+  return today - ((local(today).getUTCDay() + 6) % 7) * DAY - (WEEKS - 1) * 7 * DAY;
+}
+
+function weekLabel(start: number, now: number) {
+  const days = Math.min(7, Math.floor((midnight(now) - start) / DAY) + 1);
+  const end = start + (days - 1) * DAY;
+  const from = `${local(start).getUTCDate()}${shortMonth(start) === shortMonth(end) ? "" : ` ${shortMonth(start)}`}`;
+  const span = days === 1 ? `${from} ${shortMonth(end)}` : `${from} a ${local(end).getUTCDate()} ${shortMonth(end)}`;
+  return days === 7 ? span : `${span} (${days} ${days === 1 ? "dia" : "dias"})`;
+}
+
+/** No modo "tintim", a venda fica no pedido que estava aberto quando a compra foi marcada. */
+function withSales(contact: ServiceContact, client: ServiceClient): Attendance[] {
+  if (client.sale === "conversa") return contact.items.map((item) => ({ ...item, unmarkedSale: item.sold && !contact.bought }));
+  const changed = contact.bought && contact.changed ? Date.parse(contact.changed) : -Infinity;
+  const buying = contact.items.findLast((item) => item.kind === "pedido" && Date.parse(item.startedAt) <= changed);
+  return contact.items.map((item) => ({ ...item, sold: item === buying, unmarkedSale: false }));
+}
+
+export function buildReport(all: ServiceContact[], client: ServiceClient, now: number): ServiceReport {
+  const start = periodStart(now);
+  const within = (at: string, from: number, to: number) => Date.parse(at) >= from && Date.parse(at) < to;
+  const contacts = all.filter((contact) => !client.ignore?.includes(contact.id));
+  const read = contacts.filter((contact) => Date.parse(contact.last) >= start);
+  // A marca de compra muda depois da conversa, então vale a de agora.
+  const items = sameSeller(read.flatMap((contact) => withSales(contact, client))
+    .map((item) => ({ ...item, seller: item.seller && (client.names?.[item.seller] ?? item.seller) }))
+    .filter((item) => within(item.startedAt, start, Infinity)));
+  const fresh = contacts.filter((contact) => within(contact.first, start, Infinity));
+  const bought = (list: ServiceContact[]) => list.filter((contact) => contact.bought).length;
+  const paid = (contact: ServiceContact) => contact.source === "meta" || contact.source === "google";
+  const cut = midnight(now) - QUIET_DAYS * DAY;
+  const known = contacts.filter((contact) => Date.parse(contact.first) < cut + DAY);
+  const quiet = known.filter((contact) => Date.parse(contact.last) < cut + DAY);
+  const period = `${longDay(start)} a ${longDay(now)}`;
+  const origins = [
+    { label: "Anúncios da Meta", list: fresh.filter((contact) => contact.source === "meta") },
+    { label: "Anúncios do Google", list: fresh.filter((contact) => contact.source === "google") },
+    { label: "Outros meios (sem rastreio)", list: fresh.filter((contact) => !paid(contact)) },
+  ];
+  return {
+    period,
+    conversations: read.length,
+    open: client.open,
+    sale: client.sale,
+    others: all.length - contacts.length,
+    summary: summarize(items),
+    weeks: Array.from({ length: WEEKS }, (_, index) => {
+      const from = start + index * 7 * DAY;
+      const to = from + 7 * DAY;
+      const list = fresh.filter((contact) => within(contact.first, from, to));
+      const { attendances, firstReply, laterReplies, quick, introduced, sold, unanswered } = summarize(items.filter((item) => within(item.startedAt, from, to)));
+      return {
+        label: weekLabel(from, now), conversations: list.length, ads: list.filter(paid).length, sold: bought(list),
+        service: { attendances, firstReply, laterReplies, quick, introduced, sold, unanswered },
+      };
+    }),
+    origins: {
+      period: `Conversas novas, de ${period}`,
+      items: origins.filter(({ label, list }) => list.length || !label.includes("Google")).map(({ label, list }) => ({ label, conversations: list.length, sold: bought(list) })),
+    },
+    clients: { quietDays: QUIET_DAYS, active: known.length - quiet.length, quiet: quiet.length, quietBuyers: bought(quiet), since: `Quem já tinha falado até ${longDay(cut)}` },
+  };
+}

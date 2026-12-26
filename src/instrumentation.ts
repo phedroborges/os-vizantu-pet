@@ -10,6 +10,8 @@ export async function register(): Promise<void> {
     (await import("./lib/crm/storage")).scheduleCrmMessages();
     // A agenda do CRM no Google de quem conectou.
     (await import("./lib/google/calendar")).scheduleCalendars();
+    // As conversas dos clientes no Tintim, só leitura.
+    (await import("./lib/service/tintim")).scheduleService();
   }
   // Em teste, quem cuida das rotinas é o sistema antigo, que usa o mesmo banco.
   const { inTest } = await import("./lib/launch");

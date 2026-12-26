@@ -27,6 +27,8 @@ import {
 import { todayIso } from "@/lib/dates";
 import { defaultPreferences, type MemberPreferences } from "@/lib/preferences";
 import type { ProjectSection } from "@/lib/project-overview";
+import type { ServiceState } from "@/lib/service/tintim";
+import { ProjectServicePanel } from "@/components/project-service-panel";
 import { projectStats } from "@/lib/project-overview";
 import { ProjectSelect } from "./project-choice";
 import type { StatusColor } from "@/lib/types";
@@ -102,6 +104,7 @@ const labels: Record<ProjectSection, string> = {
   planos: "Planos",
   arquivos: "Arquivos",
   resultados: "Resultados",
+  atendimento: "Atendimento",
   pesquisas: "Pesquisas",
   documentos: "Contratos",
   acessos: "Acessos",
@@ -146,6 +149,7 @@ export function ProjectProfileView({
   planTasks = initialTasks,
   timeline,
   previewResults,
+  service,
   onPreviewTasks,
   request,
   previewFiles,
@@ -184,6 +188,8 @@ export function ProjectProfileView({
   planTasks?: PlanTask[];
   timeline?: { itens: TimelineItem[]; hoje: string };
   previewResults?: ProjectResult[];
+  /** Números do atendimento. Sem conta no Tintim, a aba não aparece no menu. */
+  service?: ServiceState;
   onPreviewTasks?: (tasks: Task[]) => void;
   /** Na prévia, quem responde no lugar do servidor. */
   request?: SendRequest;
@@ -355,7 +361,7 @@ export function ProjectProfileView({
         )}
         <nav className="os-tabs pc-nav" aria-label="Projeto">
           {abas
-            .filter((t) => ["informacoes", "onboard", "calendario", "planos", "arquivos", "resultados"].includes(t))
+            .filter((t) => ["informacoes", "onboard", "calendario", "planos", "arquivos", "resultados"].includes(t) || (t === "atendimento" && !!service))
             .map((t) => link(t))}
           {link("gestao", "Gestão", management)}
         </nav>
@@ -495,6 +501,7 @@ export function ProjectProfileView({
             projectName={project.name}
           />
         ) : null}
+        {tab === "atendimento" && <ProjectServicePanel {...service} />}
         {tab === "comunicacao" ? (
           <ProjectCommunicationPanel
             preview={preview}

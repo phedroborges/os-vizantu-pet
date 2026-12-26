@@ -7,6 +7,8 @@ import { projectSection, projectStats } from "@/lib/project-overview";
 import { filterTasksByListAccess, podeAbrirProjeto } from "@/lib/authz";
 import { secretsAvailable } from "@/lib/crypto-secrets";
 import { getProjectCommunication } from "@/lib/whatsapp/queue";
+import { readService } from "@/lib/service/tintim";
+import { SERVICE_CLIENTS } from "@/lib/service/clients";
 import { listTimeline } from "@/lib/timeline/store";
 import { todayIso } from "@/lib/dates";
 import {
@@ -65,6 +67,7 @@ export default async function ProjetoPage({
     timeline,
     preferences,
     progress,
+    service,
   ] = await Promise.all([
     getProject(id),
     home || tab === "gestao" ? getProjectProfile(id) : null,
@@ -84,6 +87,8 @@ export default async function ProjetoPage({
     home ? listTimeline(id) : [],
     tasks ? readMemberPreferences(user.id) : null,
     tab === "planos" ? listPlanProgressItems(scope) : [],
+    // Fora da aba, basta saber se o cliente tem conta para mostrar o item no menu.
+    !abas.includes("atendimento") ? undefined : tab === "atendimento" ? readService(id) : id in SERVICE_CLIENTS ? {} : undefined,
   ]);
   if (!project) notFound();
   const visible = filterTasksByListAccess(
@@ -128,6 +133,7 @@ export default async function ProjetoPage({
         colors={colors}
         preferences={prefs}
         approvalDays={communication?.approvalDeadlineDays}
+        service={service}
         timeline={{ itens: history, hoje: todayIso() }}
       />
     </AdminShell>

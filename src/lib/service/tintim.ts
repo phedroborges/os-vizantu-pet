@@ -1,0 +1,147 @@
+// Busca no Tintim as conversas dos clientes e guarda só a medida do atendimento.
+// Somente leitura: nada aqui muda etapa, contato ou mensagem lá.
+// O texto das mensagens passa pela conta e é descartado; não vai para o banco.
+
+import { getSupabase } from "../supabase-client";
+import { readAttendances, type ServiceMessage, type ServiceReport, type ServiceSource } from "./analysis";
+import { SERVICE_CLIENTS } from "./clients";
+import { buildReport, periodStart, type ServiceClient, type ServiceContact } from "./report";
+
+const API = "https://s.tintim.app/api/v2";
+const BUCKET = "atendimento";
+/** Mudou a conta em analysis.ts? Aumente: as conversas são lidas de novo. */
+const RULES = 1;
+const EVERY = 30 * 60_000;
+/** O Tintim aceita 600 pedidos por minuto, somando tudo que usa o mesmo usuário. */
+const PACE = 140;
+const READERS = 12;
+
+type Snapshot = { rules: number; updatedAt: string; contacts: ServiceContact[] };
+type Lead = { id: number; source: ServiceSource; status_id: number | null; first_message_datetime: string | null; last_message_datetime: string | null; last_status_change_datetime: string | null; is_active: boolean };
+type Page<T> = { results: T[]; has_next: boolean };
+
+// A rotina e a página podem carregar cópias diferentes deste arquivo.
+type Memory = { snapshots: Map<string, Snapshot>; problem?: string; slot: number };
+const memory = globalThis as { tintim?: Memory };
+const state = (): Memory => (memory.tintim ??= { snapshots: new Map(), slot: 0 });
+const token = () => process.env.TINTIM_TOKEN?.trim();
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function read<T>(path: string): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    const now = Date.now();
+    const turn = (state().slot = Math.max(now, state().slot + PACE));
+    await sleep(turn - now);
+    const answer = await fetch(API + path, { headers: { authorization: `Bearer ${token()}` }, signal: AbortSignal.timeout(20_000), cache: "no-store" });
+    if (answer.ok) return answer.json() as Promise<T>;
+    if (answer.status === 401) throw new Error("O Tintim não aceitou a chave. Crie outra em Tokens de API e troque no Easypanel.");
+    if ((answer.status !== 429 && answer.status < 500) || attempt >= 5) throw new Error(`O Tintim respondeu ${answer.status}.`);
+    await sleep((Number(answer.headers.get("retry-after")) || 5 * (attempt + 1)) * 1000);
+  }
+}
+
+async function readLeads(account: string): Promise<Lead[]> {
+  const leads: Lead[] = [];
+  for (let after = 0; ; after = leads.at(-1)!.id) {
+    const { results } = await read<Page<Lead>>(`/accounts/${account}/leads?id_after=${after}&page_size=100`);
+    if (!results.length) return leads;
+    leads.push(...results.sort((a, b) => a.id - b.id));
+  }
+}
+
+async function readMessages(account: string, lead: number): Promise<ServiceMessage[]> {
+  const messages: ServiceMessage[] = [];
+  for (let page = 1; ; page++) {
+    const answer = await read<Page<{ message: string | null; from_me: boolean; message_datetime: string }>>(`/accounts/${account}/leads/${lead}/messages?page=${page}&page_size=100`);
+    messages.push(...answer.results.map((item) => ({ text: item.message ?? "", fromMe: item.from_me, at: item.message_datetime })));
+    if (!answer.has_next) return messages;
+  }
+}
+
+/** Lê a conta. Conversa que não teve mensagem nova desde a última leitura não é baixada de novo. */
+export async function readAccount(client: ServiceClient, before: ServiceContact[], now: number): Promise<ServiceContact[]> {
+  const start = periodStart(now);
+  const [leads, stages] = await Promise.all([readLeads(client.account), read<Page<{ id: number; is_sales: boolean }>>(`/accounts/${client.account}/pipeline-stages?page_size=100`)]);
+  const sales = new Set(stages.results.filter((stage) => stage.is_sales).map((stage) => stage.id));
+  const old = new Map(before.map((contact) => [contact.id, contact]));
+  const contacts = leads.flatMap((lead) => {
+    if (!lead.is_active || !lead.first_message_datetime || !lead.last_message_datetime) return [];
+    const id = String(lead.id);
+    const contact: ServiceContact = { id, source: lead.source, bought: sales.has(lead.status_id ?? 0), first: lead.first_message_datetime, last: lead.last_message_datetime, changed: lead.last_status_change_datetime, items: [] };
+    const known = old.get(id);
+    const current = Date.parse(contact.last) >= start;
+    if (current && known?.last === contact.last) contact.items = known.items;
+    return [{ contact, lead: lead.id, missing: current && known?.last !== contact.last && !client.ignore?.includes(id) }];
+  });
+  const queue = contacts.filter((item) => item.missing);
+  await Promise.all(Array.from({ length: READERS }, async () => {
+    for (let item = queue.shift(); item; item = queue.shift()) {
+      const messages = await readMessages(client.account, item.lead);
+      item.contact.items = readAttendances([{ ...item.contact, messages }], client.hours, new Date(start).toISOString());
+    }
+  }));
+  return contacts.map((item) => item.contact);
+}
+
+const file = (projectId: string) => `${projectId}.json`;
+async function load(projectId: string): Promise<Snapshot | undefined> {
+  const kept = state().snapshots.get(projectId);
+  if (kept) return kept;
+  const { data } = await getSupabase().storage.from(BUCKET).download(file(projectId));
+  if (!data) return undefined;
+  const snapshot = JSON.parse(await data.text()) as Snapshot;
+  if (snapshot.rules !== RULES) return undefined;
+  state().snapshots.set(projectId, snapshot);
+  return snapshot;
+}
+async function save(projectId: string, snapshot: Snapshot) {
+  state().snapshots.set(projectId, snapshot);
+  const storage = getSupabase().storage;
+  const put = () => storage.from(BUCKET).upload(file(projectId), JSON.stringify(snapshot), { contentType: "application/json", upsert: true });
+  let { error } = await put();
+  if (error) {
+    // Primeira vez: o lugar ainda não existe. Fechado, só o servidor abre.
+    await storage.createBucket(BUCKET, { public: false });
+    ({ error } = await put());
+  }
+  if (error) console.error("[tintim] não guardou a leitura:", error.message);
+}
+
+/** Um cliente por vez: se um falhar, os outros seguem com o deles. */
+export async function syncService() {
+  if (!token()) return;
+  let problem: string | undefined;
+  for (const [projectId, client] of Object.entries(SERVICE_CLIENTS)) {
+    try {
+      const now = Date.now();
+      const before = await load(projectId);
+      await save(projectId, { rules: RULES, updatedAt: new Date(now).toISOString(), contacts: await readAccount(client, before?.contacts ?? [], now) });
+    } catch (error) {
+      problem = error instanceof Error ? error.message : "O Tintim não respondeu.";
+      console.error("[tintim]", projectId, problem);
+    }
+  }
+  state().problem = problem;
+}
+
+let running = false;
+export function scheduleService(): void {
+  const run = () => {
+    if (running) return;
+    running = true;
+    syncService().catch((error) => console.error("[tintim]", error)).finally(() => { running = false; });
+  };
+  run();
+  setInterval(run, EVERY).unref();
+}
+
+export type ServiceState = { report?: ServiceReport; updatedAt?: string; problem?: string };
+/** O que a aba mostra. Nada quando o projeto não tem conta no Tintim. */
+export async function readService(projectId: string): Promise<ServiceState | undefined> {
+  const client = SERVICE_CLIENTS[projectId];
+  if (!client) return undefined;
+  if (!token()) return { problem: "Falta colocar a chave do Tintim no Easypanel, em TINTIM_TOKEN." };
+  const snapshot = await load(projectId).catch(() => undefined);
+  if (!snapshot) return { problem: state().problem };
+  return { report: buildReport(snapshot.contacts, client, Date.parse(snapshot.updatedAt)), updatedAt: snapshot.updatedAt };
+}
