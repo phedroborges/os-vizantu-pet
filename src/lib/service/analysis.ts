@@ -17,8 +17,8 @@ export type Attendance = {
   /** Pedido ou pergunta do cliente, reação a um status ou contato que a loja puxou. */
   kind: "pedido" | "reacao" | "ativo";
   seller: string | null;
-  /** Minutos de loja aberta que o cliente esperou em cada resposta, na ordem. */
-  waits: number[];
+  /** Minutos de loja aberta que o cliente esperou em cada resposta, na ordem. Vazio quando tudo aconteceu com a loja fechada. */
+  waits: (number | null)[];
   /** Do primeiro contato do cliente à última mensagem da equipe, em minutos de loja aberta. */
   duration: number | null;
   /** A loja separou ou mandou o pedido, ou agradeceu a preferência. */
@@ -27,10 +27,19 @@ export type Attendance = {
   unmarkedSale: boolean;
   /** Perguntou de entrega, retirada ou pagamento, ou ofereceu outra opção. */
   led: boolean;
-  /** O cliente falou por último e esperava resposta. */
+  /** O cliente falou por último, esperava resposta e a loja já esteve aberta depois disso. */
   unanswered: boolean;
   messages: number;
   clientMessages: number;
+};
+/** O que se guarda da conversa: as horas, sem o horário da loja. Mudou o horário, a conta sai na hora. */
+export type StoredAttendance = Omit<Attendance, "waits" | "duration" | "unanswered"> & {
+  /** Quando o cliente falou e quando a equipe respondeu. */
+  replies: [asked: number, answered: number][];
+  /** Do primeiro contato do cliente à última mensagem da equipe. */
+  talked: [from: number, to: number] | null;
+  /** Desde quando o cliente espera a resposta que não veio. */
+  waiting: number | null;
 };
 
 const MINUTE = 60_000;
@@ -58,6 +67,19 @@ export function openMinutes(from: number, to: number, hours: OpeningHours): numb
     if (close > open) total += close - open;
   }
   return total / MINUTE;
+}
+
+/** O mesmo, sem contar o que começou e terminou com a loja fechada: isso não diz nada da equipe. */
+function openWait(from: number, to: number, hours: OpeningHours): number | null {
+  return openMinutes(from, to, hours) || (openMinutes(from, from + MINUTE, hours) ? 0 : null);
+}
+export function measure({ replies, talked, waiting, ...item }: StoredAttendance, hours: OpeningHours, now: number): Attendance {
+  return {
+    ...item,
+    waits: replies.map(([asked, answered]) => openWait(asked, answered, hours)),
+    duration: talked && openWait(talked[0], talked[1], hours),
+    unanswered: waiting !== null && openMinutes(waiting, now, hours) > 0,
+  };
 }
 
 /** Saudações que o WhatsApp do cliente manda sozinho, mesmo quando chegam atrasadas. */
@@ -123,9 +145,9 @@ function pending(group: ServiceMessage[]) {
   return tail.some((message) => !isAcknowledgement(message.text));
 }
 
-function readAttendance(conversation: ServiceConversation, group: ServiceMessage[], hours: OpeningHours): Attendance {
+function readAttendance(conversation: ServiceConversation, group: ServiceMessage[]): StoredAttendance {
   const talk = people(group);
-  const waits: number[] = [];
+  const replies: StoredAttendance["replies"] = [];
   let asked: number | null = null;
   let waiting = false;
   for (const message of talk) {
@@ -133,7 +155,7 @@ function readAttendance(conversation: ServiceConversation, group: ServiceMessage
       asked ??= time(message);
       waiting ||= !isAcknowledgement(message.text);
     } else if (asked !== null) {
-      if (waiting) waits.push(openMinutes(asked, time(message), hours));
+      if (waiting) replies.push([asked, time(message)]);
       asked = null;
       waiting = false;
     }
@@ -149,20 +171,20 @@ function readAttendance(conversation: ServiceConversation, group: ServiceMessage
     startedAt: group[0].at,
     kind: group[0].fromMe ? "ativo" : first && isEmoji(first.text) ? "reacao" : "pedido",
     seller: team.map((message) => introducedAs(message.text)).find(Boolean) ?? null,
-    waits,
-    duration: first && team.length && time(team.at(-1)!) > time(first) ? openMinutes(time(first), time(team.at(-1)!), hours) : null,
+    replies,
+    talked: first && team.length && time(team.at(-1)!) > time(first) ? [time(first), time(team.at(-1)!)] : null,
     sold,
     unmarkedSale: sold && !conversation.bought,
     led: LEADS.test(said),
-    unanswered: pending(group),
+    waiting: pending(group) ? asked : null,
     messages: talk.length,
     clientMessages: client.length,
   };
 }
 
-export function readAttendances(conversations: ServiceConversation[], hours: OpeningHours, from?: string, to?: string): Attendance[] {
-  return sameSeller(conversations.flatMap((conversation) => splitAttendances(conversation.messages).map((group) => readAttendance(conversation, group, hours)))
-    .filter((item) => (!from || item.startedAt >= from) && (!to || item.startedAt < to)));
+export function readAttendances(conversations: ServiceConversation[], from = ""): StoredAttendance[] {
+  return conversations.flatMap((conversation) => splitAttendances(conversation.messages).map((group) => readAttendance(conversation, group)))
+    .filter((item) => item.startedAt >= from);
 }
 
 /** Junta os nomes curtos ao completo, olhando todas as conversas da loja. */
@@ -197,6 +219,7 @@ export type ServiceSummary = {
   speed: SpeedStep[]; sellers: SellerSummary[];
 };
 
+const later = (item: Attendance, from: number) => item.waits.slice(from).filter((wait) => wait !== null);
 const STEPS = ["1ª resposta", "2ª resposta", "3ª resposta", "4ª resposta", "5ª resposta"];
 
 /** O resumo da tela. Só pedido de cliente entra na nota da equipe. */
@@ -218,44 +241,49 @@ export function summarize(items: Attendance[]): ServiceSummary {
     unanswered: count(asked, "unanswered"),
     duration: median(asked.flatMap((item) => item.duration ?? [])),
     firstReply: median(first),
-    laterReplies: median(asked.flatMap((item) => item.waits.slice(1))),
+    laterReplies: median(asked.flatMap((item) => later(item, 1))),
     quick: first.length ? first.filter((wait) => wait <= 5).length / first.length : null,
     speed: [
       ...STEPS.map((label, index) => step(label, asked.flatMap((item) => item.waits[index] ?? []))),
-      step("Da 6ª até o fim", asked.flatMap((item) => item.waits.slice(STEPS.length))),
+      step("Da 6ª até o fim", asked.flatMap((item) => later(item, STEPS.length))),
     ],
     sellers: names.map((name) => {
       const own = asked.filter((item) => item.seller === name);
       return {
         name, attendances: own.length,
         firstReply: median(own.flatMap((item) => item.waits[0] ?? [])),
-        laterReplies: median(own.flatMap((item) => item.waits.slice(1))),
+        laterReplies: median(own.flatMap((item) => later(item, 1))),
         led: count(own, "led"), sold: count(own, "sold"), unmarkedSales: count(own, "unmarkedSale"), unanswered: count(own, "unanswered"),
       };
     }).sort((a, b) => Number(!a.name) - Number(!b.name) || b.attendances - a.attendances),
   };
 }
 
-/** Uma semana: a conta inteira (conversas, anúncio, compra marcada) e o que foi lido das conversas. */
-export type ServiceWeek = {
-  label: string; conversations: number; ads: number; sold: number;
-  service: Pick<ServiceSummary, "attendances" | "firstReply" | "laterReplies" | "quick" | "introduced" | "sold" | "unanswered">;
+/** Os números de um intervalo: a conta inteira (conversas, anúncio, compra marcada) e o que foi lido das conversas. */
+export type ServiceStretch = {
+  conversations: number; ads: number; sold: number;
+  service: Pick<ServiceSummary, "attendances" | "messages" | "firstReply" | "laterReplies" | "quick" | "introduced" | "sold" | "unanswered">;
 };
+export type ServiceWeek = ServiceStretch & { label: string };
+/** De qual canal a conversa nova veio e no que deu: comprou, seguiu em conversa ou ficou sem resposta. */
+export type ServiceFlow = { channel: "meta_ads" | "google_ads" | "direto"; door: "whatsapp"; status: "ganho" | "aberto" | "perdido"; count: number };
 
 /** O que a aba Atendimento mostra de um cliente. */
 export type ServiceReport = {
   period: string;
   conversations: number;
   /** Horário de atendimento usado na conta do tempo. */
-  open: string;
+  hours: OpeningHours;
   /** De onde sai a venda: do que a equipe escreve ou da marca de compra no Tintim. */
   sale: "conversa" | "tintim";
   /** Contatos que não são clientes: entregador, fornecedor, golpe. */
   others: number;
   summary: ServiceSummary;
   weeks: ServiceWeek[];
-  origins: { period: string; items: { label: string; conversations: number; sold: number }[] };
-  /** Quem já falou com a loja antes do corte: continuou falando ou sumiu. */
+  /** A semana passada até este mesmo dia e hora, para comparar com a atual sem injustiça. */
+  before: ServiceStretch;
+  flows: ServiceFlow[];
+  /** Quem já falou com a loja antes do corte: voltou a falar ou sumiu. */
   clients: { quietDays: number; active: number; quiet: number; quietBuyers: number; since: string };
 };
 

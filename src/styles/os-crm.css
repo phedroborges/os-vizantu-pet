@@ -32,13 +32,13 @@
 [data-look="gray"] {
   --look: #767985;
 }
-.crm-page, .choice-popup, .os-create {
+.crm-page, .pc-service, .choice-popup, .os-create {
   --paid: #7b3ef3;
   --free: #0f9488;
   --look-ink: 68%;
   --look-bg: 13%;
 }
-[data-vz-theme="dark"] :is(.crm-page, .choice-popup, .os-create) {
+[data-vz-theme="dark"] :is(.crm-page, .pc-service, .choice-popup, .os-create) {
   --paid: #9a6bff;
   --free: #1ba394;
   --look-ink: 58%;
@@ -4177,7 +4177,7 @@ label.crm-fact {
   width: 56%;
   height: 56%;
 }
-.crm-page .crm-flownote {
+.crm-flow + .crm-flownote {
   margin: 18px 0 0;
   color: var(--quiet);
   font-size: 13px;

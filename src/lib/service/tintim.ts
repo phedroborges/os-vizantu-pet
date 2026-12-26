@@ -3,14 +3,15 @@
 // O texto das mensagens passa pela conta e é descartado; não vai para o banco.
 
 import { getSupabase } from "../supabase-client";
-import { readAttendances, type ServiceMessage, type ServiceReport, type ServiceSource } from "./analysis";
+import { readAttendances, type OpeningHours, type ServiceMessage, type ServiceReport, type ServiceSource } from "./analysis";
 import { SERVICE_CLIENTS } from "./clients";
+import { checkHours } from "./hours";
 import { buildReport, periodStart, type ServiceClient, type ServiceContact } from "./report";
 
 const API = "https://s.tintim.app/api/v2";
 const BUCKET = "atendimento";
 /** Mudou a conta em analysis.ts? Aumente: as conversas são lidas de novo. */
-const RULES = 1;
+const RULES = 2;
 const EVERY = 30 * 60_000;
 /** O Tintim aceita 600 pedidos por minuto, somando tudo que usa o mesmo usuário. */
 const PACE = 140;
@@ -21,7 +22,7 @@ type Lead = { id: number; source: ServiceSource; status_id: number | null; first
 type Page<T> = { results: T[]; has_next: boolean };
 
 // A rotina e a página podem carregar cópias diferentes deste arquivo.
-type Memory = { snapshots: Map<string, Snapshot>; problem?: string; slot: number };
+type Memory = { snapshots: Map<string, Snapshot>; hours?: Map<string, OpeningHours>; problem?: string; slot: number };
 const memory = globalThis as { tintim?: Memory };
 const state = (): Memory => (memory.tintim ??= { snapshots: new Map(), slot: 0 });
 const token = () => process.env.TINTIM_TOKEN?.trim();
@@ -77,7 +78,7 @@ export async function readAccount(client: ServiceClient, before: ServiceContact[
   await Promise.all(Array.from({ length: READERS }, async () => {
     for (let item = queue.shift(); item; item = queue.shift()) {
       const messages = await readMessages(client.account, item.lead);
-      item.contact.items = readAttendances([{ ...item.contact, messages }], client.hours, new Date(start).toISOString());
+      item.contact.items = readAttendances([{ ...item.contact, messages }], new Date(start).toISOString());
     }
   }));
   return contacts.map((item) => item.contact);
@@ -94,17 +95,39 @@ async function load(projectId: string): Promise<Snapshot | undefined> {
   state().snapshots.set(projectId, snapshot);
   return snapshot;
 }
-async function save(projectId: string, snapshot: Snapshot) {
-  state().snapshots.set(projectId, snapshot);
+async function store(name: string, content: unknown) {
   const storage = getSupabase().storage;
-  const put = () => storage.from(BUCKET).upload(file(projectId), JSON.stringify(snapshot), { contentType: "application/json", upsert: true });
+  const put = () => storage.from(BUCKET).upload(name, JSON.stringify(content), { contentType: "application/json", upsert: true });
   let { error } = await put();
   if (error) {
     // Primeira vez: o lugar ainda não existe. Fechado, só o servidor abre.
     await storage.createBucket(BUCKET, { public: false });
     ({ error } = await put());
   }
+  return error;
+}
+async function save(projectId: string, snapshot: Snapshot) {
+  state().snapshots.set(projectId, snapshot);
+  const error = await store(file(projectId), snapshot);
   if (error) console.error("[tintim] não guardou a leitura:", error.message);
+}
+
+const hoursFile = (projectId: string) => `${projectId}-horario.json`;
+const keptHours = () => (state().hours ??= new Map());
+/** O horário ajustado na tela, ou o de partida do cliente. */
+async function readHours(projectId: string): Promise<OpeningHours> {
+  const kept = keptHours().get(projectId);
+  if (kept) return kept;
+  const { data } = await getSupabase().storage.from(BUCKET).download(hoursFile(projectId));
+  const hours = data && checkHours(JSON.parse(await data.text()));
+  if (!hours) return SERVICE_CLIENTS[projectId].hours;
+  keptHours().set(projectId, hours);
+  return hours;
+}
+export async function saveHours(projectId: string, hours: OpeningHours) {
+  const error = await store(hoursFile(projectId), hours);
+  if (error) throw error;
+  keptHours().set(projectId, hours);
 }
 
 /** Um cliente por vez: se um falhar, os outros seguem com o deles. */
@@ -143,5 +166,6 @@ export async function readService(projectId: string): Promise<ServiceState | und
   if (!token()) return { problem: "Falta colocar a chave do Tintim no Easypanel, em TINTIM_TOKEN." };
   const snapshot = await load(projectId).catch(() => undefined);
   if (!snapshot) return { problem: state().problem };
-  return { report: buildReport(snapshot.contacts, client, Date.parse(snapshot.updatedAt)), updatedAt: snapshot.updatedAt };
+  const hours = await readHours(projectId).catch(() => client.hours);
+  return { report: buildReport(snapshot.contacts, { ...client, hours }, Date.parse(snapshot.updatedAt)), updatedAt: snapshot.updatedAt };
 }

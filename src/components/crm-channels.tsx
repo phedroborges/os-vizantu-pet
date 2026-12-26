@@ -2,17 +2,18 @@
 // A arquitetura de canais: de onde as pessoas vêm, por qual porta entram e no
 // que dá. O resto da tela explica cada pedaço desse caminho.
 import { Tally } from "@/components/tally";
-import { ArrowRight, CalendarCheck2, ChevronRight, CircleDollarSign, Clock, Inbox, Link2, Percent, Table2, Target, ThumbsDown, TrendingUp, Trophy, UsersRound, type LucideIcon } from "lucide-react";
+import { ArrowRight, ChevronRight, CircleDollarSign, Clock, Inbox, Link2, Percent, Table2, Target, ThumbsDown, TrendingUp, Trophy, UsersRound, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useCrm } from "@/components/crm-context";
 import type { LeadFilter } from "@/components/crm-filters";
-import { ChannelMark, DoorMark, doorLabel, StageIcon } from "@/components/crm-icons";
+import { ChannelMark, DoorMark, StageIcon } from "@/components/crm-icons";
 import { ago, worth } from "@/components/crm-parts";
+import { FlowMap, Legend } from "@/components/flow-map";
 import { MonthPicker, plural, reais, shortMonth } from "@/components/finance-month";
 import { shortDate } from "@/lib/contract-summary";
-import { flows, forecast, funnelStages, inPeriod, results, timeline, type Door, type Flow } from "@/lib/crm/figures";
+import { flows, forecast, funnelStages, inPeriod, results, timeline } from "@/lib/crm/figures";
 import { CHANNELS, channelInfo } from "@/lib/crm/origin";
-import { CRM_FUNNELS, type CrmFunnel, type DealStatus } from "@/lib/crm/types";
+import { CRM_FUNNELS, type CrmFunnel } from "@/lib/crm/types";
 import { currentMonthKey } from "@/lib/dates";
 import { monthAdd } from "@/lib/finance/calculations";
 import { addDays } from "@/lib/plan-schedule";
@@ -84,50 +85,6 @@ export function CrmChannels({ showLeads, links }: { showLeads: Pick; links: () =
       </div>
       {arrived.length ? <details className="pl-surface crm-astable"><summary><Table2 size={16} /> Ver os canais em tabela <ChevronRight size={16} /></summary><div className="crm-scrollx"><table><thead><tr><th>Canal</th><th>Leads</th><th>Em aberto</th><th>Vendas</th><th>Perdidos</th><th>Vendido</th></tr></thead><tbody>{report.channels.map((row) => <tr key={row.id}><th scope="row">{channelInfo(row.id).label}</th><td>{row.leads}</td><td>{row.open}</td><td>{row.won}</td><td>{row.lost}</td><td>{worth(row) || "–"}</td></tr>)}</tbody></table></div></details> : null}
     </div>
-  );
-}
-const Legend = ({ items }: { items: [string, string][] }) => <ul className="crm-legend">{items.map(([id, label]) => <li key={id}><i data-paint={id} />{label}</li>)}</ul>;
-
-// ---------- O mapa ----------
-
-const DOORS: Door[] = ["site", "whatsapp", "manual"];
-const ENDS: { id: DealStatus; label: string; Icon: LucideIcon; look: string }[] = [{ id: "ganho", label: "Venderam", Icon: Trophy, look: "green" }, { id: "aberto", label: "Em aberto", Icon: CalendarCheck2, look: "violet" }, { id: "perdido", label: "Não fecharam", Icon: ThumbsDown, look: "red" }];
-const total = (list: Flow[]) => list.reduce((sum, flow) => sum + flow.count, 0);
-const GAP = 12;
-const LEAST = 48;
-
-function FlowMap({ list, focus, setFocus, showLeads }: { list: Flow[]; focus: string; setFocus: (id: string) => void; showLeads: Pick }) {
-  const all = total(list);
-  const unit = Math.min(26, 300 / all);
-  const channels = [...new Set(list.map((flow) => flow.channel))].sort((a, b) => Number(channelInfo(b).paid) - Number(channelInfo(a).paid) || total(list.filter((flow) => flow.channel === b)) - total(list.filter((flow) => flow.channel === a)));
-  const doors = DOORS.filter((door) => list.some((flow) => flow.door === door));
-  const ends = ENDS.filter((end) => list.some((flow) => flow.status === end.id));
-  const count = (match: Partial<Flow>) => total(list.filter((flow) => Object.entries(match).every(([key, value]) => flow[key as keyof Flow] === value)));
-  // Cada coluna é centralizada na altura da maior. O nó tem o tamanho do que passa por ele.
-  const stack = (sizes: number[]) => sizes.reduce((sum, size) => sum + Math.max(LEAST, size * unit), 0) + GAP * (sizes.length - 1);
-  const height = Math.max(stack(channels.map((channel) => count({ channel }))), stack(doors.map((door) => count({ door }))), stack(ends.map((end) => count({ status: end.id }))));
-  const lay = (sizes: number[]) => { let y = (height - stack(sizes)) / 2; return sizes.map((size) => { const box = { y, h: Math.max(LEAST, size * unit), start: 0 }; box.start = y + (box.h - size * unit) / 2; y += box.h + GAP; return box; }); };
-  const [a, b, c] = [lay(channels.map((channel) => count({ channel }))), lay(doors.map((door) => count({ door }))), lay(ends.map((end) => count({ status: end.id })))];
-  const ribbon = (y0: number, y1: number, size: number) => `M0 ${y0}C50 ${y0} 50 ${y1} 100 ${y1}V${y1 + size}C50 ${y1 + size} 50 ${y0 + size} 0 ${y0 + size}Z`;
-  const left: { key: string; d: string; channel: string; door: Door; n: number }[] = [];
-  const intoDoor = b.map((box) => box.start);
-  channels.forEach((channel, i) => { let y = a[i].start; doors.forEach((door, j) => { const n = count({ channel, door }); if (!n) return; left.push({ key: channel + door, d: ribbon(y, intoDoor[j], n * unit), channel, door, n }); y += n * unit; intoDoor[j] += n * unit; }); });
-  const right: { key: string; d: string; part: string; status: DealStatus; door: Door; n: number }[] = [];
-  const intoEnd = c.map((box) => box.start);
-  doors.forEach((door, j) => { let y = b[j].start; ends.forEach((end, k) => { const n = count({ door, status: end.id }); if (!n) return; const some = focus ? count({ door, status: end.id, channel: focus }) : 0; right.push({ key: door + end.id, d: ribbon(y, intoEnd[k], n * unit), part: some ? ribbon(y, intoEnd[k], some * unit) : "", status: end.id, door, n }); y += n * unit; intoEnd[k] += n * unit; }); });
-  const on = focus && channels.includes(focus) ? focus : "";
-  const mine = on ? list.filter((flow) => flow.channel === on) : [];
-  return (
-    <>
-      <div className="crm-flow" style={{ height }} data-focus={Boolean(on)} onMouseLeave={() => setFocus("")}>
-        <div className="crm-nodes" data-side="de">{channels.map((channel, i) => { const n = count({ channel }); return <button type="button" key={channel} data-on={on === channel} data-paint={channelInfo(channel).paid ? "pago" : "livre"} style={{ top: a[i].y, height: a[i].h }} title={`Ver os ${n} leads de ${channelInfo(channel).label}`} onMouseEnter={() => setFocus(channel)} onFocus={() => setFocus(channel)} onClick={() => showLeads({ channels: [channel] })}><ChannelMark id={channel} size={32} /><span>{channelInfo(channel).short}</span><b>{n}</b></button>; })}</div>
-        <svg viewBox={`0 0 100 ${height}`} preserveAspectRatio="none" aria-hidden="true">{left.map((item) => <path key={item.key} d={item.d} data-paint={channelInfo(item.channel).paid ? "pago" : "livre"} data-off={Boolean(on) && on !== item.channel} onMouseEnter={() => setFocus(item.channel)}><title>{`${channelInfo(item.channel).short}, ${doorLabel(item.door).toLowerCase()}: ${item.n}`}</title></path>)}</svg>
-        <div className="crm-nodes" data-side="por">{doors.map((door, j) => <div key={door} style={{ top: b[j].y, height: b[j].h }}><DoorMark id={door} size={32} /><span>{doorLabel(door)}</span><b>{on ? total(mine.filter((flow) => flow.door === door)) : count({ door })}</b></div>)}</div>
-        <svg viewBox={`0 0 100 ${height}`} preserveAspectRatio="none" aria-hidden="true">{right.map((item) => <g key={item.key} data-status={item.status}><path d={item.d} data-off={Boolean(on)}><title>{`${doorLabel(item.door)}, ${ENDS.find((end) => end.id === item.status)!.label.toLowerCase()}: ${item.n}`}</title></path>{item.part ? <path d={item.part} /> : null}</g>)}</svg>
-        <div className="crm-nodes" data-side="para">{ends.map(({ id, label, Icon, look }, k) => <button type="button" key={id} style={{ top: c[k].y, height: c[k].h }} title={`Ver ${label.toLowerCase()}`} onClick={() => showLeads({ status: id, channels: on ? [on] : [] })}><span className="crm-mark" data-look={look} style={{ width: 32, height: 32 }}><Icon size={17} /></span><span>{label}</span><b>{on ? total(mine.filter((flow) => flow.status === id)) : count({ status: id })}</b></button>)}</div>
-      </div>
-      <p className="crm-flownote" aria-live="polite">{on ? <><b>{channelInfo(on).label}</b>: {plural(total(mine), "lead", "leads")}, {total(mine.filter((flow) => flow.status === "ganho"))} {total(mine.filter((flow) => flow.status === "ganho")) === 1 ? "venda" : "vendas"}</> : "Passe por um canal para seguir o caminho dele. Clique para ver os leads."}</p>
-    </>
   );
 }
 

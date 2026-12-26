@@ -1215,6 +1215,379 @@
   color: var(--vz-text);
   font-weight: 600;
 }
+.pc-service tr[data-unknown="true"] {
+  background: var(--vz-red-bg);
+}
 .pc-service tr[data-unknown="true"] td {
+  color: var(--vz-red-ink);
+  font-weight: 500;
+}
+.pc-service tr[data-unknown="true"] svg {
+  display: inline;
+  margin: -3px 4px 0 0;
+}
+.pc-open {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--vz-panel);
+  font-size: 13px;
+}
+.pc-open > svg {
+  flex: none;
+  color: var(--accent);
+}
+.pc-service .pc-open p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
   color: var(--quiet);
+}
+.pc-open b {
+  margin-right: 5px;
+  color: var(--vz-text);
+  font-weight: 600;
+}
+.pc-hours {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pc-hours li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 50px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 13.5px;
+}
+.pc-hours b {
+  flex: 1;
+  font-weight: 500;
+}
+.pc-hours li > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--quiet);
+}
+.pc-hours li[data-off="true"] b {
+  color: var(--quiet);
+}
+.os-create .pc-hours input[type="time"] {
+  width: 92px;
+  min-height: 36px;
+  padding: 5px 9px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  background: var(--vz-panel);
+  color: var(--vz-text);
+  font: 500 13px/1.3 OsText, sans-serif;
+}
+.pc-hours li > button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  color: var(--quiet);
+}
+.pc-hours li > button:hover {
+  color: var(--vz-red-ink);
+}
+.pc-hourshead {
+  margin: 22px 0 4px;
+  font-weight: 600;
+}
+
+/* O gráfico das semanas. Cada dado tem a sua cor, ligado ou não. */
+.pc-weeks {
+  --a: #2f7fd6;
+  --b: #7c3aed;
+  --c: #c97a10;
+  --d: #1b8f5a;
+  --e: #d9459a;
+  --f: #0f8a94;
+}
+[data-vz-theme="dark"] .pc-weeks {
+  --a: #48a3e8;
+  --b: #8a52f2;
+  --c: #cb8d2c;
+  --d: #1f8f57;
+  --e: #e26fb0;
+  --f: #1ba3a0;
+}
+.pc-weeks [data-paint="a"] { --paint: var(--a); }
+.pc-weeks [data-paint="b"] { --paint: var(--b); }
+.pc-weeks [data-paint="c"] { --paint: var(--c); }
+.pc-weeks [data-paint="d"] { --paint: var(--d); }
+.pc-weeks [data-paint="e"] { --paint: var(--e); }
+.pc-weeks [data-paint="f"] { --paint: var(--f); }
+.pc-picks {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+.pc-picks button {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 3px 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  border-radius: 13px;
+  text-align: left;
+  transition: border-color 0.15s, background 0.15s;
+}
+.pc-picks button:hover {
+  border-color: var(--paint);
+}
+.pc-picks button[aria-pressed="true"] {
+  border-color: var(--paint);
+  background: color-mix(in srgb, var(--paint) 8%, var(--vz-panel));
+}
+.pc-picks button > span {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--quiet);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.pc-picks button > span i, .pc-lane aside i {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  border: 2.5px solid var(--paint);
+  border-radius: 50%;
+}
+.pc-picks button[aria-pressed="true"] > span {
+  color: var(--vz-text);
+}
+.pc-picks button[aria-pressed="true"] > span i, .pc-lane aside i {
+  background: var(--paint);
+}
+.pc-picks strong {
+  font: 740 clamp(19px, 1.7vw, 26px) / 1.2 var(--display);
+  letter-spacing: -0.04em;
+}
+.pc-picks small {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-bottom: 3px;
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 600;
+}
+.pc-picks small[data-trend="up"] {
+  color: var(--vz-green-ink);
+}
+.pc-picks small[data-trend="down"] {
+  color: var(--vz-red-ink);
+}
+.pc-lanes {
+  margin-top: 26px;
+}
+.pc-lane {
+  display: flex;
+  flex-direction: column;
+  height: 190px;
+}
+.pc-lane:only-child {
+  height: 320px;
+}
+.pc-lane[data-last="true"]:not(:only-child) {
+  height: 218px;
+}
+.pc-service .pc-lane h4 {
+  margin: 0;
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 500;
+}
+.pc-lane .os-plot {
+  margin: 20px 0 22px 62px;
+}
+.pc-lane[data-last="true"] .os-plot {
+  margin-bottom: 50px;
+}
+.pc-lane .os-plot > span {
+  text-indent: 0;
+}
+.pc-lane .os-plot > span em {
+  position: absolute;
+  right: calc(100% + 9px);
+  font-style: normal;
+  white-space: nowrap;
+}
+.pc-lane g {
+  color: var(--paint);
+}
+.pc-lane .os-plot > i {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  margin: 0 0 -5.5px -5.5px;
+  border: 2px solid var(--vz-panel);
+  border-radius: 50%;
+  background: var(--paint);
+}
+.pc-lane .os-plot > i[data-on="true"] {
+  scale: 1.35;
+}
+.pc-lane .os-plot > i b {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  translate: -50%;
+  color: var(--vz-text);
+  font: 600 12px/1 OsText, sans-serif;
+  white-space: nowrap;
+}
+.pc-lane .os-plot > button span {
+  width: 100%;
+  line-height: 1.3;
+  white-space: normal;
+}
+.pc-service .pc-lane .os-plot aside {
+  z-index: 2;
+  width: 196px;
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: #111;
+  color: white;
+}
+.pc-lane .os-plot aside span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.pc-origin .pc-line h3 {
+  margin: 0;
+}
+.pc-origin > .pc-when {
+  text-align: center;
+}
+/* Verde é bom, vermelho pede atenção. O ícone e o texto dizem o mesmo. */
+.pc-service [data-good="true"] {
+  --mood: var(--vz-green-ink);
+  --mood-bg: var(--vz-green-bg);
+  --mood-solid: var(--vz-green-solid);
+}
+.pc-service [data-good="false"] {
+  --mood: var(--vz-red-ink);
+  --mood-bg: var(--vz-red-bg);
+  --mood-solid: var(--vz-red-solid);
+}
+.pc-back-gone {
+  display: flex;
+  flex-direction: column;
+}
+.pc-return {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.pc-return > div {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  align-content: center;
+  gap: 4px 9px;
+  padding: 15px;
+  border-radius: 13px;
+  background: var(--mood-bg);
+  color: var(--mood);
+}
+.pc-return strong {
+  font: 750 clamp(30px, 3.2vw, 46px)/1.1 var(--display);
+  letter-spacing: -0.04em;
+}
+.pc-return span {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.pc-split {
+  display: flex;
+  gap: 2px;
+  height: 11px;
+  margin: 12px 0;
+  overflow: hidden;
+  border-radius: 11px;
+}
+.pc-split i {
+  flex-basis: 0;
+  background: var(--mood-solid);
+}
+.pc-service article .pc-lost b, .pc-service article .pc-named b {
+  color: var(--vz-red-ink);
+}
+.pc-service article .pc-named b[data-good="true"] {
+  color: var(--vz-text);
+}
+@media (max-width: 760px) {
+  .pc-open {
+    flex-wrap: wrap;
+  }
+  .pc-service .pc-open p {
+    flex-basis: calc(100% - 40px);
+  }
+  .pc-open .pc-manage {
+    width: 100%;
+    justify-content: center;
+  }
+  .pc-picks {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .pc-picks button {
+    padding: 10px 11px;
+  }
+  .pc-lane .os-plot {
+    margin-left: 50px;
+    font-size: 10px;
+  }
+  .pc-hours li {
+    gap: 8px;
+  }
+  .os-create .pc-hours input[type="time"] {
+    width: 58px;
+    padding: 5px 6px;
+    text-align: center;
+  }
+  .pc-hours input[type="time"]::-webkit-calendar-picker-indicator {
+    display: none;
+  }
+}
+@media (max-width: 370px) {
+  .pc-picks button {
+    grid-template-columns: 1fr;
+  }
+  .pc-picks button > span {
+    gap: 5px;
+    font-size: 11px;
+  }
+  .pc-service .crm-nodes > * {
+    font-size: 10px;
+  }
+  .pc-hours li > span {
+    gap: 4px;
+  }
+  .os-create .pc-hours input[type="time"] {
+    width: 54px;
+    padding: 5px 3px;
+  }
+  .pc-lane .os-plot > i:not([data-on="true"]) b {
+    display: none;
+  }
 }

@@ -27,6 +27,7 @@ import {
 import { todayIso } from "@/lib/dates";
 import { defaultPreferences, type MemberPreferences } from "@/lib/preferences";
 import type { ProjectSection } from "@/lib/project-overview";
+import type { OpeningHours } from "@/lib/service/analysis";
 import type { ServiceState } from "@/lib/service/tintim";
 import { ProjectServicePanel } from "@/components/project-service-panel";
 import { projectStats } from "@/lib/project-overview";
@@ -150,6 +151,7 @@ export function ProjectProfileView({
   timeline,
   previewResults,
   service,
+  previewServiceHours,
   onPreviewTasks,
   request,
   previewFiles,
@@ -190,6 +192,7 @@ export function ProjectProfileView({
   previewResults?: ProjectResult[];
   /** Números do atendimento. Sem conta no Tintim, a aba não aparece no menu. */
   service?: ServiceState;
+  previewServiceHours?: (hours: OpeningHours) => void;
   onPreviewTasks?: (tasks: Task[]) => void;
   /** Na prévia, quem responde no lugar do servidor. */
   request?: SendRequest;
@@ -501,7 +504,7 @@ export function ProjectProfileView({
             projectName={project.name}
           />
         ) : null}
-        {tab === "atendimento" && <ProjectServicePanel {...service} />}
+        {tab === "atendimento" && <ProjectServicePanel {...service} projectId={project.id} previewHours={previewServiceHours} />}
         {tab === "comunicacao" ? (
           <ProjectCommunicationPanel
             preview={preview}

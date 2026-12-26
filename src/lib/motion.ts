@@ -20,7 +20,7 @@ export function useLinger<T>(value: T | undefined, ms: number): [item: T | undef
 
 // Todo gráfico do sistema. O desenho de cada um está em styles/os-motion.css.
 const CHARTS =
-  ".os-plot, .os-stacks, .os-hist, .os-dial, .os-meter, .os-score, .pl-progress, .st-bar, .fn-bars, .cm-bars, .sv-bars, .pc-bar, .pc-metrics, .project-task-chart, .crm-goal, .crm-steps, .crm-tiles, .crm-flow, .crm-plot";
+  ".os-plot, .os-stacks, .os-hist, .os-dial, .os-meter, .os-score, .pl-progress, .st-bar, .fn-bars, .cm-bars, .sv-bars, .pc-bar, .pc-metrics, .pc-split, .project-task-chart, .crm-goal, .crm-steps, .crm-tiles, .crm-flow, .crm-plot";
 
 /** Gráfico que ainda não apareceu na tela espera: ele só cresce quando a pessoa chega nele. */
 export function useChartsOnSight(root: RefObject<HTMLElement | null>) {

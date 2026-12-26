@@ -124,7 +124,11 @@ function Workspace(props: Props) {
         hoje: isoDateInSaoPaulo(Date.parse(nowIso)),
       }}
       previewResults={sample ? reports(id) : []}
-      service={sample ? { report: read("demo-service-" + id, demoService) } : undefined}
+      service={sample ? { report: { ...demoService, hours: read("demo-hours-" + id, demoService.hours) } } : undefined}
+      previewServiceHours={(hours) => {
+        writeDemo("demo-hours-" + id, hours);
+        setData((current) => ({ ...current }));
+      }}
     />
   );
 }
