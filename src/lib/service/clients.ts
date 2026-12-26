@@ -13,6 +13,8 @@ export const SERVICE_CLIENTS: Record<string, ServiceClient> = {
     sale: "conversa",
     names: { Fran: "Franciele" },
     ignore: ["110459958", "111275467", "110459885", "110459926", "110459953"],
+    // Os contatos são mais antigos, mas o Tintim só guarda as conversas a partir de 30/11.
+    since: "2026-11-30",
   },
   // Mundo Criativo. Horário tirado de quando a loja costuma responder.
   "ea2a8957-2442-4f11-b69a-b69c58b19274": {
