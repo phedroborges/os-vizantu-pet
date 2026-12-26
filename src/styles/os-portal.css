@@ -44,10 +44,6 @@
 .cd-plans .cd-summary-extra > button {
   min-height: 48px;
 }
-.cd-group-head .pl-progress small {
-  color: var(--quiet);
-  font-size: inherit;
-}
 .cd-group-note {
   display: flex;
   gap: 9px;
@@ -504,17 +500,6 @@
   .cd-plans .cd-shell .os-tabs.task-views {
     justify-content: flex-start;
     gap: 28px;
-  }
-  .cd-package-list > .pl-queues {
-    flex-wrap: nowrap;
-    margin-inline: -14px;
-    padding-inline: 14px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .cd-package-list > .pl-queues button {
-    flex: none;
-    min-height: 40px;
   }
   .cd-group-head {
     flex-wrap: nowrap;

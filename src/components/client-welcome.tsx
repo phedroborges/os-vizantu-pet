@@ -3,9 +3,9 @@ import { ArrowRight } from "lucide-react";
 export type WelcomeState = {
   /** Mês do plano por extenso ("dezembro"); vazio em campanha. */
   month: string;
+  /** O formato de cada conteúdo esperando a resposta do cliente. */
   formats: (string | null)[];
-  /** Conteúdos esperando a resposta do cliente. */
-  pending: number;
+  /** Quantos ele já respondeu. */
   resolved: number;
   /** Algum conteúdo desta etapa já teve resposta. */
   started: boolean;
@@ -35,8 +35,8 @@ export function formatCounts(formats: (string | null)[]) {
 }
 
 export function welcomeCopy(state: WelcomeState): { title: string; detail: string; action?: string } {
-  const { month, pending, resolved } = state;
-  const preparing = state.formats.length - pending - resolved;
+  const { month, resolved } = state;
+  const pending = state.formats.length;
   if (pending && !state.started) {
     const title = state.onlyMaterials
       ? `Os materiais ${month ? `de ${month}` : "da campanha"} chegaram`
@@ -44,8 +44,7 @@ export function welcomeCopy(state: WelcomeState): { title: string; detail: strin
     return { title, detail: "Dá uma olhada e diz o que achou.", action: "Começar a aprovar" };
   }
   if (pending) return { title: `${pending === 1 ? "Falta" : "Faltam"} ${pending} para você ver`, detail: "Continue de onde parou.", action: "Continuar" };
-  if (!state.formats.length) return { title: "Tudo certo por aqui", detail: "Nada para revisar agora." };
-  if (preparing) return { title: "Você está em dia", detail: `${preparing} ${preparing === 1 ? "conteúdo ainda está" : "conteúdos ainda estão"} em preparação.` };
+  if (!resolved) return { title: "Tudo certo por aqui", detail: "Nada para revisar agora." };
   if (state.allApproved) return { title: "Tudo aprovado. Obrigado!", detail: "Agora é com a gente." };
   if (state.hasRequests) return { title: "Tudo respondido. Obrigado!", detail: "Vamos cuidar do que você pediu." };
   return { title: "Tudo certo por aqui", detail: "Agora é com a gente." };
@@ -54,9 +53,8 @@ export function welcomeCopy(state: WelcomeState): { title: string; detail: strin
 /** A chegada do portal: diz o que chegou, quanto falta e onde tocar. */
 export function ClientWelcome({ state, onStart }: { state: WelcomeState; onStart?: () => void }) {
   const copy = welcomeCopy(state);
-  const total = state.formats.length;
-  const preparing = total - state.pending - state.resolved;
-  const arriving = state.pending > 0 && !state.started;
+  const total = state.formats.length + state.resolved;
+  const arriving = state.formats.length > 0 && !state.started;
   return (
     <div className="cd-welcome">
       <div className="cd-welcome-dog" aria-hidden="true" />
@@ -76,7 +74,6 @@ export function ClientWelcome({ state, onStart }: { state: WelcomeState; onStart
             <i style={{ width: `${(state.resolved / total) * 100}%` }} />
           </div>
           <span>{state.resolved} de {total} {total === 1 ? "resolvido" : "resolvidos"}</span>
-          {preparing ? <span>{preparing} em preparação</span> : null}
         </div>
       ) : null}
       {copy.action && onStart ? <button type="button" onClick={onStart}>{copy.action} <ArrowRight size={18} /></button> : null}

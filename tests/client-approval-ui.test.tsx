@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { todayIso } from "../src/lib/dates";
+import { TASK_STATUSES } from "../src/lib/types";
 import { ClientDashboard, type DashboardItem } from "../src/components/client-dashboard";
 
 vi.mock("../src/lib/confetti", () => ({ burst: vi.fn() }));
@@ -64,8 +65,8 @@ describe("aprovação de criativo no portal", () => {
     expect(container.querySelector(".cd-decision-closed")?.textContent).toContain("Aprovado");
   });
 
-  it.each([{ ...creative, materialLink: null }, { ...creative, status: "em_criacao" }])("bloqueia uma criação sem as duas condições", async (item) => {
-    await mount(item);
+  it("não deixa aprovar uma criação sem o material", async () => {
+    await mount({ ...creative, materialLink: null });
     expect(button("Aprovar material")).toBeUndefined();
     expect(container.textContent).toContain("O material será liberado");
   });
@@ -124,9 +125,10 @@ describe("aprovação de criativo no portal", () => {
 
   it("atualiza o portal aberto quando a criação é liberada", async () => {
     fetchMock.mockResolvedValue({ ok: true, json: async () => ({ items: [creative] }) });
-    await mount({ ...creative, approvalStatus: "approved", reviewVersion: 1, status: "pronto_para_criacao", materialLink: null });
-    expect(button("Aprovar material")).toBeUndefined();
+    await act(async () => root.render(<ClientDashboard clientName="Cliente" initialItems={[{ ...creative, approvalStatus: "approved", reviewVersion: 1, status: "pronto_para_criacao", materialLink: null }]} events={[]} initialScore={null} />));
+    expect(container.querySelector(".cd-sequence-item")).toBeNull();
     await act(async () => vi.advanceTimersByTimeAsync(15_000));
+    await click(container.querySelector(".cd-sequence-item"));
     expect(button("Aprovar material")?.disabled).toBe(false);
   });
 });
@@ -273,10 +275,32 @@ describe("pacotes no painel do cliente", () => {
     expect(container.textContent).toContain("Nenhum conteúdo aguardando revisão");
   });
 
-  it("mostra o estado liberado no cartão, sem a etiqueta pendente", async () => {
-    await act(async () => root.render(<ClientDashboard clientName="Cliente" initialItems={[{ ...creative, status: "em_criacao", materialLink: null, reviewVersion: 1, approvalStatus: "pending" }]} events={[]} initialScore={null} />));
-    expect(container.querySelector(".pl-steps li")?.textContent).toBe("TextoLiberado");
-    expect(container.querySelectorAll(".pl-steps li")[1]?.textContent).toBe("MaterialEm produção");
+  it("só o que está para aprovação aparece, na lista, no calendário e pelo link", async () => {
+    const others = TASK_STATUSES.map(({ value }) => value).filter((status) => !["aprovacao_copy", "para_aprovacao"].includes(status));
+    const items = others.map((status) => ({ ...creative, id: status, name: `Interno ${status}`, status, dueDate: todayIso() }));
+    await act(async () => root.render(<ClientDashboard clientName="Cliente" initialItems={[...items, { ...creative, dueDate: todayIso() }]} initialItemId="rascunho" events={[]} initialScore={null} />));
+    expect(others.length).toBeGreaterThan(5);
+    expect(container.querySelector(".cd-approval-modal")).toBeNull();
+    expect(container.querySelectorAll(".cd-sequence-item")).toHaveLength(1);
+    expect(container.textContent).not.toContain("Interno");
+    await click(button("Calendário"));
+    expect(container.textContent).toContain("Criativo de teste");
+    expect(container.textContent).not.toContain("Interno");
+  });
+
+  it("o respondido fica enquanto está aberto, sai ao fechar e continua na conta", async () => {
+    fetchMock.mockImplementation(async (url: string) => ({ ok: true, json: async () => url === "/api/c/approve"
+      ? { status: "approved", reviewVersion: 100, taskStatus: "aprovado" }
+      : { items: [{ ...creative, id: "b", name: "Outro" }], answered: [{ id: creative.id, result: "approved" }], captures: [] } }));
+    await act(async () => root.render(<ClientDashboard clientName="Cliente" initialItems={[creative, { ...creative, id: "b", name: "Outro" }]} events={[]} initialScore={null} />));
+    await click(container.querySelector(".cd-sequence-item"));
+    await click(button("Aprovar material"));
+    await send();
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(container.querySelector(".cd-decision-closed")?.textContent).toContain("Aprovado");
+    await click(button("Ver todos"));
+    expect([...container.querySelectorAll(".cd-group-item-name")].map((node) => node.textContent)).toEqual(["Outro"]);
+    expect(container.querySelector(".cd-welcome")?.textContent).toContain("1 de 2 resolvidos");
   });
 });
 
@@ -288,17 +312,15 @@ describe("histórico de ajustes no portal", () => {
   // precisa ver que pediu, que foi feito e o que mudou.
   it("mostra o pedido, que foi aplicado e o que mudou no texto", async () => {
     await mount({
-      ...texto, status: "pronto_para_criacao", approvalStatus: "changes_requested",
+      ...creative,
       history: [{ ...pedido, outcome: "applied", resolvedAt: "2026-10-05T15:01:42.000Z", textBefore: "Convite para o Boteco", textAfter: "Convite para o Buteco" }],
     });
-    expect(container.querySelector(".pl-steps li")?.textContent).toBe("TextoAjuste aplicado");
     const history = container.querySelector(".cd-history")!;
     expect(history.textContent).toContain("Richard pediu ajuste no texto");
     expect(history.querySelector("blockquote")?.textContent).toBe("Trocar Boteco por Buteco");
     expect(history.textContent).toContain("Ajuste aplicado pela equipe em 05 de out");
     expect(history.querySelector(".cd-history__diff del")?.textContent).toBe("Boteco");
     expect(history.querySelector(".cd-history__diff ins")?.textContent).toBe("Buteco");
-    expect(container.querySelector(".cd-decision-closed")?.textContent).toContain("Ajuste aplicado");
   });
 
   it("avisa que é uma nova versão quando o texto volta para aprovar", async () => {
@@ -363,30 +385,6 @@ describe("seções do conteúdo no portal", () => {
     expect(cartao("Texto")?.querySelector(".cd-pill")?.textContent).toBe("Aprovado");
     expect(container.querySelector(".cd-material a")?.getAttribute("href")).toBe("https://drive.google.com/drive/folders/abc");
     expect(button("Aprovar material")).toBeTruthy();
-  });
-
-  // Conteúdo finalizado sem a resposta do cliente no portal: não pode
-  // aparecer como "em preparo", nem prometer um material que já saiu.
-  it("mostra como concluído o criativo que a equipe finalizou sem resposta", async () => {
-    await mount({ ...comSecoes, status: "finalizado", reviewVersion: 100, approvalStatus: "pending", materialLink: "https://drive.google.com/drive/folders/abc" });
-    expect(cartao("Material")?.querySelector(".cd-pill")?.textContent).toBe("Concluído");
-    expect(cartao("Publicado")?.querySelector(".cd-pill")?.textContent).toBe("Publicado");
-    expect(container.textContent).toContain("Este conteúdo já foi concluído pela equipe.");
-    expect(container.textContent).not.toContain("O material será liberado");
-    expect(button("Aprovar material")).toBeUndefined();
-  });
-
-  it("mostra como liberado o texto com que a equipe seguiu sem resposta", async () => {
-    await mount({ ...comSecoes, status: "em_criacao", reviewVersion: 1, approvalStatus: "pending" });
-    expect(cartao("Texto")?.querySelector(".cd-pill")?.textContent).toBe("Liberado");
-    await click(cartao("Texto"));
-    expect(container.textContent).toContain("A equipe seguiu com este conteúdo.");
-    expect(button("Aprovar texto")).toBeUndefined();
-  });
-
-  it("marca como publicado o conteúdo finalizado", async () => {
-    await mount({ ...comSecoes, status: "finalizado", reviewVersion: 100, approvalStatus: "approved", materialLink: "https://drive.google.com/drive/folders/abc" });
-    expect(cartao("Publicado")?.querySelector(".cd-pill")?.textContent).toBe("Publicado");
   });
 });
 

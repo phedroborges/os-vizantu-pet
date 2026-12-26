@@ -45,6 +45,9 @@ export function taskStatusAfterClientDecision(stage: ApprovalStage, status: Plan
   return stage === "creative" ? "para_aprovacao" : "aprovacao_copy";
 }
 
+/** O cliente só vê o que está para aprovação. Fora disso, o conteúdo não existe para ele. */
+export const isForApproval = (status: string): boolean => status === "aprovacao_copy" || status === "para_aprovacao";
+
 export function canReviewItem(item: {
   status: string;
   approvalStatus: PlanApprovalStatus;

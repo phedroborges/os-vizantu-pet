@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { AlertCircle } from "lucide-react";
 import { ApprovalSteps } from "@/components/approval-steps";
 import type { DashboardEvent, DashboardItem } from "@/components/client-dashboard";
 import { formatMeta } from "@/components/tag-icon";
 import { PlanCalendar, type CalendarMark, type CalendarTask } from "@/components/plan-calendar";
-import { clientQueue, clientSteps, currentStep, isProblem, isResolvedForClient, type ClientQueue } from "@/lib/client-steps";
+import { canReviewItem } from "@/lib/approval-workflow";
+import { clientSteps, currentStep } from "@/lib/client-steps";
 import type { Tag, TaskStatus } from "@/lib/types";
 
 export type ClientPackage = {
@@ -17,19 +18,12 @@ export type ClientPackage = {
   items: DashboardItem[];
 };
 
-const QUEUES: { key: ClientQueue | "all"; label: string }[] = [
-  { key: "all", label: "Todos" },
-  { key: "pending", label: "Esperando você" },
-  { key: "resolved", label: "Resolvidos" },
-  { key: "working", label: "Em preparo" },
-];
 const CAPTURE_WITHOUT_DATE = "Data da captação a definir.";
 
 const shortDay = (iso: string) => new Date(iso + "T12:00:00").toLocaleDateString("pt-BR", { day: "numeric", month: "short" });
 
 function PackageSection({ group, open }: { group: ClientPackage; open: (id: string) => void }) {
   const { items } = group;
-  const resolved = items.filter(isResolvedForClient).length;
   const warnings = [...new Set(items.map((item) => item.clientPackageWarning).filter((text) => text && text !== CAPTURE_WITHOUT_DATE))];
   const when = group.date
     ? `${group.kind === "capture" ? "Captação em" : "Entrega até"} ${shortDay(group.date)}`
@@ -43,14 +37,6 @@ function PackageSection({ group, open }: { group: ClientPackage; open: (id: stri
           <h2>{group.label}</h2>
           {when ? <p>{when}</p> : null}
         </div>
-        <div className="pl-progress" data-complete={resolved === items.length}>
-          <span>
-            <strong>{resolved}</strong> de {items.length} <small>{items.length === 1 ? "resolvido" : "resolvidos"}</small>
-          </span>
-          <i style={items.length < 36 ? { backgroundSize: 100 / items.length + "% 100%" } : undefined}>
-            <b style={{ width: (100 * resolved) / items.length + "%" }} />
-          </i>
-        </div>
       </header>
       {warnings.map((warning) => (
         <p className="cd-group-note" key={warning}>
@@ -60,7 +46,7 @@ function PackageSection({ group, open }: { group: ClientPackage; open: (id: stri
       ))}
       {items.map((item) => {
         const { Icon, tone, label } = formatMeta(item.formatLabel || "");
-        const pending = clientQueue(item) === "pending";
+        const pending = canReviewItem(item);
         return (
           <button type="button" className="pl-review cd-sequence-item" key={item.id} onClick={() => open(item.id)}>
             <span className="pl-kind">
@@ -85,32 +71,12 @@ function PackageSection({ group, open }: { group: ClientPackage; open: (id: stri
 
 /** Os conteúdos por pacote: a mesma linha e a mesma trilha da aba Aprovações do plano. */
 export function ClientContentList({ groups, open }: { groups: ClientPackage[]; open: (id: string) => void }) {
-  const [queue, setQueue] = useState<ClientQueue | "all">("all");
-  const all = groups.flatMap((group) => group.items).filter((item) => !isProblem(item));
-  const count = (key: ClientQueue | "all") => (key === "all" ? all.length : all.filter((item) => clientQueue(item) === key).length);
-  // Quem respondeu o último da fila não fica olhando para uma lista vazia.
-  const current = count(queue) ? queue : "all";
-  const shown = groups
-    .map((group) => ({
-      ...group,
-      items: group.items.filter((item) => !isProblem(item) && (current === "all" || clientQueue(item) === current)),
-    }))
-    .filter((group) => group.items.length);
   return (
     <section className="pl-page pc-page cd-package-list" aria-label="Conteúdos por pacote">
-      {all.length > 1 ? (
-        <div className="pl-queues">
-          {QUEUES.filter(({ key }) => key === "all" || count(key)).map(({ key, label }) => (
-            <button type="button" key={key} aria-pressed={current === key} onClick={() => setQueue(key)}>
-              {label} <strong>{count(key)}</strong>
-            </button>
-          ))}
-        </div>
-      ) : null}
-      {shown.map((group) => (
+      {groups.map((group) => (
         <PackageSection key={group.id} group={group} open={open} />
       ))}
-      {!all.length ? (
+      {!groups.length ? (
         <div className="pl-surface pl-empty">
           <strong>Tudo certo por aqui</strong>
           <p>Nenhum conteúdo aguardando revisão.</p>
@@ -144,10 +110,9 @@ export function ClientCalendar({
   month?: string;
   open: (id: string) => void;
 }) {
-  const visible = useMemo(() => items.filter((item) => !isProblem(item)), [items]);
   const tasks = useMemo(
     () =>
-      visible.map(
+      items.map(
         (item): CalendarItem => ({
           id: item.id,
           name: item.name,
@@ -161,7 +126,7 @@ export function ClientCalendar({
           item,
         }),
       ),
-    [visible],
+    [items],
   );
   const formats = useMemo(
     () => [...new Set(tasks.flatMap((task) => task.formatTagIds))].map((label) => ({ id: label, label }) as Tag),

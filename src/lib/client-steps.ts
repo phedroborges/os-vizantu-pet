@@ -49,10 +49,3 @@ export function currentStep(item: DashboardItem): ApprovalStep {
   const [text, material] = clientSteps(item);
   return text.tone === "done" ? material : text;
 }
-
-export type ClientQueue = "pending" | "working" | "resolved";
-/** A fila em que o cliente procura o conteúdo. */
-export function clientQueue(item: DashboardItem): ClientQueue {
-  if (clientSteps(item).some((step) => step.tone === "client")) return "pending";
-  return isResolvedForClient(item) ? "resolved" : "working";
-}

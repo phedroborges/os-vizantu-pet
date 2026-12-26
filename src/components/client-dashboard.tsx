@@ -9,7 +9,6 @@ import { emptySections, serializeDescription } from "@/lib/description-sections"
 import { AlertCircle, ArrowRight, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Copy, ExternalLink, List, MessageCircleMore, RotateCcw, Sparkles, Undo2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { renderMarkdownLite } from "@/components/markdown-lite";
-import { Count } from "@/components/vz";
 import { DatePicker } from "@/components/vz/date-picker";
 import { deadlineNotice } from "@/lib/approval-deadline";
 import { ClientMaterial } from "@/components/client-material";
@@ -18,10 +17,10 @@ import { ClientWelcome } from "@/components/client-welcome";
 import type { DriveMedia } from "@/lib/drive-media";
 import { composeReason, reviewReasons } from "@/lib/review-reasons";
 import { cleanReviewerName, findReviewer } from "@/lib/reviewers";
-import { canReviewItem } from "@/lib/approval-workflow";
+import { canReviewItem, isForApproval } from "@/lib/approval-workflow";
 import { organizeClientPackages, type ClientPackageAssignment } from "@/lib/client-packages";
 import { burst } from "@/lib/confetti";
-import { displayStatus, isCreativeStage, isProblem, isResolvedForClient } from "@/lib/client-steps";
+import { displayStatus, isCreativeStage, isResolvedForClient } from "@/lib/client-steps";
 import { ClientCalendar, ClientContentList } from "@/components/client-plan-views";
 import { formatMeta } from "@/components/tag-icon";
 import { renderScriptView } from "@/components/script-table";
@@ -53,6 +52,9 @@ export type DashboardItem = Partial<ClientPackageAssignment> & {
   /** Fim do prazo desta rodada; vazio enquanto o cliente não foi avisado. */
   approvalDeadline?: string | null;
 };
+
+/** Conteúdo que o cliente já respondeu: não aparece mais, só entra na conta. */
+export type AnsweredItem = { id: string; result: ReturnType<typeof displayStatus> };
 
 export type DashboardEvent = { id: string; title: string; date: string; eventType: string };
 
@@ -111,6 +113,8 @@ export function ClientDashboard({
   initialItems,
   initialPlans,
   initialPlanId,
+  initialAnswered = [],
+  initialCaptures = [],
   approvalDeadlineDays = 7,
   approvalAutoRelease = false,
   initialReviewers = [],
@@ -125,6 +129,9 @@ export function ClientDashboard({
   initialItems: DashboardItem[];
   initialPlans?: { id: string; title: string; period: string | null }[];
   initialPlanId?: string;
+  initialAnswered?: AnsweredItem[];
+  /** Pacotes do plano, para as datas de captação e entrega. */
+  initialCaptures?: string[];
   approvalDeadlineDays?: number;
   /** A liberação automática no fim do prazo está ligada para este cliente. */
   approvalAutoRelease?: boolean;
@@ -140,18 +147,21 @@ export function ClientDashboard({
   sampleMaterial?: (item: DashboardItem) => DriveMedia[];
 }) {
   const [allItems, setItems] = useState(initialItems);
+  const [answered, setAnswered] = useState(initialAnswered);
+  const [captures, setCaptures] = useState(initialCaptures);
   const [availablePlans, setAvailablePlans] = useState(initialPlans);
   const [autoRelease, setAutoRelease] = useState(approvalAutoRelease);
   const [planFilter, setPlanFilter] = useState(initialPlanId || "");
   const currentMonth = currentPlanMonth();
-  const items = useMemo(() => allItems.filter(item => (!item.planPeriod || item.planPeriod >= currentMonth) && (!planFilter || item.planId === planFilter)), [allItems, planFilter, currentMonth]);
+  const planItems = useMemo(() => allItems.filter(item => (!item.planPeriod || item.planPeriod >= currentMonth) && (!planFilter || item.planId === planFilter)), [allItems, planFilter, currentMonth]);
   const submission = useRef({ sending: 0, generation: 0 });
   // A resposta fica segurada aqui durante o tempo de desfazer.
   const held = useRef<{ item: DashboardItem; status: Decision; comment: string; name: string; timer: number } | null>(null);
   const [heldView, setHeldView] = useState<{ id: string; name: string; status: Decision } | null>(null);
   const [sendError, setSendError] = useState<{ id: string; name: string; message: string } | null>(null);
-  // Conteúdo reprovado sai da lista; quem acabou de responder continua vendo.
+  // Conteúdo respondido sai da lista; quem está com ele aberto continua vendo.
   const [lastDecided, setLastDecided] = useState("");
+  const openAnswered = useRef("");
   useEffect(() => {
     if (simulate) return;
     const controller = new AbortController();
@@ -169,7 +179,7 @@ export function ClientDashboard({
         }
         if (!response.ok) return;
         const result = await response.json();
-        if (!controller.signal.aborted && !held.current && !submission.current.sending && generation === submission.current.generation) { setItems(result.items); if (result.approvalAutoRelease !== undefined) setAutoRelease(result.approvalAutoRelease); if (result.plans) setAvailablePlans(result.plans); if (result.selectedPlanId !== undefined && result.selectedPlanId !== planFilter) setPlanFilter(result.selectedPlanId); }
+        if (!controller.signal.aborted && !held.current && !submission.current.sending && generation === submission.current.generation) { setItems((current) => [...result.items, ...current.filter((item) => item.id === openAnswered.current && !result.items.some((next: DashboardItem) => next.id === item.id))]); setAnswered(result.answered || []); setCaptures(result.captures || []); if (result.approvalAutoRelease !== undefined) setAutoRelease(result.approvalAutoRelease); if (result.plans) setAvailablePlans(result.plans); if (result.selectedPlanId !== undefined && result.selectedPlanId !== planFilter) setPlanFilter(result.selectedPlanId); }
       } catch {
         // Uma falha de atualização não apaga o plano nem o texto em edição.
       } finally {
@@ -194,8 +204,10 @@ export function ClientDashboard({
   // Guarda só o id, não o objeto — assim o modal sempre reflete o item mais
   // recente de `items` depois de um approve/ajuste/reprova, em vez de ficar
   // preso a um snapshot de antes da resposta chegar.
-  const [activeItemId, setActiveItemId] = useState<string | null>(() => initialItems.some((item) => item.id === initialItemId && !isProblem(item)) ? initialItemId! : null);
-  const activeItem = items.find((i) => i.id === activeItemId && (!isProblem(i) || i.id === lastDecided)) || null;
+  const [activeItemId, setActiveItemId] = useState<string | null>(() => initialItems.some((item) => item.id === initialItemId && isForApproval(item.status)) ? initialItemId! : null);
+  const items = useMemo(() => planItems.filter((item) => isForApproval(item.status) || (item.id === lastDecided && (item.id === activeItemId || item.id === heldView?.id))), [planItems, lastDecided, activeItemId, heldView]);
+  const activeItem = items.find((i) => i.id === activeItemId) || null;
+  useEffect(() => { openAnswered.current = activeItemId === lastDecided ? lastDecided : ""; });
   // A identificação é pedida ao abrir o primeiro conteúdo: a chegada fica livre
   // para o cliente ver o que chegou. Ela vem antes dos botões de resposta, que
   // sem o nome ficariam desabilitados sem explicar por quê.
@@ -250,22 +262,18 @@ export function ClientDashboard({
   const activePlan = planOptions.find((plan) => plan.id === activePlanFilter);
   const planMonth = activePlan?.period && activePlan.period !== "9999" ? activePlan.period : "";
   const visibleGroups = packageGroups.filter((group) => group.planId === activePlanFilter);
-  const approvalItems = items.filter((item) => !isProblem(item));
-  const reviewedCount = approvalItems.filter(isResolvedForClient).length;
-  const pendingCount = approvalItems.filter(canReviewItem).length;
-  const deadline = deadlineNotice({ deadlines: approvalItems.filter(canReviewItem).map((item) => item.approvalDeadline), deadlineDays: approvalDeadlineDays, autoRelease });
-  const lastDeliveries = useMemo(
-    () => [...items].filter((i) => isCreativeStage(i) && i.approvalStatus === "approved" && (i.status === "aprovado" || i.status === "finalizado")).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 3),
-    [items],
-  );
+  const reviewed = new Map(answered.map((entry) => [entry.id, entry.result]));
+  for (const item of planItems) if (isResolvedForClient(item)) reviewed.set(item.id, displayStatus(item));
+  const pendingItems = items.filter(canReviewItem);
+  const deadline = deadlineNotice({ deadlines: pendingItems.map((item) => item.approvalDeadline), deadlineDays: approvalDeadlineDays, autoRelease });
 
   const visibleEvents = useMemo(() => {
     const period = planOptions.find((plan) => plan.id === activePlanFilter)?.period;
     return events.filter((event) => {
       const packageId = event.eventType.split(":")[1];
-      return packageId ? items.some((item) => item.captacaoId === packageId) : Boolean(period && event.date.startsWith(period));
+      return packageId ? captures.includes(packageId) || planItems.some((item) => item.captacaoId === packageId) : Boolean(period && event.date.startsWith(period));
     });
-  }, [events, items, planOptions, activePlanFilter]);
+  }, [events, captures, planItems, planOptions, activePlanFilter]);
 
   function updateItemLocal(id: string, patch: Partial<DashboardItem>) {
     setItems((current) => current.map((i) => (i.id === id ? { ...i, ...patch } : i)));
@@ -413,7 +421,7 @@ export function ClientDashboard({
 
   const [section,setSection]=useState("Lista")
   // Mesma ordem da lista na tela: é por ela que o cliente passa os conteúdos.
-  const listItems=visibleGroups.flatMap(group=>group.items).filter(item=>!isProblem(item)||item.id===activeItemId)
+  const listItems=visibleGroups.flatMap(group=>group.items)
   const nextReview=listItems.find(canReviewItem)
   const activeIndex=activeItem?listItems.findIndex(item=>item.id===activeItem.id):-1
   const nextPending=activeIndex<0?undefined:[...listItems.slice(activeIndex+1),...listItems.slice(0,activeIndex)].find(canReviewItem)
@@ -434,26 +442,17 @@ export function ClientDashboard({
           <ClientWelcome
             state={{
               month: planMonth ? new Date(planMonth + "-01T12:00:00").toLocaleDateString("pt-BR", { month: "long" }) : "",
-              formats: approvalItems.map((item) => item.formatLabel),
-              pending: pendingCount,
-              resolved: reviewedCount,
-              started: approvalItems.some((item) => isResolvedForClient(item) || displayStatus(item) === "resent"),
-              onlyMaterials: approvalItems.filter(canReviewItem).every(isCreativeStage),
-              allApproved: approvalItems.every((item) => displayStatus(item) === "approved"),
-              hasRequests: approvalItems.some((item) => ["changes_requested", "rejected"].includes(displayStatus(item))),
+              formats: pendingItems.map((item) => item.formatLabel),
+              resolved: reviewed.size,
+              started: reviewed.size > 0 || pendingItems.some((item) => displayStatus(item) === "resent"),
+              onlyMaterials: pendingItems.every(isCreativeStage),
+              allApproved: [...reviewed.values()].every((result) => result === "approved"),
+              hasRequests: [...reviewed.values()].some((result) => result === "changes_requested" || result === "rejected"),
             }}
             onStart={nextReview ? () => setActiveItemId(nextReview.id) : undefined}
           />
           {deadline ? <div className={`cd-deadline is-${deadline.tone}`}><strong>{deadline.title}</strong><p>{deadline.count ? <b>{deadline.count}. </b> : null}{deadline.detail}</p></div> : null}
           <div className="cd-summary-extra">
-            <details>
-              <summary>Últimas entregas <Count>{lastDeliveries.length}</Count><ChevronRight size={15} /></summary>
-              <div className="cd-deliveries">
-                {lastDeliveries.length ? lastDeliveries.map((item) => (
-                  <div className="cd-delivery-row" key={item.id}><span>{item.name}</span><span className="cd-pill tag">{item.formatLabel || "conteúdo"}</span></div>
-                )) : <span className="cd-deliveries-empty">Ainda sem entregas.</span>}
-              </div>
-            </details>
             <button type="button" onClick={() => { setSurveyError(""); setSurveyOpen(true); }}><Sparkles size={15} /><span>Sua avaliação da Vizantu</span><strong>{score !== null ? `${score}/10` : "Avaliar"}</strong></button>
           </div>
         </section>
@@ -655,20 +654,15 @@ function ApprovalModal({
   const format = formatMeta(item.formatLabel || "");
   const canDecide = reviewable && section === decisionSection;
   const textState = creativeStage ? "approved" : displayStatus(item);
-  // Sem resposta do cliente a etapa pode estar em dois lugares bem diferentes:
-  // ainda sendo preparada, ou já resolvida pela equipe (o conteúdo seguiu, ou
-  // foi concluído). Dizer "em preparo" de algo já publicado não faz sentido.
-  const delivered = item.status === "aprovado" || item.status === "finalizado";
-  const textMovedOn = !creativeStage && !["rascunho", "aguardando_informacao", "aprovacao_copy", "problema"].includes(item.status);
-  const pill = (state: string, canAnswer: boolean, done?: string): SectionPill => state === "pending"
-    ? canAnswer ? { label: "Para revisar", tone: "status-pending" } : done ? { label: done, tone: "status-approved" } : { label: "Em preparo", tone: "stage-locked" }
+  const pill = (state: string, canAnswer: boolean): SectionPill => state === "pending"
+    ? canAnswer ? { label: "Para revisar", tone: "status-pending" } : { label: "Em preparo", tone: "stage-locked" }
     : { label: SECTION_STATE_LABEL[state] || state, tone: `status-${state}` };
-  const textPill = pill(textState, !creativeStage && reviewable, textMovedOn ? "Liberado" : undefined);
+  const textPill = pill(textState, !creativeStage && reviewable);
   const sectionCards: { key: SectionKey; label: string; pill: SectionPill }[] = [
     { key: "direcionamento", label: "Direcionamento", pill: !parts.direcionamento ? { label: "Sem direcionamento", tone: "stage-locked" } : readDirection && textState === "pending" ? { label: "Lido", tone: "status-approved" } : textPill },
     { key: "conteudo", label: "Texto", pill: textPill },
-    { key: "criativo", label: "Material", pill: creativeStage ? delivered ? { label: "Concluído", tone: "status-approved" } : pill(displayStatus(item), reviewable) : { label: textState === "approved" ? "Em produção" : "Após o texto", tone: "stage-locked" } },
-    { key: "publicado", label: "Publicado", pill: item.status === "finalizado" ? { label: "Publicado", tone: "status-approved" } : { label: "Ainda não", tone: "stage-locked" } },
+    { key: "criativo", label: "Material", pill: creativeStage ? pill(displayStatus(item), reviewable) : { label: textState === "approved" ? "Em produção" : "Após o texto", tone: "stage-locked" } },
+    { key: "publicado", label: "Publicado", pill: { label: "Ainda não", tone: "stage-locked" } },
   ];
   function openSection(next: SectionKey) {
     if (section === "direcionamento" && next !== "direcionamento") setReadDirection(true);
@@ -707,7 +701,7 @@ function ApprovalModal({
           <span data-tone={format.tone}><format.Icon size={15} />{format.label}</span>
           {item.channelLabel ? <span>{item.channelLabel}</span> : null}
           <span>{item.dueDate ? `Publica em ${new Date(`${item.dueDate}T12:00:00`).toLocaleDateString("pt-BR", { day: "numeric", month: "long" })}` : "Sem data de publicação"}</span>
-          {item.status === "finalizado" ? null : <button type="button" className="pl-text cd-date-change-toggle" data-success={dateSent || undefined} aria-expanded={dateRequestOpen} onClick={() => setDateRequestOpen((open) => !open)}>{dateSent ? <Check size={14} /> : <CalendarDays size={14} />}{dateSent ? "Pedido de nova data enviado" : "Pedir outra data"}</button>}
+          {!isForApproval(item.status) ? null : <button type="button" className="pl-text cd-date-change-toggle" data-success={dateSent || undefined} aria-expanded={dateRequestOpen} onClick={() => setDateRequestOpen((open) => !open)}>{dateSent ? <Check size={14} /> : <CalendarDays size={14} />}{dateSent ? "Pedido de nova data enviado" : "Pedir outra data"}</button>}
         </div>
         {dateRequestOpen ? <div className="cd-date-change-form">
           <div className="cd-date-pick"><h4>Nova data</h4><DatePicker value={requestedDate} onChange={setRequestedDate} min={todayIso()} placeholder="Escolher data" /></div>
@@ -747,7 +741,7 @@ function ApprovalModal({
           ? <ClientMaterial key={item.materialLink} taskId={item.id} link={item.materialLink} format={item.formatLabel || "material"} sample={sample} />
           : <div className="cd-material-wait"><Clock3 size={15} /> {textState === "approved" ? "Texto aprovado. O material aparece aqui quando estiver pronto." : "O material começa depois que o texto for aprovado."}</div>) : null}
 
-        {section === "publicado" ? <div className="cd-material-wait">{item.status === "finalizado" ? <><Check size={15} /> Este conteúdo já foi publicado.</> : <><Clock3 size={15} /> Ainda não publicado. A publicação acontece depois que o material for aprovado.</>}</div> : null}
+        {section === "publicado" ? <div className="cd-material-wait"><Clock3 size={15} /> Ainda não publicado. A publicação acontece depois que o material for aprovado.</div> : null}
 
         {canDecide && noteOpen ? (
           <label className="cd-reason">
@@ -757,27 +751,13 @@ function ApprovalModal({
         ) : null}
         {canDecide && !noteOpen && !pendingAction ? <button type="button" className="pl-text cd-note-open" onClick={() => setNoteOpen(true)}><MessageCircleMore size={15} /> Aprovar com um comentário</button> : null}
 
-        {held ? null : item.status === "finalizado" ? (
-          <div className="cd-decision-closed status-approved">
-            <Check size={18} />
-            <span><strong>Concluído</strong>Este conteúdo já foi concluído pela equipe. Não precisa mais da sua resposta.</span>
-          </div>
-        ) : decisionClosed && displayStatus(item) === "adjusted" ? (
-          <div className="cd-decision-closed status-adjusted">
-            <Check size={18} />
-            <span><strong>Ajuste aplicado</strong>A equipe fez o ajuste que você pediu e o conteúdo seguiu para a produção. O que mudou está no histórico acima.</span>
-          </div>
-        ) : decisionClosed ? (
+        {held ? null : decisionClosed ? (
           <div className={`cd-decision-closed status-${item.approvalStatus}`}>
             {item.approvalStatus === "approved" ? <Check size={18} className="cd-celebrate-icon" /> : <X size={18} />}
             <span><strong>{item.approvalStatus === "approved" ? "Aprovado" : item.approvalStatus === "changes_requested" ? "Ajuste solicitado" : "Reprovado"}</strong>Sua decisão nesta rodada foi registrada. Uma nova resposta só será liberada quando a equipe abrir outra versão.</span>
           </div>
         ) : !reviewable ? (
-          <div className="cd-material-wait">{delivered
-            ? <><Check size={15} /> Este conteúdo já foi concluído pela equipe. Não precisa mais da sua resposta.</>
-            : textMovedOn
-              ? <><Check size={15} /> A equipe seguiu com este conteúdo. O texto não precisa mais da sua resposta.</>
-              : <><Clock3 size={15} />{creativeStage || item.status === "para_aprovacao" ? "O material será liberado assim que a equipe terminar." : "Aguarde a equipe enviar este conteúdo para aprovação."}</>}</div>
+          <div className="cd-material-wait"><Clock3 size={15} /> O material será liberado assim que a equipe terminar.</div>
         ) : null}
 
         <div className="cd-decision-bar">

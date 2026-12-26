@@ -11,9 +11,6 @@
 }
 
 .cd-shell { width: min(100%, 1120px); margin: 0 auto; display: grid; gap: 22px; }
-.cd-deliveries { display: grid; gap: 8px; }
-.cd-delivery-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
-.cd-delivery-row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .cd-overlay { position: fixed; z-index: 60; inset: 0; overflow-y: auto; display: flex; align-items: flex-start; justify-content: center; padding: 18px 0 0; background: rgba(16, 10, 22, .68); backdrop-filter: blur(4px); overscroll-behavior: contain; }
 .cd-approval-modal { position: relative; width: 100%; display: flex; flex-direction: column; padding: 24px 18px max(28px, env(safe-area-inset-bottom)); background: var(--vz-panel); border: 1px solid var(--vz-line); border-top: 4px solid var(--cd-purple); box-shadow: var(--vz-shadow-lg); }

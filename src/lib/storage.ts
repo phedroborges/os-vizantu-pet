@@ -10,7 +10,8 @@ import { buildApprovalHistory, type ApprovalHistoryEntry } from "./approval-hist
 import { organizeClientPackages, type ClientPackageAssignment } from "./client-packages";
 import { currentMonthKey, isOverdue, moveMonth, todayIso } from "./dates";
 import { notificationKey, type NotificationTask } from "./notification-groups";
-import { canReviewItem, derivePlanStage, formatRequiresCapture, nextApprovalReviewVersion, settleApproval, taskStatusAfterClientDecision } from "./approval-workflow";
+import { canReviewItem, derivePlanStage, formatRequiresCapture, isForApproval, nextApprovalReviewVersion, settleApproval, taskStatusAfterClientDecision } from "./approval-workflow";
+import { displayStatus, isResolvedForClient } from "./client-steps";
 import { mergePreferences, normalizePreferences, type MemberPreferences } from "./preferences";
 import { inheritsCaptureEditor } from "./assignee-inheritance";
 import { parseDescription } from "./description-sections";
@@ -1138,7 +1139,7 @@ export async function requestTaskDateChange(input: { projectId: string; taskId: 
   const current = await getTask(input.taskId);
   if (!current || current.projectId !== input.projectId || !current.planId) return undefined;
   const plan = await getPlan(current.planId);
-  if (!plan || !isClientPlanAvailable(plan) || ["finalizado", "problema"].includes(current.status)) return undefined;
+  if (!plan || !isClientPlanAvailable(plan) || !isForApproval(current.status)) return undefined;
   const date = new Date(`${input.requestedDate}T12:00:00`).toLocaleDateString("pt-BR");
   const cleanReason = input.reason?.trim();
   const reason = cleanReason ? ` Motivo: ${cleanReason}` : "";
@@ -1396,7 +1397,8 @@ export async function clientPlanView(projectId: string, requestedPlanId?: string
   ]);
   const linkedTask = !requestedPlanId && requestedItemId ? unwrap(await getSupabase().from("tasks").select("plan_id").eq("id", requestedItemId).eq("project_id", projectId).maybeSingle()) as { plan_id: string } | null : null;
   const selected = plans.find(p => p.id === (requestedPlanId || linkedTask?.plan_id)) || plans.find(p => p.periodMonth === currentMonthKey());
-  const items = selected ? await listProjectPlanItems(projectId, selected.id) : [];
+  const planItems = selected ? await listProjectPlanItems(projectId, selected.id) : [];
+  const items = planItems.filter((item) => isForApproval(item.status));
   // Mesma regra da cobrança: só o que o cliente consegue responder agora, e o
   // que já devia ter ido ao ar não tem prazo.
   const waiting = items.filter((item) => canReviewItem(item) && !(item.dueDate && item.dueDate < todayIso()))
@@ -1413,6 +1415,10 @@ export async function clientPlanView(projectId: string, requestedPlanId?: string
     // Só prometemos a liberação automática quando ela está ligada de verdade.
     approvalAutoRelease: automation.reminders && Boolean(communication.whatsappGroupId) && communication.notifyEnabled,
     items: items.map((item) => ({ ...item, approvalDeadline: deadlines.get(item.id) ?? null })),
+    // Do que ele já respondeu vai só a conta, para o "Faltam N" continuar certo.
+    answered: planItems.filter((item) => !isForApproval(item.status) && isResolvedForClient(item)).map((item) => ({ id: item.id, result: displayStatus(item) })),
+    // As datas de captação e entrega continuam no calendário.
+    captures: [...new Set(planItems.flatMap((item) => item.captacaoId || []))],
   };
 }
 
@@ -1790,8 +1796,9 @@ export async function addClientReviewer(projectId: string, name: string): Promis
 /** Link do material, só de conteúdo deste cliente que já chegou na fase da arte. */
 export async function clientMaterialLink(projectId: string, taskId: string): Promise<string | null> {
   if (!/^[\w-]{1,64}$/.test(taskId)) return null;
-  const task = unwrap(await getSupabase().from("tasks").select("drive_link").eq("id", taskId).eq("project_id", projectId).maybeSingle()) as { drive_link: string | null } | null;
-  if (!task?.drive_link?.trim()) return null;
+  const task = unwrap(await getSupabase().from("tasks").select("drive_link, status").eq("id", taskId).eq("project_id", projectId).maybeSingle()) as { drive_link: string | null; status: TaskStatus } | null;
+  // Aprovado continua abrindo: o vídeo pode estar tocando na hora da resposta.
+  if (!task?.drive_link?.trim() || !["para_aprovacao", "aprovado", "finalizado"].includes(task.status)) return null;
   const approval = unwrap(await getSupabase().from("plan_item_approvals").select("review_version").eq("task_id", taskId).maybeSingle()) as { review_version: number } | null;
   return approval && approval.review_version >= 100 ? task.drive_link.trim() : null;
 }

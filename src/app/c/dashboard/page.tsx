@@ -35,6 +35,8 @@ export default async function ClientDashboardPage({ searchParams }: { searchPara
       initialItems={view.items}
       initialPlans={view.plans}
       initialPlanId={view.selectedPlanId}
+      initialAnswered={view.answered}
+      initialCaptures={view.captures}
       approvalDeadlineDays={view.approvalDeadlineDays}
       initialReviewers={view.reviewers}
       approvalAutoRelease={view.approvalAutoRelease}

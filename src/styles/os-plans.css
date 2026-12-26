@@ -1373,12 +1373,6 @@
     font-size: 11px;
   }
 }
-.cd-plans .cd-summary-extra {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  align-items: start;
-  gap: 10px;
-}
 .cd-plans .cd-summary-extra > * {
   min-width: 0;
   border: 1px solid var(--rule);
@@ -1387,8 +1381,7 @@
   color: var(--cd-ink);
   font-size: 13px;
 }
-.cd-plans .cd-summary-extra > button,
-.cd-plans .cd-summary-extra summary {
+.cd-plans .cd-summary-extra > button {
   width: 100%;
   min-height: 46px;
   display: flex;
@@ -1397,17 +1390,6 @@
   padding: 0 14px;
   text-align: left;
   cursor: pointer;
-  list-style: none;
-}
-.cd-plans .cd-summary-extra summary::-webkit-details-marker {
-  display: none;
-}
-.cd-plans .cd-summary-extra summary > svg {
-  margin-left: auto;
-  transition: transform 0.16s ease-out;
-}
-.cd-plans .cd-summary-extra details[open] summary > svg {
-  transform: rotate(90deg);
 }
 .cd-plans .cd-summary-extra > button svg,
 .cd-plans .cd-summary-extra > button strong {
@@ -1415,13 +1397,6 @@
 }
 .cd-plans .cd-summary-extra > button strong {
   margin-left: auto;
-}
-.cd-plans .cd-summary-extra .cd-deliveries {
-  padding: 0 14px 12px;
-}
-.cd-plans .cd-deliveries-empty {
-  color: var(--cd-muted);
-  font-size: 12px;
 }
 .cd-plans .cd-note-toggle,
 .cd-plans .cd-who {
@@ -1744,10 +1719,6 @@
   .cd-plans .cd-decision-bar {
     border-radius: 0;
   }
-  .cd-plans .cd-summary-extra {
-    grid-template-columns: 1fr;
-    gap: 8px;
-  }
   .cd-plans .cd-shell .os-tabs {
     gap: 21px;
   }
@@ -1830,8 +1801,7 @@
     order: 4;
     margin-top: 12px;
   }
-  .cd-plans .cd-summary-extra > button,
-  .cd-plans .cd-summary-extra summary {
+  .cd-plans .cd-summary-extra > button {
     min-height: 50px;
   }
   .cd-plans .cd-shell .os-tabs button {

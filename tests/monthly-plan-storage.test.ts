@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const { getDb } = vi.hoisted(() => ({ getDb: vi.fn() }));
 vi.mock("@/lib/supabase-client", () => ({ getSupabase: getDb }));
 vi.mock("@/lib/whatsapp/queue", async (original) => ({ ...(await original<typeof import("@/lib/whatsapp/queue")>()), queueApprovalNotice: vi.fn(), queueStandaloneNotice: vi.fn() }));
-import { addClientReviewer, ApprovalRoundError, clientMaterialLink, clientPlanView, createTask, duplicateTask, openPlanApprovalRound, submitPlanApprovalResponse, updateTask } from "@/lib/storage";
+import { addClientReviewer, ApprovalRoundError, clientMaterialLink, clientPlanView, createTask, duplicateTask, openPlanApprovalRound, requestTaskDateChange, submitPlanApprovalResponse, updateTask } from "@/lib/storage";
+import { TASK_STATUSES } from "@/lib/types";
 
 type Row = Record<string, unknown>;
 let tables: Record<string, Row[]>;
@@ -64,6 +65,7 @@ describe("planos na persistência e no portal", () => {
     tables.plans.unshift({ ...plan("october-paid", "2026-10"), track: "paid" });
     expect((await createTask({ projectId: "client", name: "Solta" })).planId).toBe("october");
     expect((await createTask({ projectId: "client", name: "Anúncio", planId: "october-paid" })).planId).toBe("october-paid");
+    tables.tasks.forEach(row => { row.status = "aprovacao_copy"; });
     const view = await clientPlanView("client");
     expect(view.items.map(i => i.id)).toContain("current");
     expect(view.items.map(i => i.name)).not.toContain("Anúncio");
@@ -81,12 +83,31 @@ describe("planos na persistência e no portal", () => {
     await expect(updateTask("current", { planId: "september" })).rejects.toThrow("encerrado");
   });
   it("o servidor entrega somente o mês atual ou o plano escolhido e nunca mistura clientes", async () => {
+    tables.tasks.forEach(row => { row.status = "aprovacao_copy"; });
     const view = await clientPlanView("client");
     expect(view.items.map(i => i.id)).toEqual(["current"]);
     expect(view.plans.map(p => p.id)).not.toContain("september");
     expect(view.plans.map(p => p.id)).not.toContain("foreign");
     expect((await clientPlanView("client", "november")).items.map(i => i.id)).toEqual(["future"]);
     expect((await clientPlanView("client", "foreign")).items.map(i => i.id)).toEqual(["current"]);
+  });
+
+  it("só o que está para aprovação sai do servidor; do resto vai a conta do que ele já respondeu", async () => {
+    const statuses = TASK_STATUSES.map(({ value }) => value);
+    tables.tasks = statuses.map(status => ({ ...task(status, "october"), status, name: `Interno ${status}` }));
+    tables.plan_item_approvals = [{ task_id: "aprovado", status: "approved", review_version: 100 }];
+    const view = await clientPlanView("client");
+    expect(view.items.map(i => i.status).sort()).toEqual(["aprovacao_copy", "para_aprovacao"]);
+    expect(view.answered).toContainEqual({ id: "aprovado", result: "approved" });
+    expect(view.answered.map(entry => entry.id)).not.toContain("rascunho");
+    expect(JSON.stringify(view)).not.toContain("Interno em_criacao");
+  });
+
+  it("pedir outra data só vale para o que está para aprovação", async () => {
+    const ask = () => requestTaskDateChange({ projectId: "client", taskId: "current", reviewerName: "Ana", requestedDate: "2026-10-20" });
+    expect(await ask()).toBeUndefined();
+    tables.tasks[1].status = "aprovacao_copy";
+    expect(await ask()).toBeTruthy();
   });
 
   describe("conteúdo incompleto não chega ao cliente", () => {
@@ -151,6 +172,8 @@ describe("planos na persistência e no portal", () => {
     tables.plan_item_approvals = [{ task_id: "art", status: "pending", review_version: 1 }];
     expect(await clientMaterialLink("client", "art")).toBeNull();
     tables.plan_item_approvals[0].review_version = 100;
+    expect(await clientMaterialLink("client", "art")).toBeNull();
+    tables.tasks.at(-1)!.status = "para_aprovacao";
     expect(await clientMaterialLink("client", "art")).toContain("folders/abc");
     expect(await clientMaterialLink("outro", "art")).toBeNull();
   });
