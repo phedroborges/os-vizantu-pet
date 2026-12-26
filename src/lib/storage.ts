@@ -256,9 +256,17 @@ export async function listAllProjectAccess(): Promise<Record<string, string[]>> 
   return map;
 }
 
-// Substitui todo o conjunto de acessos daquele membro — mais simples de
-// raciocinar que um diff incremental, e a tabela é pequena o bastante pra
-// apagar-e-reinserir não ser um problema de performance.
+// Troca o conjunto de acessos. Põe quem entra antes de tirar quem sai: conjunto
+// vazio quer dizer "aberto para todos", e apagar primeiro deixaria o cliente
+// aberto se o banco falhasse no meio.
+async function replaceGrants(table: "project_access" | "member_list_access", owner: Record<string, string>, column: string, wanted: string[]): Promise<void> {
+  const db = getSupabase();
+  const ids = [...new Set(wanted.filter(Boolean))];
+  if (ids.length) unwrap(await db.from(table).upsert(ids.map((id) => ({ ...owner, [column]: id })), { ignoreDuplicates: true }));
+  const old = db.from(table).delete().match(owner);
+  unwrap(await (ids.length ? old.not(column, "in", `(${ids.join(",")})`) : old));
+}
+
 export async function listProjectTeam(projectId: string): Promise<string[]> {
   const rows = unwrap(await getSupabase().from("project_access").select("member_id").eq("project_id", projectId)) as { member_id: string }[];
   return rows.map((r) => r.member_id);
@@ -267,21 +275,11 @@ export async function listProjectTeam(projectId: string): Promise<string[]> {
 // Equipe vazia não é um estado de erro: significa "cliente aberto para o time
 // inteiro". Ver a regra em lib/current-user.
 export async function setProjectTeam(projectId: string, memberIds: string[]): Promise<void> {
-  const db = getSupabase();
-  unwrap(await db.from("project_access").delete().eq("project_id", projectId));
-  const uniqueIds = Array.from(new Set(memberIds.filter(Boolean)));
-  if (uniqueIds.length) {
-    unwrap(await db.from("project_access").insert(uniqueIds.map((memberId) => ({ member_id: memberId, project_id: projectId }))));
-  }
+  await replaceGrants("project_access", { project_id: projectId }, "member_id", memberIds);
 }
 
 export async function setProjectAccess(memberId: string, projectIds: string[]): Promise<void> {
-  const db = getSupabase();
-  unwrap(await db.from("project_access").delete().eq("member_id", memberId));
-  const uniqueIds = Array.from(new Set(projectIds.filter(Boolean)));
-  if (uniqueIds.length) {
-    unwrap(await db.from("project_access").insert(uniqueIds.map((projectId) => ({ member_id: memberId, project_id: projectId }))));
-  }
+  await replaceGrants("project_access", { member_id: memberId }, "project_id", projectIds);
 }
 
 // ---------- Acesso por lista de tarefas (Interna / Externa) ----------
@@ -302,12 +300,7 @@ export async function listAllMemberListAccess(): Promise<Record<string, TaskList
 }
 
 export async function setMemberListAccess(memberId: string, listKinds: TaskListKind[]): Promise<void> {
-  const db = getSupabase();
-  unwrap(await db.from("member_list_access").delete().eq("member_id", memberId));
-  const uniqueKinds = Array.from(new Set(listKinds));
-  if (uniqueKinds.length) {
-    unwrap(await db.from("member_list_access").insert(uniqueKinds.map((listKind) => ({ member_id: memberId, list_kind: listKind }))));
-  }
+  await replaceGrants("member_list_access", { member_id: memberId }, "list_kind", listKinds);
 }
 
 // Sem deleteMember — desativação é o único caminho, pra tarefas antigas

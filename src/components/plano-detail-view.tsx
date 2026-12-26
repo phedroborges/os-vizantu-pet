@@ -297,6 +297,7 @@ export function PlanoDetailView({
         {editable && content && (
           <PlanRescheduleButton
             planId={plan.id}
+            onClose={() => setMenu(false)}
             onApplied={(items) => {
               setTasks(items);
               setMessage("Calendário reorganizado.");

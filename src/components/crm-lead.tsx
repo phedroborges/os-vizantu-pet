@@ -20,7 +20,7 @@ import { MenuTitle, TaskDatePicker } from "@/components/task-options";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { VzLoading } from "@/components/vz/loading";
 import { shortDate } from "@/lib/contract-summary";
-import { contactTitle, funnelLabel, funnelStages, isReactivation, nextStage, openActivities, stalledDays, suggestions, type Suggestion } from "@/lib/crm/figures";
+import { contactTitle, funnelLabel, funnelStages, invitesAhead, isReactivation, nextStage, openActivities, stalledDays, suggestions, type Suggestion } from "@/lib/crm/figures";
 import { BUSINESS_TYPES, MONTHS, PAINS, REVENUES, TEAMS, UFS, withValue } from "@/lib/crm/options";
 import { cameStraight, channelInfo, originLines, siteChannel } from "@/lib/crm/origin";
 import { showPhone } from "@/lib/crm/phone";
@@ -440,9 +440,10 @@ function Tabs({ tabs, tab, choose }: { tabs: Tab[]; tab: Tab; choose: (tab: Tab)
 function Remove({ deal, gone }: { deal: CrmDeal; gone: () => void }) {
   const run = useRun();
   const { confirm, ConfirmDialog } = useConfirm();
-  if (!useCrm().full) return null;
+  const { full, today } = useCrm();
+  if (!full) return null;
   return <><button type="button" className="pl-text crm-remove" data-danger onClick={async () => {
-    if (!(await confirm({ title: `Apagar ${contactTitle(deal.contact)}?`, message: "Somem a ficha, as anotações e os próximos passos. A conversa do WhatsApp e o registro da autorização continuam guardados. Se só não fechou, use Não fechou.", confirmLabel: "Apagar lead", danger: true }))) return;
+    if (!(await confirm({ title: `Apagar ${contactTitle(deal.contact)}?`, message: `${invitesAhead(deal, today).length ? "A reunião marcada é cancelada e os convidados recebem o aviso. " : ""}Somem a ficha, as anotações e os próximos passos. A conversa do WhatsApp e o registro da autorização continuam guardados. Se só não fechou, use Não fechou.`, confirmLabel: "Apagar lead", danger: true }))) return;
     if (!(await run({ action: "apagar", dealId: deal.id }))) gone();
   }}><Trash2 size={15} /> Apagar lead</button>{ConfirmDialog}</>;
 }

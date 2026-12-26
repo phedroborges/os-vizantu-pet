@@ -1900,3 +1900,8 @@
 .pl-dialog footer .os-new[data-danger="true"] {
   background: #c93a3a;
 }
+
+/* A janela aberta por um item do menu fica sozinha na tela. */
+.pl-options:has([aria-expanded="true"]) {
+  visibility: hidden;
+}

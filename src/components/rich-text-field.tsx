@@ -6,6 +6,16 @@ import { LiveMarkdownEditor } from "@/components/live-markdown-editor";
 import { renderMarkdownLite } from "@/components/markdown-lite";
 import { imageMarkdown, imagesFromTransfer, uploadImageFile } from "@/lib/upload-image";
 
+/** Onde a imagem entra no texto de agora, que pode ter mudado desde que foi colada. */
+export function placeFor(pasted: string, current: string, start: number, end: number): { at: number; to: number } {
+  // Colada no fim, fica no fim: não corta a frase que a pessoa continuou.
+  if (start === pasted.length) return { at: current.length, to: current.length };
+  if (current.startsWith(pasted.slice(0, start))) return { at: start, to: current.startsWith(pasted.slice(0, end)) ? end : start };
+  const tail = pasted.length - end;
+  if (current.endsWith(pasted.slice(end))) return { at: current.length - tail, to: current.length - tail };
+  return { at: current.length, to: current.length };
+}
+
 // Campo de texto das seções da descrição. Um <textarea> não consegue mostrar
 // **negrito** formatado, então o campo tem dois estados: parado ele renderiza o
 // markdown-lite; ao clicar (ou dar Tab até ele) vira o mesmo AutoTextarea de
@@ -49,6 +59,10 @@ export function RichTextField({
   const [isUploading, setIsUploading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
+  // A imagem demora a subir e a pessoa continua escrevendo: quando ela chega, vale
+  // o texto de agora, não o da hora em que foi colada.
+  const latest = useRef({ value, onChange });
+  useEffect(() => { latest.current = { value, onChange }; }, [value, onChange]);
 
   // Entrou em edição: foca e deixa o cursor no fim, em vez de selecionar tudo
   // (um Ctrl+A acidental não apaga um roteiro inteiro).
@@ -64,21 +78,25 @@ export function RichTextField({
   // O texto ao redor é preservado: o que estava selecionado é substituído,
   // igual a colar qualquer outra coisa.
   async function insertImages(files: File[], start: number, end: number) {
+    const pasted = value;
     setIsUploading(true);
     try {
       const urls: string[] = [];
       for (const file of files) urls.push(await uploadImageFile(file));
 
-      const before = value.slice(0, start);
-      const after = value.slice(end);
+      const { value: current, onChange: write } = latest.current;
+      const { at, to } = placeFor(pasted, current, start, end);
+      const before = current.slice(0, at);
+      const after = current.slice(to);
       const prefix = !before || before.endsWith("\n") ? "" : "\n";
       const suffix = !after || after.startsWith("\n") ? "" : "\n";
       const snippet = `${prefix}${urls.map(imageMarkdown).join("\n")}${suffix}`;
-      onChange(before + snippet + after);
-
       // Cursor logo depois da imagem — dá pra continuar escrevendo sem
-      // precisar clicar de novo no lugar certo.
-      const caret = before.length + snippet.length;
+      // precisar clicar de novo no lugar certo. Quem já escrevia mais adiante
+      // continua onde estava.
+      const typing = ref.current?.selectionEnd ?? to;
+      const caret = typing < at ? typing : Math.max(typing, to) + snippet.length - (to - at);
+      write(before + snippet + after);
       window.requestAnimationFrame(() => ref.current?.setSelectionRange(caret, caret));
     } catch (err) {
       onError?.(err instanceof Error ? err.message : "Não foi possível enviar a imagem.");

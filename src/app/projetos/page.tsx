@@ -16,7 +16,7 @@ export default async function ProjetosPage() {
 
   return (
     <AdminShell active="projetos" user={user}>
-      <ProjetosView initialProjects={visibleProjects} initialTasks={visibleTasks} canEdit={podePlanejar(user.role)} />
+      <ProjetosView initialProjects={visibleProjects} initialTasks={visibleTasks} canEdit={podePlanejar(user.role)} canDelete={user.role === "dono"} />
     </AdminShell>
   );
 }

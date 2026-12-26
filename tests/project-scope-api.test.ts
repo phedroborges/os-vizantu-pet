@@ -16,10 +16,9 @@ const params = (id: string) => ({ params: Promise.resolve({ id }) });
 const request = new NextRequest("http://localhost/api", { method: "DELETE" });
 beforeEach(() => { removeProject.mockClear(); removeTask.mockClear(); });
 
-it("social media não apaga o projeto de um cliente fora da equipe dele", async () => {
-  expect((await deleteProjectRoute(request, params("outro-cliente"))).status).toBe(403);
+it("social media não apaga projeto nenhum, nem o do próprio cliente", async () => {
+  for (const id of ["outro-cliente", "meu-cliente"]) expect((await deleteProjectRoute(request, params(id))).status).toBe(403);
   expect(removeProject).not.toHaveBeenCalled();
-  expect((await deleteProjectRoute(request, params("meu-cliente"))).status).toBe(200);
 });
 
 it("social media não apaga a tarefa de um cliente fora da equipe dele", async () => {

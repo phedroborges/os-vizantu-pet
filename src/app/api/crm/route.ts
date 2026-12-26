@@ -1,5 +1,5 @@
 import { checkCrm, checkNewLead } from "@/lib/crm/access";
-import { removeStep, saveStep } from "@/lib/crm/meeting";
+import { closeDeals, closesDeals, removeStep, saveStep } from "@/lib/crm/meeting";
 import { normalizePhone, phoneKey } from "@/lib/crm/phone";
 import { bodyOf, crmRoute } from "@/lib/crm/route";
 import { CrmInputError, loadCrm, mutateCrm } from "@/lib/crm/storage";
@@ -18,5 +18,6 @@ export const POST = (request: Request) => crmRoute("salvar no CRM", async (user)
     return saveStep(body, user.id);
   }
   if (body.action === "apagarAtividade") return removeStep(body, user.id);
+  if (closesDeals(body)) return closeDeals(body, user.id);
   return mutateCrm(body, user.id);
 });

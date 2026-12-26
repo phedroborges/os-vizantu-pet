@@ -134,6 +134,9 @@ function contactPatch(raw: Row): Row {
 async function createLead(raw: Row, memberId: string): Promise<{ dealId: string; contactId: string; existed: boolean }> {
   const patch = contactPatch((raw.contact ?? {}) as Row);
   if (!patch.name) fail("Escreva o nome.");
+  // Antes de gravar qualquer coisa: a recusa não pode deixar um contato solto.
+  const cameOn = raw.imported && raw.createdOn ? day(raw.createdOn) : null;
+  if (cameOn && cameOn > todayIso()) fail("A data de entrada não pode ser depois de hoje.");
   const chat = raw.chatId ? (unwrap(await db().from("crm_chats").select("*").eq("id", id(raw.chatId, "a conversa")).maybeSingle()) as Row | null) : null;
   if (chat?.phone_key && !patch.phone_key) Object.assign(patch, { phone: chat.phone, phone_key: chat.phone_key });
   const search = patch.phone_key ? { column: "phone_key", value: patch.phone_key } : raw.imported && patch.email ? { column: "email", value: patch.email } : null;
@@ -159,8 +162,7 @@ async function createLead(raw: Row, memberId: string): Promise<{ dealId: string;
   if (same) return { dealId: same.id, contactId, existed: true };
   const channel = isChannel(raw.channel) ? raw.channel : chat ? "whatsapp" : "direto";
   const ad = chat?.ad as CrmAd | null | undefined;
-  const arrived = raw.imported && raw.createdOn ? `${day(raw.createdOn)}T12:00:00.000Z` : now();
-  if (arrived.slice(0, 10) > todayIso()) fail("A data de entrada não pode ser depois de hoje.");
+  const arrived = cameOn ? `${cameOn}T12:00:00.000Z` : now();
   const status = raw.imported && (raw.status === "ganho" || raw.status === "perdido") ? raw.status : "aberto";
   const deal = unwrap(await db().from("crm_deals").insert({
     contact_id: contactId, funnel: stage.funnel, stage_id: stage.id, furthest: stage.position, service: text(raw.service, 80), month_cents: cents(raw.monthCents ?? 0), once_cents: cents(raw.onceCents ?? 0), months: months(raw.months),
@@ -282,8 +284,11 @@ export async function mutateCrm(body: Row, memberId: string, /** Colunas que o s
       const ids = [...new Set((Array.isArray(body.dealIds) ? body.dealIds : []).map((item) => id(item)))];
       if (!["mover", "responsavel", "etiquetar", "perder", "apagar"].includes(String(each.action))) fail("Pedido desconhecido.");
       if (!ids.length || ids.length > 200) fail("Escolha de 1 a 200 leads.");
-      let skipped = 0;
-      for (const dealId of ids) await mutateCrm({ ...each, dealId }, memberId).catch((error) => { if (!(error instanceof CrmInputError)) throw error; skipped++; });
+      // Venda feita não vira perda no meio de uma seleção: para isso, uma por uma.
+      const open = each.action === "perder" ? new Set((unwrap(await db().from("crm_deals").select("id").eq("status", "aberto").in("id", ids)) as { id: string }[]).map((row) => row.id)) : null;
+      const chosen = open ? ids.filter((dealId) => open.has(dealId)) : ids;
+      let skipped = ids.length - chosen.length;
+      for (const dealId of chosen) await mutateCrm({ ...each, dealId }, memberId).catch((error) => { if (!(error instanceof CrmInputError)) throw error; skipped++; });
       return { skipped };
     }
     case "responsavel": {

@@ -89,10 +89,10 @@ export function CrmAgenda() {
       say(!response ? "Sem conexão. A mensagem ficou no dia de antes." : response.ok ? "Mensagem mudou de dia" : await responseError(response, "mudar o dia"));
       return void reload().catch(() => undefined);
     }
-    const { error } = item.type === "venda" ? await act({ action: "editarNegocio", dealId: item.deal!.id, patch: { expectedOn: day } })
+    const { error, warning } = item.type === "venda" ? await act({ action: "editarNegocio", dealId: item.deal!.id, patch: { expectedOn: day } })
       : await act({ action: "atividade", activityId: item.step.id, dealId: item.deal!.id, kind: item.step.kind, title: item.step.title, dueOn: day, dueTime: item.step.dueTime });
     say(error ?? `${item.title} mudou de dia`);
-    if (error || item.type !== "passo") return;
+    if (error || warning || item.type !== "passo") return;
     const clash = await clashAfterMove({ data, me, members, request }, item.deal!, item.step, day);
     if (clash) say(`${item.title} mudou de dia. ${clash}`);
   }

@@ -256,7 +256,7 @@ export const crmRequest: SendRequest = async (url, init) => {
   switch (body.action) {
     case "criar": return ok(create(state, body));
     case "importar": { const made = body.rows.map((row: Record<string, unknown>) => create(state, { ...row, imported: true })); return ok({ created: made.filter((item: { existed: boolean }) => !item.existed).length, existed: made.filter((item: { existed: boolean }) => item.existed).length, problems: [] }); }
-    case "lote": writeDemo(KEY, state); for (const dealId of body.dealIds) await crmRequest(url, { method: "POST", body: JSON.stringify({ ...body.each, dealId }) }); return Response.json({ skipped: 0 });
+    case "lote": writeDemo(KEY, state); { const ids: string[] = body.dealIds.filter((id: string) => body.each.action !== "perder" || data.deals.some((item) => item.id === id && item.status === "aberto")); for (const dealId of ids) await crmRequest(url, { method: "POST", body: JSON.stringify({ ...body.each, dealId }) }); return Response.json({ skipped: body.dealIds.length - ids.length }); }
     case "responsavel": deal!.ownerId = body.ownerId; log(deal!.id, "responsavel", "", { ownerId: body.ownerId }); return ok();
     case "ligacao": log(deal!.id, "ligacao", body.note ?? "", { result: body.result }); return ok();
     case "etiquetar": deal!.tagIds = body.on ? [...new Set([...deal!.tagIds, body.tagId])] : deal!.tagIds.filter((id) => id !== body.tagId); return ok();
@@ -281,6 +281,8 @@ export const crmRequest: SendRequest = async (url, init) => {
     case "perder": {
       Object.assign(deal!, { status: "perdido", lostReason: body.reason, lostNote: body.note || null, closedAt: past(0) });
       log(deal!.id, "perdeu", body.reason, { funnel: deal!.funnel, note: body.note });
+      for (const step of deal!.activities) if (step.googleEventId && !step.doneAt) log(deal!.id, "nota", `${step.title} foi cancelada e os convidados foram avisados.`);
+      deal!.activities = deal!.activities.filter((step) => !step.googleEventId || step.doneAt);
       if (deal!.funnel === "recorrencia") {
         const acq = data.stages.filter((item) => item.funnel === "aquisicao");
         const reactivate = acq.find((item) => /reativa/i.test(item.name)) ?? acq[0];

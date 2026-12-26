@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contractAlerts, contractEntries, monthAdd, producerClosing, productionLines, teamClosingsFromLines, validDate } from "../src/lib/finance/calculations";
+import { contractAlerts, contractEntries, money, monthAdd, producerClosing, productionLines, teamClosingsFromLines, validDate } from "../src/lib/finance/calculations";
 import { DEFAULT_SETTINGS, type Entry } from "../src/lib/finance/types";
 import type { Contract, Member, Task, UserRole } from "../src/lib/types";
 const entry = (patch: Partial<Entry> = {}): Entry => ({ id: "e1", direction: "income", category: "servicos", description: "Mensalidade", amount: 100000, competence: "2026-09", projectId: "p1", memberId: null, recurring: true, seriesId: "s1", sourceKey: null, cancelled: false, notes: "", createdAt: "2026-09-01", ...patch });
@@ -263,4 +263,12 @@ it("peça paga num mês e aprovada de novo depois continua no mês em que foi pa
   expect(line).toMatchObject({ deliveredDate: "2026-10-08", competence: "2026-09" });
   expect(teamClosingsFromLines([line], [paga], equipe, DEFAULT_SETTINGS, "2026-10").find((r) => r.producerId === "b")?.total ?? 0).toBe(0);
   expect(teamClosingsFromLines([line], [paga], equipe, DEFAULT_SETTINGS, "2026-09").find((r) => r.producerId === "b")?.total).toBe(5000);
+});
+
+describe("valor digitado", () => {
+  it("ponto de milhar não vira centavo", () => {
+    const cases: [string, number][] = [["1.500", 150000], ["R$ 1.500", 150000], ["12.500", 1250000], ["1.250.000", 125000000], ["-1.500", -150000], ["1.500,50", 150050], ["1500,5", 150050], ["1500.50", 150050], ["1500", 150000], ["99.90", 9990], ["0,75", 75]];
+    expect(cases.map(([text]) => [text, money(text)])).toEqual(cases);
+    expect(money("mil")).toBeNaN();
+  });
 });

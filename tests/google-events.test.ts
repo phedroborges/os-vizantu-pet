@@ -15,6 +15,7 @@ vi.mock("@/lib/supabase-client", () => ({ getSupabase: () => ({ from: (name: str
   const query = {
     select: () => query, update: (value: Row) => { patch = value; return query; },
     eq: (key: string, value: unknown) => { rows = rows.filter((row) => row[key] === value); return query; },
+    in: (key: string, list: unknown[]) => { rows = rows.filter((row) => list.includes(row[key])); return query; }, gte: (key: string, value: string) => { rows = rows.filter((row) => String(row[key]) >= value); return query; },
     is: () => query, not: () => query, maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
     then: (done: (value: unknown) => void) => { if (patch) rows.forEach((row) => Object.assign(row, patch)); done({ data: rows, error: null }); },
   };
@@ -165,4 +166,73 @@ it("mudou a hora lá no Google, o próximo passo acompanha", async () => {
   expect((await agendaOf(OWNER, "2026-12")).moved).toBe(true);
   expect(tables.crm_activities[0]).toMatchObject({ due_on: "2026-12-29", due_time: "09:00" });
   expect((await agendaOf(OWNER, "2026-12")).moved).toBeUndefined();
+});
+
+// ---------- Quando o CRM e o Google se desencontram ----------
+const D1 = "aaaaaaaa-1111-4111-8111-111111111111", D2 = "bbbbbbbb-1111-4111-8111-111111111111";
+const booked = (id: string, deal: string, day: string, more: Row = {}) => ({ id, deal_id: deal, title: "Apresentação", due_on: day, due_time: "09:00", minutes: 45, guests: ["sofia@x.com"], meet_url: "https://meet.google.com/abc", google_event_id: `g-${id}`, google_member_id: OWNER, ...more });
+const texts = () => saved.mock.calls.flatMap(([body]) => ((body as Row).action === "nota" ? [(body as Row).text] : []));
+it("não fechou ou foi apagado: o convite é cancelado, e a venda feita não perde a reunião dela", async () => {
+  vi.useFakeTimers({ now: new Date("2026-12-26T12:00:00Z"), toFake: ["Date"] });
+  try {
+    tables.crm_activities = [booked("a1", D1, "2026-12-29"), booked("a2", D2, "2026-12-30"), booked("velha", D1, "2026-12-20")];
+    tables.crm_deals = [{ id: D1, status: "aberto" }, { id: D2, status: "ganho" }];
+    store = { "g-a1": event("g-a1", "09:00"), "g-a2": event("g-a2", "09:00"), "g-velha": event("g-velha", "09:00") };
+    const { closeDeals, closesDeals } = await meeting();
+    expect([{ action: "perder" }, { action: "lote", each: { action: "apagar" } }, { action: "lote", each: { action: "mover" } }, { action: "nota" }].map(closesDeals)).toEqual([true, true, false, false]);
+    saved.mockImplementationOnce(async () => { tables.crm_deals[0].status = "perdido"; return { skipped: 1 }; });
+    expect(await closeDeals({ action: "lote", dealIds: [D1, D2], each: { action: "perder", reason: "Preço" } }, OWNER)).toEqual({ skipped: 1 });
+    expect(Object.keys(store)).toEqual(["g-a2", "g-velha"]);
+    expect(sent.map(({ method, url }) => [method, url.searchParams.get("sendUpdates")])).toEqual([["DELETE", "all"]]);
+    expect(saved).toHaveBeenCalledWith({ action: "apagarAtividade", activityId: "a1" }, OWNER);
+    expect(texts()).toEqual(["Apresentação, de 29/12 às 09:00, foi cancelada e os convidados foram avisados."]);
+    saved.mockReset().mockImplementationOnce(async () => { tables.crm_deals = []; return {}; });
+    expect(await closeDeals({ action: "apagar", dealId: D2 }, OWNER)).toEqual({});
+    expect(Object.keys(store)).toEqual(["g-velha"]);
+    expect(saved).toHaveBeenCalledTimes(1);
+  } finally { vi.useRealTimers(); }
+});
+it("Google fora do ar não impede de marcar a perda, mas a pessoa fica sabendo", async () => {
+  vi.useFakeTimers({ now: new Date("2026-12-26T12:00:00Z"), toFake: ["Date"] });
+  try {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    tables.crm_activities = [booked("a1", D1, "2026-12-29", { google_member_id: BIA })]; tables.crm_deals = [{ id: D1, status: "perdido" }];
+    const { closeDeals } = await meeting();
+    expect(await closeDeals({ action: "perder", dealId: D1, reason: "Preço" }, OWNER)).toEqual({ warning: "Não deu para cancelar no Google: Apresentação, de 29/12 às 09:00. Cancele por lá." });
+    expect(saved).toHaveBeenCalledTimes(1);
+  } finally { vi.useRealTimers(); }
+});
+it("apagada no Google sai do CRM; levada para outro mês acompanha; outra conta não apaga nada", async () => {
+  vi.useFakeTimers({ now: new Date("2026-12-26T12:00:00Z"), toFake: ["Date"] });
+  try {
+    tables.crm_activities = [booked("sumiu", "d1", "2026-12-29"), booked("mudou", "d1", "2026-12-30"), booked("outra", "d1", "2026-12-28"), booked("passada", "d1", "2026-12-10"), booked("janeiro", "d1", "2027-01-20")];
+    const away = { ...event("g-mudou", "10:00"), start: { dateTime: "2027-01-05T10:00:00-03:00" }, end: { dateTime: "2027-01-05T10:45:00-03:00" } };
+    const alone: Record<string, Row> = { "g-sumiu": { id: "g-sumiu", status: "cancelled" }, "g-mudou": away, "g-passada": { id: "g-passada", status: "cancelled" } };
+    const asked: string[] = [], before = fetch;
+    vi.stubGlobal("fetch", async (address: string, init?: RequestInit) => { const id = new URL(address).pathname.split("/events/")[1]; if (!id) return before(address, init); asked.push(id); return alone[id] ? Response.json(alone[id]) : new Response(null, { status: 404 }); });
+    const { agendaOf } = await events();
+    expect((await agendaOf(OWNER, "2026-12")).moved).toBe(true);
+    // Só pergunta pelos deste mês.
+    expect(asked.sort()).toEqual(["g-mudou", "g-outra", "g-passada", "g-sumiu"]);
+    expect(saved.mock.calls.map(([body]) => body)).toEqual([{ action: "apagarAtividade", activityId: "sumiu" }, { action: "nota", dealId: "d1", text: "Apresentação, de 29/12 às 09:00, foi apagada no Google Agenda." }]);
+    expect(tables.crm_activities[1]).toMatchObject({ due_on: "2027-01-05", due_time: "10:00" });
+    expect(tables.crm_activities[2]).toMatchObject({ due_on: "2026-12-28", google_event_id: "g-outra" });
+  } finally { vi.useRealTimers(); }
+});
+it("mexer numa reunião apagada no Google não convida o cliente de novo", async () => {
+  tables.crm_activities = [booked("a1", "d1", "2026-12-29")];
+  const { saveStep } = await meeting();
+  for (const meeting of [undefined, { minutes: 45, guests: ["sofia@x.com"], invite: true }]) {
+    expect(await saveStep({ ...step, activityId: "a1", ...(meeting ? { meeting } : {}) }, OWNER)).toEqual({ meetUrl: null, warning: expect.stringContaining("não está mais no Google") });
+  }
+  expect(sent).toEqual([]);
+  expect(saved.mock.calls.at(-1)![2]).toMatchObject({ google_event_id: null, google_member_id: null, meet_url: null });
+});
+it("quem criou desligou o Google: dá para mudar e apagar, com o aviso", async () => {
+  tables.crm_activities = [booked("a1", "d1", "2026-12-29", { google_member_id: BIA })];
+  const { saveStep, removeStep } = await meeting();
+  expect(await saveStep({ ...step, activityId: "a1" }, OWNER)).toEqual({ meetUrl: "https://meet.google.com/abc", warning: expect.stringContaining("Avise os convidados") });
+  expect(saved.mock.calls.at(-1)![2]).toMatchObject({ google_event_id: null, meet_url: "https://meet.google.com/abc" });
+  expect(await removeStep({ action: "apagarAtividade", activityId: "a1" }, OWNER)).toEqual({ warning: expect.stringContaining("Avise os convidados") });
+  expect(sent).toEqual([]);
 });

@@ -165,6 +165,19 @@ function buildPayload(draft: Draft) {
   };
 }
 
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const changedKeys = (from: Draft, to: Draft) => (Object.keys(to) as (keyof Draft)[]).filter((key) => !same(from[key], to[key]));
+/** Só o que mudou desde a última versão salva. Mandar a tarefa inteira desfaria o
+ * que outra pessoa, ou o cliente, mudou enquanto ela estava aberta aqui. */
+function buildPatch(saved: Draft, draft: Draft) {
+  const keys = changedKeys(saved, draft);
+  const all = { ...buildPayload(draft), dueDate: draft.dueDate };
+  // O servidor lê quem faz e de onde veio a escolha como uma coisa só.
+  if (keys.includes("assigneeSource") && !keys.includes("assigneeId")) keys.push("assigneeId");
+  if (keys.includes("assigneeId") && !keys.includes("assigneeSource")) keys.push("assigneeSource");
+  return Object.fromEntries(keys.map((key) => [key, all[key]]));
+}
+
 export function TaskModal({
   task,
   projects,
@@ -212,6 +225,10 @@ export function TaskModal({
   onTagCreated: (tag: Tag) => void;
 }) {
   const [draft, setDraft] = useState<Draft>(() => draftFromTask(task, defaultProjectId, currentUserId));
+  // O que está na tela agora e o que o servidor já tem. São refs porque uma imagem
+  // termina de subir, ou um salvamento volta, bem depois do clique que começou.
+  const draftRef = useRef(draft);
+  const savedRef = useRef(draft);
   const [sections, setSections] = useState(() => parseDescription(task?.description));
   // Blocos de conteúdo que uma tarefa de marca não mostra por padrão e alguém
   // pediu pra abrir. Vive só enquanto o modal está aberto: ao reabrir, o que
@@ -245,7 +262,6 @@ export function TaskModal({
     setSeen(listed);
     if (seen && listed !== own) {
       const was = draftFromTask(seen, defaultProjectId, currentUserId), now = draftFromTask(listed, defaultProjectId, currentUserId);
-      const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
       const changed = LIST_FIELDS.filter((key) => !same(was[key], now[key]) && same(draft[key], was[key]));
       if (changed.length) setDraft({ ...draft, ...Object.fromEntries(changed.map((key) => [key, now[key]])) });
       if (!same(seen.statusHistory, listed.statusHistory)) setHistory(listed.statusHistory);
@@ -262,8 +278,35 @@ export function TaskModal({
   // atual daqui, nunca um closure velho.
   const liveTaskIdRef = useRef(task?.id);
   const inFlightRef = useRef(false);
-  const pendingRef = useRef<Draft | null>(null);
+  const pendingRef = useRef(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sectionsRef = useRef(sections);
+  useEffect(() => { draftRef.current = draft; }, [draft]);
+  useEffect(() => { sectionsRef.current = sections; }, [sections]);
+  // O que a lista mudou já está salvo.
+  const listedRef = useRef(listed);
+  useEffect(() => {
+    if (!listed || listed === listedRef.current) return;
+    listedRef.current = listed;
+    const now = draftFromTask(listed, defaultProjectId, currentUserId);
+    savedRef.current = { ...savedRef.current, ...Object.fromEntries(LIST_FIELDS.map((key) => [key, now[key]])) };
+  }, [listed, defaultProjectId, currentUserId]);
+
+  function change(next: Draft) {
+    draftRef.current = next;
+    setDraft(next);
+  }
+
+  /** O servidor respondeu. O que a pessoa mexeu fica como ela deixou; o resto
+   * passa a mostrar o que está valendo, inclusive o que outra pessoa mudou. */
+  function takeFromServer(saved: Task, sent: Draft) {
+    const now = draftFromTask(saved, defaultProjectId, currentUserId), before = savedRef.current, current = draftRef.current;
+    const mine = changedKeys(before, sent), editing = changedKeys(before, current);
+    const pick = (keys: (keyof Draft)[], from: Draft) => Object.fromEntries(keys.map((key) => [key, from[key]]));
+    savedRef.current = { ...now, ...pick(mine, sent) };
+    change({ ...now, ...pick(mine, current), ...pick(editing, current) });
+    if (!mine.includes("description") && !editing.includes("description") && now.description !== before.description) setSections(parseDescription(now.description));
+  }
 
   useEffect(() => {
     const el = titleRef.current;
@@ -306,11 +349,12 @@ export function TaskModal({
   }
 
   // Salva de verdade — cria a tarefa no primeiro autosave com nome+projeto
-  // preenchidos, atualiza dali em diante. Se uma chamada já estiver em voo
-  // quando outra edição chega, guarda só a mais recente pra rodar assim que
+  // preenchidos, atualiza dali em diante, mandando só o que mudou. Se uma
+  // chamada já estiver em voo quando outra edição chega, roda de novo assim que
   // a primeira terminar (nunca perde uma edição, nunca dispara 2 ao mesmo
   // tempo).
-  async function persist(current: Draft) {
+  async function persist() {
+    const current = draftRef.current;
     if (!current.name.trim() || !current.projectId || current.projectId === NO_PROJECT) return;
     if (!canEdit) return;
     // Quem já está com o cliente não perde o que estava preenchido.
@@ -321,7 +365,12 @@ export function TaskModal({
       return;
     }
     if (inFlightRef.current) {
-      pendingRef.current = current;
+      pendingRef.current = true;
+      return;
+    }
+    if (liveTaskIdRef.current && !changedKeys(savedRef.current, current).length) {
+      setError("");
+      setSaveState((state) => (state === "idle" ? state : "saved"));
       return;
     }
     inFlightRef.current = true;
@@ -329,6 +378,7 @@ export function TaskModal({
     try {
       if (preview && task) {
         savePreview(buildPayload(current));
+        savedRef.current = current;
         setError("");
         setSaveState("saved");
         return;
@@ -337,7 +387,7 @@ export function TaskModal({
       const response = await fetch(isCreate ? "/api/tasks" : `/api/tasks/${liveTaskIdRef.current}`, {
         method: isCreate ? "POST" : "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(buildPayload(current)),
+        body: JSON.stringify(isCreate ? buildPayload(current) : buildPatch(savedRef.current, current)),
       });
       // A resposta de erro nem sempre é JSON (uma exceção no servidor volta
       // como página de erro do Next). Ler o corpo antes de checar o `ok`
@@ -355,6 +405,7 @@ export function TaskModal({
         setLiveTaskId(result.task.id);
       }
       setSaveState("saved");
+      takeFromServer(result.task, current);
       setHistory(result.task.statusHistory);
       onSaved(result.task);
       void loadActivity(result.task.id);
@@ -364,9 +415,8 @@ export function TaskModal({
     } finally {
       inFlightRef.current = false;
       if (pendingRef.current) {
-        const next = pendingRef.current;
-        pendingRef.current = null;
-        persist(next);
+        pendingRef.current = false;
+        void persist();
       }
     }
   }
@@ -388,21 +438,19 @@ export function TaskModal({
   // `immediate`: pra escolhas discretas (select, data, tags) — salva na hora.
   // Sem isso: debounce, pra não disparar um PATCH a cada tecla digitada.
   function updateField<K extends keyof Draft>(key: K, value: Draft[K], options?: { immediate?: boolean }) {
-    const next = { ...draft, [key]: value };
-    setDraft(next);
+    change({ ...draftRef.current, [key]: value });
     if (debounceRef.current) clearTimeout(debounceRef.current);
     if (options?.immediate) {
-      persist(next);
+      void persist();
     } else {
-      debounceRef.current = setTimeout(() => persist(next), AUTOSAVE_DEBOUNCE_MS);
+      debounceRef.current = setTimeout(() => void persist(), AUTOSAVE_DEBOUNCE_MS);
     }
   }
 
   function setManualAssignee(value: string) {
-    const next = { ...draft, assigneeId: value, assigneeSource: "manual" as const };
-    setDraft(next);
+    change({ ...draftRef.current, assigneeId: value, assigneeSource: "manual" });
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    persist(next);
+    void persist();
   }
 
   function catalogFor(kind: TagKind): Tag[] {
@@ -431,7 +479,8 @@ export function TaskModal({
   // nele, e o cliente vê ele no vizantu-planos) — aqui só é editada por
   // seções. Reserializa a cada tecla e deixa o autosave debounced levar.
   function updateSection(key: keyof typeof sections, value: string) {
-    const next = { ...sections, [key]: value };
+    const next = { ...sectionsRef.current, [key]: value };
+    sectionsRef.current = next;
     setSections(next);
     updateField("description", serializeDescription(next));
   }
@@ -491,6 +540,7 @@ export function TaskModal({
       return setError(response ? await responseError(response, "salvar o tempo") : networkError("salvar o tempo"));
     }
     const saved = (await response.json()).task as Task;
+    takeFromServer(saved, savedRef.current);
     setHistory(saved.statusHistory);
     onSaved(saved);
   }
@@ -521,7 +571,8 @@ export function TaskModal({
           throw new Error(networkError("enviar a imagem"));
         }
         if (!response.ok) throw new Error(await responseError(response, "enviar a imagem"));
-        updateField("images", [...draft.images, (await response.json()).url], { immediate: true });
+        const { url } = (await response.json()) as { url: string };
+        updateField("images", [...draftRef.current.images, url], { immediate: true });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Não foi possível enviar a imagem.");
@@ -533,7 +584,7 @@ export function TaskModal({
   function removeImage(url: string) {
     updateField(
       "images",
-      draft.images.filter((item) => item !== url),
+      draftRef.current.images.filter((item) => item !== url),
       { immediate: true },
     );
   }
@@ -542,8 +593,9 @@ export function TaskModal({
   // precisa acompanhar, senão o próximo autosave regravaria o valor antigo.
   function applyRestored(restored: Task) {
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    pendingRef.current = null;
-    setDraft(draftFromTask(restored, defaultProjectId, currentUserId));
+    pendingRef.current = false;
+    change(draftFromTask(restored, defaultProjectId, currentUserId));
+    savedRef.current = draftRef.current;
     setSections(parseDescription(restored.description));
     setSaveState("saved");
     setHistory(restored.statusHistory);

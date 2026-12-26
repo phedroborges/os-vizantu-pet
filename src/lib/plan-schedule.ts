@@ -110,6 +110,7 @@ export type ScheduleResult = {
 // Regras, em ordem de força:
 // 1. Sazonal não se move. Um post de 7 de setembro no dia 8 não é conteúdo,
 //    é erro. Ele sai do baralho antes de qualquer coisa, com a vaga dele.
+//    O que está aprovado ou finalizado também não muda de dia.
 // 2. Vaga no passado não recebe ninguém. Toda vaga anterior a `minDate` é
 //    puxada pra frente, pra dias livres depois da última vaga existente.
 // 3. Quem já teve o texto aprovado ocupa as vagas mais cedo.
@@ -124,11 +125,13 @@ export function reschedulePlan(
   const { minDate } = options;
   const comData = items.filter((item) => item.dueDate);
 
-  // 1. Sazonal fica onde está, e a vaga dele sai do jogo.
-  const travados = comData.filter((item) => item.seasonal);
-  const travadasPorData = new Set(travados.map((item) => item.dueDate!));
+  // 1. Sazonal fica onde está, e a vaga dele sai do jogo. O que já foi aprovado
+  //    ou publicado também fica: a data dele já foi combinada, ou já passou.
+  const parado = (item: ScheduleItem) => item.seasonal || item.status === "aprovado" || item.status === "finalizado";
+  const travados = comData.filter(parado);
+  const travadasPorData = new Set(travados.filter((item) => item.seasonal).map((item) => item.dueDate!));
 
-  const moveis = comData.filter((item) => !item.seasonal);
+  const moveis = comData.filter((item) => !parado(item));
 
   // 2. As vagas disponíveis são as datas dos itens móveis. As que caíram no
   //    passado não servem mais e precisam ser recolocadas.

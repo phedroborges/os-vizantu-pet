@@ -8,7 +8,10 @@ import { podeVer, telaInicial, type AppArea } from "./permissions";
 // pode ver.
 export async function requirePageAccess(area: AppArea): Promise<CurrentUser> {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  // Chegou aqui com sessão aberta (o proxy já barrou quem não tem): a conta foi
+  // desligada. O motivo no endereço faz o proxy encerrar a sessão, senão o login
+  // e a página jogariam a pessoa de um lado para o outro.
+  if (!user) redirect("/login?error=inativo");
   if (!podeVer(user.role, area)) redirect(telaInicial(user.role));
   return user;
 }

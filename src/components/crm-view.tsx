@@ -93,9 +93,11 @@ export function CrmView({ initial, start = {}, members, me, base = "", request =
       if (!response.ok) return { error: await responseError(response, "salvar") };
       const result = await response.json();
       await reload().catch(() => undefined);
+      // Depois do aviso normal da tela, para este ficar por último e ser lido.
+      if (typeof result.warning === "string") window.setTimeout(() => say(result.warning), 0);
       return result;
     } catch { return { error: networkError("salvar") }; }
-  }, [request, reload]);
+  }, [request, reload, say]);
   const changeLink = useCallback(async (body: Record<string, unknown>) => {
     try {
       const response = await request("/api/crm/whatsapp", jsonBody("POST", body));

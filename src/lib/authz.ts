@@ -7,7 +7,13 @@ import type { Plan, TaskListKind, UserRole } from "./types";
 // ou já devolve a NextResponse de erro certa. Cada rota faz uma chamada,
 // checa com isResponse() e retorna cedo — sem decorator, sem indireção.
 export async function requireUser(roles?: UserRole[]): Promise<CurrentUser | NextResponse> {
-  const user = await getCurrentUser();
+  let user: CurrentUser | null;
+  try {
+    user = await getCurrentUser();
+  } catch (error) {
+    console.error("[acesso]", error instanceof Error ? error.message : "erro");
+    return NextResponse.json({ error: "O sistema não respondeu agora. Tente de novo em instantes." }, { status: 503 });
+  }
   if (!user) return NextResponse.json({ error: "Não autenticado." }, { status: 401 });
   if (roles && !roles.includes(user.role)) {
     return NextResponse.json({ error: "Você não tem permissão para fazer isso." }, { status: 403 });

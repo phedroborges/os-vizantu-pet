@@ -12,7 +12,9 @@ export const brl = (cents: number) => (cents / 100).toLocaleString("pt-BR", { st
 export function money(value: string): number {
   const raw = value.trim().replace(/R\$|\s/g, "");
   if (!/^-?[\d.,]+$/.test(raw)) return NaN;
-  const normalized = raw.includes(",") ? raw.replaceAll(".", "").replace(",", ".") : raw;
+  // "1.500" é mil e quinhentos: aqui o ponto com três casas separa milhar.
+  const thousands = raw.includes(",") || /^-?\d{1,3}(\.\d{3})+$/.test(raw);
+  const normalized = thousands ? raw.replaceAll(".", "").replace(",", ".") : raw;
   const amount = Math.round(Number(normalized) * 100);
   return Number.isSafeInteger(amount) ? amount : NaN;
 }

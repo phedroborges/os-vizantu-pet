@@ -68,7 +68,8 @@ export async function proxy(request: NextRequest) {
   // Entrou, mas o sistema ainda não foi liberado para esta pessoa: sai de novo,
   // senão o login e a página a jogariam de um lado para o outro. Ela lê a mesma
   // mensagem de senha errada: ninguém precisa saber que o sistema existe.
-  if (user && !canEnter(user.email as string | undefined)) {
+  const closedAccount = pathname === "/login" && request.nextUrl.searchParams.get("error") === "inativo";
+  if (user && (closedAccount || !canEnter(user.email as string | undefined))) {
     const url = new URL("/login?error=entrada", request.url);
     const closed = pathname === "/login" ? NextResponse.next({ request }) : NextResponse.redirect(url);
     for (const { name } of request.cookies.getAll()) if (name.startsWith("sb-")) closed.cookies.delete(name);

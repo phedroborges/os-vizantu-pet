@@ -10,7 +10,7 @@ import { ChannelChoice, dayWord, Field, LeadPhoto, MoneyInput, moneyText, OwnerC
 import { TaskDatePicker } from "@/components/task-options";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { readGuests, type AgendaEvent } from "@/lib/crm/agenda";
-import { ACTIVITIES, centsFrom, contactTitle, funnelStages, suggestions } from "@/lib/crm/figures";
+import { ACTIVITIES, centsFrom, contactTitle, funnelStages, invitesAhead, suggestions } from "@/lib/crm/figures";
 import { MONTHS } from "@/lib/crm/options";
 import { channelInfo } from "@/lib/crm/origin";
 import { normalizePhone, phoneKey, showPhone } from "@/lib/crm/phone";
@@ -140,7 +140,8 @@ export function WinDialog({ deal, close, done }: { deal: CrmDeal; close: () => v
 
 const CHURN_REASONS = ["Encerrou contrato", "Cortou orçamento", "Fechou com outra agência", "Insatisfação com resultado", "Pausou operação", "Vai fazer por conta própria"];
 export function LoseDialog({ deal, close, done }: { deal: CrmDeal; close: () => void; done: (next?: { dealId?: string; funnel?: CrmFunnel; stageName?: string }) => void }) {
-  const { act, data: { settings: { lostReasons } } } = useCrm();
+  const { act, today, data: { settings: { lostReasons } } } = useCrm();
+  const invites = invitesAhead(deal, today).length;
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const fromRecurrence = deal.funnel === "recorrencia";
@@ -165,6 +166,7 @@ export function LoseDialog({ deal, close, done }: { deal: CrmDeal; close: () => 
     >
       <Picks label="Motivo" value={reason} choose={setReason} options={options.map((item) => ({ id: item, label: item }))} />
       <Field label="Quer contar mais? (opcional)">{(id) => <textarea id={id} className="mg-writing" rows={2} maxLength={600} value={note} onChange={(event) => setNote(event.target.value)} />}</Field>
+      {invites ? <p>{invites === 1 ? "A reunião marcada será cancelada" : `As ${invites} reuniões marcadas serão canceladas`} e os convidados recebem o aviso do Google.</p> : null}
     </Shell>
   );
 }

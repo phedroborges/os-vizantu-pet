@@ -11,7 +11,7 @@ import { ago, dealWorth, DealOwner, HeatDot, LeadPhoto, ManyChoice, OwnerChoice,
 import { ExportDialog, ImportDialog } from "@/components/crm-sheets";
 import { plural } from "@/components/finance-month";
 import { SingleChoice } from "@/components/task-options";
-import { attention, contactTitle, funnelLabel, heat, nextStep } from "@/lib/crm/figures";
+import { attention, contactTitle, funnelLabel, heat, invitesAhead, nextStep } from "@/lib/crm/figures";
 import { showPhone } from "@/lib/crm/phone";
 import type { CrmDeal, CrmFunnel, DealStatus } from "@/lib/crm/types";
 
@@ -37,16 +37,24 @@ export function CrmLeads({ filter, setFilter, current }: { filter: LeadFilter; s
   const marked = list.filter((deal) => chosen.includes(deal.id));
   const all = shown.length > 0 && shown.every((deal) => chosen.includes(deal.id));
   const mark = (id: string) => setChosen(chosen.includes(id) ? chosen.filter((item) => item !== id) : [...chosen, id]);
+  const invites = (deals: CrmDeal[]) => deals.reduce((sum, deal) => sum + invitesAhead(deal, today).length, 0);
+  const cancels = (count: number) => (count === 1 ? "A reunião marcada é cancelada e os convidados recebem o aviso." : `As ${count} reuniões marcadas são canceladas e os convidados recebem o aviso.`);
+  async function lose(reason: string) {
+    // Venda feita não vira perda: só os que estão em aberto mudam.
+    const open = marked.filter((deal) => deal.status === "aberto"), count = invites(open);
+    if (count && !(await confirm({ title: `Marcar ${plural(open.length, "lead", "leads")} como não fechou?`, message: cancels(count), confirmLabel: "Não fechou", danger: true }))) return;
+    await bulk({ action: "perder", reason }, "Marcados como perdidos");
+  }
   async function bulk(each: Record<string, unknown>, done: string) {
     if (busy) return;
     setBusy(true);
     const ids = marked.map((deal) => deal.id);
     let skipped = 0;
-    let problem = "";
-    for (let at = 0; at < ids.length && !problem; at += 50) { const result = await act({ action: "lote", dealIds: ids.slice(at, at + 50), each }); if (result.error) problem = result.error; else skipped += Number(result.skipped) || 0; }
+    let problem = "", warning = "";
+    for (let at = 0; at < ids.length && !problem; at += 50) { const result = await act({ action: "lote", dealIds: ids.slice(at, at + 50), each }); if (result.error) problem = result.error; else { skipped += Number(result.skipped) || 0; if (result.warning) warning = String(result.warning); } }
     setBusy(false);
     if (!problem) setChosen([]);
-    say(problem || `${done}${skipped ? `. ${plural(skipped, "ficou como estava", "ficaram como estavam")}` : ""}`);
+    say(problem || `${done}${skipped ? `. ${plural(skipped, "ficou como estava", "ficaram como estavam")}` : ""}${warning ? `. ${warning}` : ""}`);
   }
   const head = (by: Sort, label: string) => <th aria-sort={sort.by === by ? (sort.down ? "descending" : "ascending") : undefined}><button type="button" onClick={() => setSort({ by, down: sort.by === by ? !sort.down : by === "chegou" || by === "valor" })}>{label}{sort.by === by ? sort.down ? <ArrowDown size={13} /> : <ArrowUp size={13} /> : null}</button></th>;
   const reasons = data.settings.lostReasons;
@@ -103,8 +111,8 @@ export function CrmLeads({ filter, setFilter, current }: { filter: LeadFilter; s
           {full ? <OwnerChoice value={null} buttonClass="crm-bulkitem" choose={(ownerId) => void bulk({ action: "responsavel", ownerId }, "Responsável definido")}><UserRound size={16} /><span>Responsável</span></OwnerChoice> : null}
           <TagMenu className="crm-bulkitem" selected={data.tags.filter((tag) => marked.every((deal) => deal.tagIds.includes(tag.id))).map((tag) => tag.id)} toggle={async (tagId, on) => { const { error } = await act({ action: "lote", dealIds: marked.slice(0, 200).map((deal) => deal.id), each: { action: "etiquetar", tagId, on } }); if (error) say(error); }}><Tag size={16} /><span>Etiqueta</span></TagMenu>
           <button type="button" className="crm-bulkitem" onClick={() => setSheet("exportar")}><Download size={16} /><span>Exportar</span></button>
-          {marked.some((deal) => deal.status === "aberto") && reasons.length ? <SingleChoice title="Por que não fecharam" value="" buttonClass="crm-bulkitem" options={() => reasons.map((item) => ({ id: item, label: item }))} choose={(reason) => void bulk({ action: "perder", reason }, "Marcados como perdidos")}><ThumbsDown size={16} /><span>Não fechou</span></SingleChoice> : null}
-          {full ? <button type="button" className="crm-bulkitem" data-danger disabled={busy} onClick={async () => { if (await confirm({ title: `Apagar ${plural(marked.length, "lead", "leads")}?`, message: "Somem as fichas, as anotações e os próximos passos. As conversas do WhatsApp e os registros de autorização continuam guardados.", confirmLabel: "Apagar", danger: true })) await bulk({ action: "apagar" }, "Leads apagados"); }}><Trash2 size={16} /><span>Apagar</span></button> : null}
+          {marked.some((deal) => deal.status === "aberto") && reasons.length ? <SingleChoice title="Por que não fecharam" value="" buttonClass="crm-bulkitem" options={() => reasons.map((item) => ({ id: item, label: item }))} choose={(reason) => void lose(reason)}><ThumbsDown size={16} /><span>Não fechou</span></SingleChoice> : null}
+          {full ? <button type="button" className="crm-bulkitem" data-danger disabled={busy} onClick={async () => { if (await confirm({ title: `Apagar ${plural(marked.length, "lead", "leads")}?`, message: `${invites(marked) ? `${cancels(invites(marked))} ` : ""}Somem as fichas, as anotações e os próximos passos. As conversas do WhatsApp e os registros de autorização continuam guardados.`, confirmLabel: "Apagar", danger: true })) await bulk({ action: "apagar" }, "Leads apagados"); }}><Trash2 size={16} /><span>Apagar</span></button> : null}
           <button type="button" className="crm-icon" aria-label="Desmarcar todos" onClick={() => setChosen([])}><X size={17} /></button>
         </div>
       ) : null}

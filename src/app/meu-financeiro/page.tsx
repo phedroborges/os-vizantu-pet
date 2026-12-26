@@ -14,7 +14,7 @@ const one = (value?: string | string[]) => (Array.isArray(value) ? value[0] : va
 
 export default async function MemberFinancePage({ searchParams }: { searchParams: Promise<{ membro?: string | string[]; mes?: string | string[] }> }) {
   const [user, params] = await Promise.all([getCurrentUser(), searchParams]);
-  if (!user) redirect("/login");
+  if (!user) redirect("/login?error=inativo");
   // O dono abre a pessoa por dentro do Financeiro, onde também fecha e paga.
   if (user.role === "dono") redirect("/financeiro?" + new URLSearchParams({ aba: "equipe", ...(one(params.membro) ? { pessoa: one(params.membro)! } : {}) }));
   if (!podeVerFinanceiroDe(user.role, user.id, user.id)) redirect(telaInicial(user.role));

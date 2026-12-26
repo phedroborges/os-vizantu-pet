@@ -32,8 +32,9 @@ function PasswordField({ label, value, change, autoComplete, invalid, autoFocus,
   );
 }
 
-const GOOGLE_PROBLEM: Record<string, string> = {
+const OTHER_PROBLEM: Record<string, string> = {
   google: "A entrada pelo Google não terminou. Tente de novo.",
+  inativo: "Sua sessão terminou. Entre de novo. Se não der certo, fale com quem cuida da equipe na Vizantu.",
   "google-conta": "Essa conta do Google não tem acesso. Escolha a do seu e-mail na Vizantu, ou use a senha.",
 };
 
@@ -41,12 +42,12 @@ export function LoginScreen({ signIn, enter, google, expiredLink = false, error,
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [problem, setProblem] = useState<Exclude<SignInResult, "ok"> | undefined>(error === "entrada" ? "invalid" : undefined);
-  const [googleProblem, setGoogleProblem] = useState(GOOGLE_PROBLEM[error ?? ""]);
+  const [otherProblem, setOtherProblem] = useState(OTHER_PROBLEM[error ?? ""]);
   const [busy, setBusy] = useState(false);
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setProblem(undefined);
-    setGoogleProblem("");
+    setOtherProblem("");
     setBusy(true);
     const result = await signIn(email.trim(), password).catch(() => "offline" as const);
     // Deu certo: continua ocupado até a próxima tela abrir, para ninguém clicar de novo.
@@ -65,7 +66,7 @@ export function LoginScreen({ signIn, enter, google, expiredLink = false, error,
         {problem ? <p className="au-problem" role="alert">{PROBLEM[problem]}</p> : null}
         <button type="submit" className="os-new" disabled={busy}>{busy ? "Entrando…" : "Entrar"}</button>
         {google ? <><p className="au-or">ou</p><a className="au-google" href={google}><GoogleMark /> Entrar com o Google</a></> : null}
-        {googleProblem ? <p className="au-problem" role="alert">{googleProblem}</p> : null}
+        {otherProblem ? <p className="au-problem" role="alert">{otherProblem}</p> : null}
         <Link className="au-link" href="/forgot-password">Esqueci minha senha</Link>
       </form>
       {note ? <p className="au-note">{note}</p> : null}

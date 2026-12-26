@@ -11,6 +11,7 @@ import { useMemo, useState } from "react";
 import { Avatar } from "@/components/avatar";
 import { AvatarPicker } from "@/components/avatar-picker";
 import { useConfirm } from "@/components/confirm-dialog";
+import { networkError, responseError } from "@/lib/request-error";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState, Field, IconButton, Input, SearchInput } from "@/components/vz";
 import { SETUP_STEPS } from "@/lib/project-setup";
@@ -42,12 +43,15 @@ export function ProjetosView({
   initialProjects,
   initialTasks,
   canEdit = true,
+  canDelete = false,
   preview = false,
 }: {
   preview?: boolean;
   initialProjects: Project[];
   initialTasks: TaskSummary[];
   canEdit?: boolean;
+  /** Só o dono: excluir leva junto o histórico inteiro do cliente. */
+  canDelete?: boolean;
 }) {
   const [projects, setProjects] = useState(initialProjects);
   const [draft, setDraft] = useState<ProjectDraft>(EMPTY_DRAFT);
@@ -134,9 +138,9 @@ export function ProjetosView({
   async function remove(project: Project) {
     if (
       !(await confirm({
-        title: "Excluir projeto",
-        message: `Excluir “${project.name}”? As tarefas desse projeto também serão excluídas.`,
-        confirmLabel: "Excluir",
+        title: `Excluir ${project.name}?`,
+        message: "Somem de vez as tarefas, os planos, as senhas, o guia, a linha do tempo, os resultados e o link do cliente. Contratos e CRM continuam, sem o projeto. Se o trabalho só terminou, edite e mude a situação para Concluído.",
+        confirmLabel: "Excluir tudo",
         danger: true,
       }))
     )
@@ -145,8 +149,12 @@ export function ProjetosView({
       update(projects.filter((p) => p.id !== project.id));
       return;
     }
-    if (!(await fetch(`/api/projects/${project.id}`, { method: "DELETE" })).ok)
-      return notify("Não foi possível excluir o projeto.");
+    try {
+      const response = await fetch(`/api/projects/${project.id}`, { method: "DELETE" });
+      if (!response.ok) return notify(await responseError(response, "excluir o projeto"));
+    } catch {
+      return notify(networkError("excluir o projeto"));
+    }
     setProjects((current) => current.filter((item) => item.id !== project.id));
     notify("Projeto excluído.");
   }
@@ -256,14 +264,16 @@ export function ProjetosView({
                             {linksByProject[project.id] ? <Copy size={15} /> : <Link2 size={15} />}
                           </IconButton>
                         )}
-                        <IconButton
-                          bare
-                          title="Excluir"
-                          aria-label={"Excluir " + project.name}
-                          onClick={() => remove(project)}
-                        >
-                          <Trash2 size={15} />
-                        </IconButton>
+                        {canDelete && (
+                          <IconButton
+                            bare
+                            title="Excluir"
+                            aria-label={"Excluir " + project.name}
+                            onClick={() => remove(project)}
+                          >
+                            <Trash2 size={15} />
+                          </IconButton>
+                        )}
                       </>
                     )}
                   </footer>

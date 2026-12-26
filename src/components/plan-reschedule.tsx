@@ -18,11 +18,17 @@ import type { Task } from "@/lib/types";
 
 const NOMES: Record<string, string> = { video: "vídeo", carrossel: "carrossel", estatico: "estático" };
 
-export function PlanRescheduleButton({ planId, onApplied,preview }: { preview?:{items:ScheduleItem[],tasks:Task[]};planId: string; onApplied: (tasks: Task[]) => void }) {
+export function PlanRescheduleButton({ planId, onApplied, onClose, preview }: { onClose: () => void; preview?:{items:ScheduleItem[],tasks:Task[]};planId: string; onApplied: (tasks: Task[]) => void }) {
   const [previa, setPrevia] = useState<{ moves: ScheduleMove[]; weeks: WeekDiagnosis[] } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isApplying, setIsApplying] = useState(false);
   const [error, setError] = useState("");
+
+  // O menu que tem este botão some enquanto a janela está aberta e fecha com ela.
+  function fechar() {
+    setPrevia(null);
+    onClose();
+  }
 
   async function simular() {
     setIsLoading(true);
@@ -42,12 +48,12 @@ if(preview){setPrevia({...reschedulePlan(preview.items,{minDate:addDays(todayIso
   async function aplicar() {
     setIsApplying(true);
     try {
-if(preview&&previa){onApplied(preview.tasks.map(t=>({...t,dueDate:previa.moves.find(m=>m.id===t.id)?.to??t.dueDate})));setPrevia(null);return}
+if(preview&&previa){onApplied(preview.tasks.map(t=>({...t,dueDate:previa.moves.find(m=>m.id===t.id)?.to??t.dueDate})));fechar();return}
       const response = await fetch(`/api/plans/${planId}/reschedule`, { method: "POST" });
       if (!response.ok) return setError(await responseError(response, "reorganizar o plano"));
       const { tasks } = await response.json();
       onApplied(tasks);
-      setPrevia(null);
+      fechar();
     } catch {
       setError(networkError("reorganizar o plano"));
     } finally {
@@ -57,17 +63,17 @@ if(preview&&previa){onApplied(preview.tasks.map(t=>({...t,dueDate:previa.moves.f
 
   return (
     <>
-      <button type="button" className="pc-manage" onClick={simular} disabled={isLoading}>
+      <button type="button" className="pc-manage" aria-expanded={Boolean(previa)} onClick={simular} disabled={isLoading}>
         {isLoading ? <Loader2 size={13} className="ai-spin" /> : <Wand2 size={13} />} Reorganizar pelo aprovado
       </button>
       {error && !previa ? <span className="pl-wait" role="alert">{error}</span> : null}
 
       {previa ? (
-        <Dialog open onOpenChange={(open) => !open && setPrevia(null)}>
+        <Dialog open onOpenChange={(open) => !open && fechar()}>
           <DialogContent className="os-create pl-dialog !max-w-[600px]">
             <div>
               <DialogTitle>Reorganizar o calendário</DialogTitle>
-              <p>As datas do plano continuam as mesmas. O que o cliente já aprovou vai para as mais próximas, e o que ainda está em aprovação fica para depois.</p>
+              <p>O que está aprovado ou finalizado não muda de dia. No resto, quem já tem o texto aprovado vai para as datas mais próximas, e o que ainda está em aprovação fica para depois.</p>
             </div>
             {previa.moves.length ? (
               <ul className="tk-list">
@@ -95,7 +101,7 @@ if(preview&&previa){onApplied(preview.tasks.map(t=>({...t,dueDate:previa.moves.f
             ) : null}
             {error ? <p role="alert">{error}</p> : null}
             <footer>
-              <button type="button" className="pc-manage" onClick={() => setPrevia(null)}>Cancelar</button>
+              <button type="button" className="pc-manage" onClick={() => fechar()}>Cancelar</button>
               <button type="button" className="os-new" onClick={aplicar} disabled={isApplying || !previa.moves.length}>
                 {isApplying ? "Aplicando…" : `Aplicar ${previa.moves.length} ${previa.moves.length === 1 ? "mudança" : "mudanças"}`}
               </button>

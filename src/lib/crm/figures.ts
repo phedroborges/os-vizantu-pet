@@ -31,6 +31,8 @@ export const contactTitle = (contact: Pick<CrmContact, "name" | "business">) => 
 
 const byDue = (a: CrmActivity, b: CrmActivity) => (a.dueOn + (a.dueTime ?? "99")).localeCompare(b.dueOn + (b.dueTime ?? "99"));
 export const openActivities = (deal: CrmDeal) => deal.activities.filter((item) => !item.doneAt).sort(byDue);
+/** Reuniões com convite que ainda vão acontecer: saem junto quando o lead sai. */
+export const invitesAhead = (deal: CrmDeal, today: string) => openActivities(deal).filter((item) => item.googleEventId && item.dueOn >= today);
 export const nextStep = (deal: CrmDeal): CrmActivity | undefined => openActivities(deal)[0];
 
 /** O último contato de verdade: mensagem no WhatsApp, ou ligação, reunião e conversa dadas como feitas. */

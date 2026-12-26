@@ -68,7 +68,7 @@ function Workspace(props: Props) {
   const allPlans = read<Plan[]>("demo-plans-" + key, demoPlans(projects, nowIso));
   if (area === "planos")
     return <DemoPlans {...props} projects={projects} plans={allPlans} tasks={tasks} storageKey={key} />;
-  if (!id) return <ProjetosView preview initialProjects={projects} initialTasks={tasks} />;
+  if (!id) return <ProjetosView preview canDelete initialProjects={projects} initialTasks={tasks} />;
   const project = projects.find((p) => p.id === id);
   if (!project)
     return (

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { addTag, busyOf, dropTag, forTeam, hasTag, readEvent, type AgendaAnswer, type AgendaEvent, type RawEvent } from "../crm/agenda";
 import { dayRange, type Busy } from "../crm/busy";
+import { mutateCrm } from "../crm/storage";
 import { addDays } from "../plan-schedule";
 import { getSupabase } from "../supabase-client";
 import type { UserRole } from "../types";
@@ -82,19 +83,42 @@ export async function agendaOf(memberId: string, month: string): Promise<AgendaA
   // Quem foi convidado já tem o mesmo evento na agenda dele: fica o dele, marcado.
   const same = (event: AgendaEvent) => `${event.uid} ${event.from}`, shared = new Set(team.map(same)), own = new Set(mine.map(same));
   const events = [...mine.map((event) => (shared.has(same(event)) ? { ...event, team: true } : event)), ...team.filter((event) => !own.has(same(event)))];
-  const moved = mine.length ? await followMoves(memberId, mine).catch((failure) => { console.error("[google] reuniões que mudaram:", reason(failure)); return false; }) : false;
+  const moved = "list" in read ? await followMoves(memberId, month, mine).catch((failure) => { console.error("[google] reuniões que mudaram:", reason(failure)); return false; }) : false;
   return { connected: read.connected, events, ...("reconnect" in read ? { reconnect: true } : {}), ...("failed" in read ? { failed: true } : {}), ...(moved ? { moved: true } : {}) };
 }
 
+/** "28/12 às 14:00" */
+export const whenOf = (day: string, time?: string | null) => `${day.slice(8)}/${day.slice(5, 7)}${time ? ` às ${time.slice(0, 5)}` : ""}`;
+/** Um evento só. Apagado lá volta como cancelado; "não achei" pode ser outra conta, então não conclui nada. */
+async function lookUp(pass: string, id: string): Promise<AgendaEvent | "apagado" | null> {
+  const answer = await call(pass, at(id));
+  if (!answer.ok) return null;
+  const raw = await answer.json() as RawEvent;
+  return raw.status === "cancelled" ? "apagado" : readEvent(raw);
+}
 const clockOf = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: ZONE });
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: ZONE });
 /** Mudou a hora da reunião lá no Google? O próximo passo do lead acompanha. */
-async function followMoves(memberId: string, events: AgendaEvent[]): Promise<boolean> {
-  const { data, error } = await getSupabase().from("crm_activities").select("id, due_on, due_time, minutes, meet_url, google_event_id").eq("google_member_id", memberId).is("done_at", null).not("google_event_id", "is", null);
+async function followMoves(memberId: string, month: string, events: AgendaEvent[]): Promise<boolean> {
+  const { data, error } = await getSupabase().from("crm_activities").select("id, deal_id, title, due_on, due_time, minutes, meet_url, google_event_id").eq("google_member_id", memberId).is("done_at", null).not("google_event_id", "is", null);
   if (error) throw new Error(error.message);
+  const steps = data as { id: string; deal_id: string; title: string; due_on: string; due_time: string | null; minutes: number | null; meet_url: string | null; google_event_id: string }[];
   let moved = false;
-  for (const step of data as { id: string; due_on: string; due_time: string | null; minutes: number | null; meet_url: string | null; google_event_id: string }[]) {
-    const event = events.find((item) => item.id === step.google_event_id);
+  // Estava neste mês e não veio na lista: foi para outro mês ou foi apagada lá.
+  const missing = steps.filter((step) => step.due_on.startsWith(month) && !events.some((item) => item.id === step.google_event_id)).sort((a, b) => b.due_on.localeCompare(a.due_on)).slice(0, 10);
+  const pass = missing.length ? await passFor(memberId) : "";
+  const elsewhere = new Map(await Promise.all(missing.map(async (step) => [step.id, await lookUp(pass, step.google_event_id)] as const)));
+  for (const step of steps) {
+    const found = elsewhere.get(step.id);
+    if (found === "apagado") {
+      // O que já passou fica: apagar lá depois da reunião é só arrumação.
+      if (step.due_on < dayOf(new Date().toISOString())) continue;
+      await mutateCrm({ action: "apagarAtividade", activityId: step.id }, memberId);
+      await mutateCrm({ action: "nota", dealId: step.deal_id, text: `${step.title}, de ${whenOf(step.due_on, step.due_time)}, foi apagada no Google Agenda.` }, memberId);
+      moved = true;
+      continue;
+    }
+    const event = found ?? events.find((item) => item.id === step.google_event_id);
     if (!event || event.allDay) continue;
     const minutes = Math.round((Date.parse(event.to) - Date.parse(event.from)) / 60_000);
     const next = { due_on: dayOf(event.from), due_time: clockOf(event.from), minutes: minutes >= 15 && minutes <= 600 ? minutes : step.minutes, meet_url: event.meet ?? step.meet_url };
@@ -118,6 +142,8 @@ async function passFor(memberId: string): Promise<string> {
   if (pass === "caiu") throw new GoogleError("Conecte o Google Agenda de novo em Configurações, na aba Integrações.", 409);
   return pass;
 }
+/** Quem criou desligou o Google daqui: não há como mexer no evento dele. */
+export const unplugged = (failure: unknown) => failure instanceof GoogleError && failure.status === 409;
 const times = ({ day, time, minutes }: Pick<Meeting, "day" | "time" | "minutes">) => {
   const from = Date.parse(`${day}T${time}:00-03:00`);
   const moment = (value: number) => ({ dateTime: new Date(value).toISOString(), timeZone: ZONE });

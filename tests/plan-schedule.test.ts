@@ -167,6 +167,20 @@ describe("reordenar pelo que o cliente já aprovou", () => {
   });
 });
 
+describe("o que já está decidido", () => {
+  it("aprovado e finalizado ficam no dia deles, e contam como ocupação", () => {
+    const itens = [
+      item({ id: "publicado", dueDate: "2026-09-01", status: "finalizado" }),
+      item({ id: "aprovado", dueDate: "2026-09-12", status: "aprovado" }),
+      item({ id: "espera", dueDate: "2026-09-10", status: "aprovacao_copy" }),
+      item({ id: "atrasado", dueDate: "2026-09-02", status: "pronto_para_criacao" }),
+    ];
+    const { moves } = reschedulePlan(itens, { minDate: "2026-09-10" });
+    expect(moves.map((move) => move.id).sort()).toEqual(["atrasado", "espera"]);
+    expect(moves.map((move) => move.to)).not.toContain("2026-09-12");
+  });
+});
+
 describe("diagnóstico semanal", () => {
   it("13. cobra o que falta pro mínimo combinado", () => {
     const itens = [
