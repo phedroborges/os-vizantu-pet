@@ -263,13 +263,13 @@ export function summarize(items: Attendance[]): ServiceSummary {
 /** Os números de um intervalo: a conta inteira (conversas, anúncio, compra marcada) e o que foi lido das conversas. */
 export type ServiceStretch = {
   conversations: number; ads: number; sold: number;
-  service: Pick<ServiceSummary, "attendances" | "messages" | "firstReply" | "laterReplies" | "quick" | "introduced" | "sold" | "unanswered">;
+  service: Pick<ServiceSummary, "attendances" | "messages" | "firstReply" | "laterReplies" | "introduced" | "sold" | "unanswered">;
 };
 export type ServiceEvery = "hora" | "dia" | "semana" | "mês";
 /** Um ponto do gráfico. `partial`: pega só um pedaço da semana ou do mês, ou ainda está em andamento. */
 export type ServiceStep = ServiceStretch & { label: string; short: string; partial: boolean };
 /** De qual canal a conversa nova veio e no que deu: comprou, seguiu em conversa ou ficou sem resposta. */
-export type ServiceFlow = { channel: "meta_ads" | "google_ads" | "direto"; door: "whatsapp"; status: "ganho" | "aberto" | "perdido"; count: number };
+export type ServiceFlow = { channel: "meta_ads" | "google_ads" | "direto"; door: "whatsapp"; status: "ganho" | "aberto" | "perdido"; count: number; cents: number; priced: number };
 
 /** O que a aba Atendimento mostra de um cliente. */
 export type ServiceReport = {
@@ -284,8 +284,9 @@ export type ServiceReport = {
   /** Contatos que não são clientes: entregador, fornecedor, golpe. */
   others: number;
   summary: ServiceSummary;
+  /** Como o gráfico abre, e o mesmo período nos outros tamanhos que cabem nele. */
   every: ServiceEvery;
-  steps: ServiceStep[];
+  views: Partial<Record<ServiceEvery, ServiceStep[]>>;
   /** O período inteiro e, quando dá para comparar, os mesmos dias imediatamente antes. */
   total: ServiceStretch;
   before?: ServiceStretch & { label: string };

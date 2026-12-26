@@ -44,7 +44,10 @@ function demoContacts(now: number): ServiceContact[] {
           sold, unmarkedSale: sold, led: roll() < 0.45, messages: replies.length * 3 + 2, clientMessages: replies.length + 2,
         }];
       });
-      if (items.length) contacts.push({ id, source, bought: items.some((item) => item.sold) && roll() < 0.8, first: items[0].startedAt, last: items.at(-1)!.startedAt, changed: null, items, whole: true });
+      const sold = items.some((item) => item.sold);
+      // Uma parte das vendas fica sem valor na conversa, como na vida real.
+      const cents = sold && (day + turn) % 6 ? 2500 + Math.round(((day * 37 + turn * 61) % 180) * (source === "meta" ? 1.3 : 1)) * 100 : undefined;
+      if (items.length) contacts.push({ id, source, cents, bought: sold && roll() < 0.8, first: items[0].startedAt, last: items.at(-1)!.startedAt, changed: null, items, whole: true });
     }
   }
   return contacts;

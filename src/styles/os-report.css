@@ -1,0 +1,475 @@
+/* Relatório do atendimento: a equipe em estrelas e o que a IA leu nas conversas. */
+.rv-stars {
+  display: inline-flex;
+  gap: 2px;
+  color: var(--vz-amber-solid);
+  vertical-align: middle;
+}
+.rv-stars > span {
+  position: relative;
+  display: block;
+  width: 1em;
+  height: 1em;
+}
+.rv-stars svg {
+  display: block;
+  width: 1em;
+  height: 1em;
+  stroke-width: 1.75;
+}
+.rv-stars > span > svg {
+  color: color-mix(in srgb, var(--quiet) 45%, transparent);
+}
+.pc-report .rv-stars i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  height: auto;
+  overflow: hidden;
+  border-radius: 0;
+  background: none;
+}
+.rv-stars i svg {
+  fill: currentColor;
+}
+.rv-month .pc-metrics strong .rv-stars {
+  margin-left: 9px;
+  font-size: 17px;
+}
+.rv-month .rv-nocontext {
+  margin: -6px 0 16px;
+  color: var(--quiet);
+  font-size: 12.5px;
+}
+.rv-month article > p {
+  margin-top: 0;
+  font-size: 13px;
+}
+.rv-month article ul,
+.rv-month article ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rv-month q {
+  line-height: 1.55;
+}
+.rv-month article > .pc-line {
+  flex-wrap: wrap;
+}
+.rv-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rv-title svg {
+  flex: none;
+  color: var(--accent);
+}
+
+/* Um cartão por pessoa. */
+.rv-month .rv-team {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+.rv-team > li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 18px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  font-size: 13px;
+}
+.rv-team > li[data-best="true"] {
+  border-color: var(--violet);
+  background: var(--pc-soft);
+}
+.rv-team > li[data-nobody="true"] {
+  border-style: dashed;
+  background: var(--paper);
+}
+.rv-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: #7032e5;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+.rv-team header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.rv-team header > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 17px;
+}
+.rv-team header b {
+  font-size: 14px;
+  font-weight: 650;
+}
+.rv-month .rv-team h4 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+}
+.rv-month .rv-team p {
+  margin: 0;
+  color: var(--vz-text);
+  line-height: 1.55;
+}
+.rv-month .rv-team > li > ul {
+  display: grid;
+  gap: 9px;
+}
+.rv-team > li > ul > li {
+  display: flex;
+  gap: 8px;
+  line-height: 1.45;
+}
+.rv-team > li > ul svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--vz-amber-ink);
+}
+.rv-team > li > ul > li[data-good="true"] svg {
+  color: var(--vz-green-ink);
+}
+.rv-team dl {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  gap: 10px;
+  margin: auto 0 0;
+  padding-top: 13px;
+  border-top: 1px solid var(--rule);
+}
+.rv-team dt {
+  color: var(--quiet);
+  font-size: 12px;
+}
+.rv-team dd {
+  margin: 2px 0 0;
+  font-size: 15px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Feito e não feito. */
+.rv-month .rv-key {
+  display: flex;
+  gap: 14px;
+  color: var(--vz-amber-ink);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.rv-key li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.rv-key li[data-done="true"] {
+  color: var(--vz-green-ink);
+}
+.rv-month .rv-done {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 34px;
+  margin-top: 18px;
+  font-size: 13px;
+}
+.rv-split {
+  display: flex;
+  gap: 2px;
+  height: 12px;
+  margin: 7px 0 6px;
+}
+.rv-split i {
+  flex: 1 1 0;
+  min-width: 4px;
+  border-radius: 2px;
+  background: var(--vz-amber-solid);
+}
+.rv-split i[data-done="true"] {
+  background: var(--vz-green-solid);
+}
+.rv-split i:first-child {
+  border-radius: 6px 2px 2px 6px;
+}
+.rv-split i:last-child {
+  border-radius: 2px 6px 6px 2px;
+}
+.rv-split i:only-child {
+  border-radius: 6px;
+}
+.rv-month .rv-done small {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Por que a venda não saiu. */
+.rv-losthead {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.rv-losthead strong {
+  font: 750 44px/1 var(--display);
+  letter-spacing: -0.05em;
+}
+.rv-month .rv-losthead p {
+  max-width: 56ch;
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.rv-strip {
+  display: flex;
+  gap: 2px;
+  height: 34px;
+  margin: 18px 0 8px;
+  overflow: hidden;
+  border-radius: 10px;
+}
+.rv-strip i {
+  display: grid;
+  flex: 1 1 0;
+  place-items: center;
+  min-width: 5px;
+  background: #7032e5;
+  color: #fff;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 650;
+}
+.rv-lost > li {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 8px 22px;
+  padding: 15px 0;
+  font-size: 13px;
+}
+.rv-lost > li + li {
+  border-top: 1px solid var(--rule);
+}
+.rv-reason {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+}
+.rv-reason i {
+  align-self: center;
+  width: 11px;
+  height: 11px;
+  border-radius: 4px;
+  background: #7032e5;
+}
+.rv-reason strong {
+  font: 740 23px/1 var(--display);
+  letter-spacing: -0.04em;
+}
+.rv-month .rv-lost h4 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+.rv-lost q,
+.rv-cases q {
+  color: var(--quiet);
+}
+.rv-month .rv-lost p {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  color: var(--vz-text);
+  line-height: 1.5;
+}
+.rv-lost p svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+/* Equipe e produtos. */
+.rv-month .rv-cases {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  font-size: 13px;
+}
+.rv-cases li {
+  display: grid;
+  gap: 3px;
+  padding: 11px 13px;
+  border-radius: 11px;
+  background: var(--paper);
+}
+.rv-cases b {
+  font-weight: 600;
+}
+.rv-more summary {
+  padding: 11px 0;
+  border-top: 1px solid var(--rule);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Consultas pelo WhatsApp, em balões. */
+.rv-consult {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.rv-consult > svg {
+  flex: none;
+  color: var(--accent);
+}
+.rv-consult > div {
+  flex: 1;
+}
+.rv-consult h3 {
+  margin: 0;
+}
+.rv-month .rv-consult p {
+  margin-top: 6px;
+  font-size: 13px;
+}
+.rv-consult strong {
+  font: 750 32px/1.1 var(--display);
+  letter-spacing: -0.04em;
+}
+.rv-consult small {
+  display: block;
+  margin-top: 4px;
+  color: var(--quiet);
+  font-size: 12px;
+}
+.rv-talks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
+  gap: 14px;
+  margin-top: 20px;
+}
+.rv-talks section {
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--paper);
+  font-size: 13px;
+}
+.rv-month .rv-talks h4 {
+  margin: 0 0 12px;
+}
+.rv-talks ul {
+  display: grid;
+  gap: 8px;
+}
+.rv-talks li {
+  justify-self: start;
+  max-width: 88%;
+  padding: 8px 12px;
+  border-radius: 12px 12px 12px 3px;
+  background: var(--vz-panel);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.rv-talks li[data-from="loja"] {
+  justify-self: end;
+  border-radius: 12px 12px 3px 12px;
+  background: var(--vz-green-bg);
+}
+.rv-month .rv-talks li small {
+  font-size: 11px;
+  font-weight: 600;
+}
+.rv-month .rv-talks p {
+  margin: 12px 0 0;
+  font-weight: 500;
+}
+
+.rv-month .rv-praise {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(330px, 100%), 1fr));
+  gap: 12px;
+  font-size: 13.5px;
+}
+.rv-praise li {
+  display: flex;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+}
+.rv-praise li > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+.rv-month .rv-praise p {
+  margin: 6px 0 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.rv-praise footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 9px;
+}
+.rv-praise footer b {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+@media (max-width: 760px) {
+  .rv-month .rv-done {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rv-lost > li {
+    grid-template-columns: 78px minmax(0, 1fr);
+    gap: 8px 12px;
+  }
+  .rv-lost > li > p {
+    grid-column: 2;
+  }
+  .rv-consult {
+    flex-wrap: wrap;
+  }
+  .rv-consult > div {
+    flex-basis: 100%;
+  }
+}
+@media (min-width: 1200px) {
+  .rv-month .pc-metrics[data-count="5"] {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .rv-month .pc-metrics[data-count="5"] strong {
+    font-size: clamp(20px, 1.9vw, 30px);
+  }
+}
+.rv-losthead > strong,
+.rv-reason > * {
+  white-space: nowrap;
+}
+.rv-losthead > strong {
+  flex: none;
+}
+@media (max-width: 760px) {
+  .rv-month .pc-metrics[data-count="5"] > :last-child {
+    grid-column: 1 / -1;
+  }
+}

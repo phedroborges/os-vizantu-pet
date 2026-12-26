@@ -1,0 +1,74 @@
+// O mês de anúncios de um cliente: o gasto e o alcance vêm da Meta, as vendas vêm da
+// leitura das conversas de quem clicou no anúncio.
+
+export type AdResult = {
+  name: string; spent: number; conversations: number;
+  sales: number; /** Quantas dessas vendas têm valor na conversa. */ priced: number; cents: number;
+};
+export type TrafficNumbers = { spent: number; reach: number; views: number; followers: number; conversations: number; reactions: number };
+export type TrafficMonth = {
+  source: string; days: string;
+  /** Totais do mês na conta. `views`: vídeo visto por 3 segundos. `finished`: visto até o fim ou por 15 segundos. */
+  total: TrafficNumbers & { impressions: number; clicks: number; finished: number; visits: number; comments: number; shares: number; saves: number; engagement: number };
+  channels: (TrafficNumbers & { id: "instagram" | "facebook" | "whatsapp"; name: string })[];
+  campaigns: { name: string; active: boolean; /** topo leva para o perfil, fundo leva para o WhatsApp. */ stage: "topo" | "fundo"; spent: number; reach: number; views: number; visits: number; followers: number; conversations: number }[];
+  /** Anúncios que levam para o WhatsApp. */
+  ads: AdResult[];
+  /** Anúncios que levam para o perfil: trazem seguidor, não conversa. */
+  profile: { name: string; spent: number; visits: number; followers: number }[];
+  /** Meses em ordem. `partial`: ainda não acabou. */
+  months: (TrafficNumbers & { label: string; partial?: boolean })[];
+  daily: { day: number; spent: number; views: number; followers: number; conversations: number }[];
+  /** Conversas por idade. */
+  ages: { label: string; women: number; men: number }[];
+  /** De quem veio de anúncio. `fresh`: compraram e nada na conversa mostra que já eram clientes. */
+  buyers: { contacts: number; people: number; fresh: number; sales: number; priced: number; cents: number };
+  /** Todo mundo que comprou pelo WhatsApp, de anúncio ou não. `priced` e `cents` são só das vendas com valor na conversa; `valued` são as pessoas com valor. */
+  customers: { people: number; again: number; sales: number; priced: number; cents: number; valued: number; since: string };
+  notes: string[];
+};
+
+export const each = (spent: number, results: number) => (results ? Math.round(spent / results) : null);
+
+const add = <T,>(list: T[], pick: (item: T) => number) => list.reduce((sum, item) => sum + pick(item), 0);
+
+/** O que as campanhas de topo, ou as de fundo, trouxeram juntas. */
+export function stageTotals({ campaigns }: Pick<TrafficMonth, "campaigns">, stage: "topo" | "fundo") {
+  const list = campaigns.filter((item) => item.stage === stage);
+  return { spent: add(list, (item) => item.spent), views: add(list, (item) => item.views), visits: add(list, (item) => item.visits), followers: add(list, (item) => item.followers), conversations: add(list, (item) => item.conversations) };
+}
+
+/** Quanto custou trazer e quanto vale quem compra. Nulo quando não há por quem dividir. */
+export function trafficMoney(month: Pick<TrafficMonth, "total" | "campaigns" | "buyers" | "customers">) {
+  const { total, buyers, customers } = month;
+  const [top, bottom] = [stageTotals(month, "topo"), stageTotals(month, "fundo")];
+  const cac = each(total.spent, buyers.people);
+  const ticket = each(customers.cents, customers.priced);
+  return {
+    /** Toda a verba, inclusive a de topo, por pessoa que veio de anúncio e comprou. */
+    cac,
+    /** O mesmo, só com quem nunca tinha falado com a loja. */
+    freshCac: each(total.spent, buyers.fresh),
+    /** Só a verba que buscava conversa. */
+    perConversation: each(bottom.spent, bottom.conversations),
+    /** Só a verba que buscava seguidor. */
+    perFollower: each(top.spent, top.followers),
+    perThousand: each(total.spent * 1000, total.reach),
+    /** Média gasta por pessoa no período visto, só entre quem tem valor na conversa. */
+    ltv: each(customers.cents, customers.valued),
+    ticket,
+    /** De 0 a 1: quem comprou mais de uma vez. */
+    again: customers.people ? customers.again / customers.people : null,
+    /** Quantas compras do ticket médio somam um CAC. */
+    toPay: cac !== null && ticket ? cac / ticket : null,
+    /** Quanto voltou em venda para cada real gasto. */
+    back: total.spent ? buyers.cents / total.spent : null,
+  };
+}
+
+/** O tamanho do degrau do gráfico: quatro degraus cobrem o maior valor. */
+export function chartStep(most: number) {
+  const least = Math.max(1, most / 4);
+  const ten = 10 ** Math.floor(Math.log10(least));
+  return [1, 2, 2.5, 5, 10].map((part) => part * ten).find((step) => step >= least && Number.isInteger(step)) ?? ten * 10;
+}

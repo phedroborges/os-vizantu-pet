@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resolveDashboardPeriod, type DashboardPeriod } from "../src/lib/dashboard-period";
-import type { StoredAttendance } from "../src/lib/service/analysis";
+import type { ServiceReport, StoredAttendance } from "../src/lib/service/analysis";
 import { buildReport, type ServiceClient, type ServiceContact } from "../src/lib/service/report";
 import { readAccount, readService } from "../src/lib/service/tintim";
 import { SERVICE_CLIENTS } from "../src/lib/service/clients";
@@ -12,28 +12,32 @@ const contact = (id: string, first: string, last = first, more: Partial<ServiceC
 
 const choose = (params: Parameters<typeof resolveDashboardPeriod>[0]) => resolveDashboardPeriod(params, "2026-12-26");
 const dates = (de: string, ate: string) => choose({ de, ate });
-const labels = (period: DashboardPeriod) => buildReport([], client, now, period).steps.map((item) => item.label);
+const steps = (report: ServiceReport, every = report.every) => report.views[every]!;
+const labels = (period: DashboardPeriod) => steps(buildReport([], client, now, period)).map((item) => item.label);
 
 describe("relatório do Tintim", () => {
-  it("abre nos últimos 30 dias, como o Dashboard, em semanas de segunda a domingo", () => {
+  it("abre nos últimos 30 dias, dia a dia, e a semana vai de segunda a domingo", () => {
     const report = buildReport([], client, now);
-    expect(report).toMatchObject({ period: "27 de novembro a 26 de dezembro", every: "semana", before: undefined });
-    expect(report.steps.map((item) => [item.label, item.short, item.partial])).toEqual([
+    expect(report).toMatchObject({ period: "27 de novembro a 26 de dezembro", every: "dia", before: undefined });
+    expect([steps(report).length, steps(report)[0].short, Object.keys(report.views)]).toEqual([30, "27/11", ["dia", "semana", "mês"]]);
+    expect(steps(report, "semana").map((item) => [item.label, item.short, item.partial])).toEqual([
       ["27 a 29 nov (3 dias)", "27/11", true], ["30 nov a 6 dez", "30/11", false], ["7 a 13 dez", "7/12", false], ["14 a 20 dez", "14/12", false], ["21 a 26 dez (6 dias)", "21/12", true],
     ]);
   });
   it("o gráfico anda em dias, semanas ou meses conforme o período", () => {
     expect(labels(choose({ periodo: "7d" }))).toEqual(["20 dez", "21 dez", "22 dez", "23 dez", "24 dez", "25 dez", "26 dez"]);
-    expect(buildReport([], client, now, choose({ periodo: "7d" })).steps.map((item) => item.partial)).toEqual([false, false, false, false, false, false, true]);
+    expect(steps(buildReport([], client, now, choose({ periodo: "7d" }))).map((item) => item.partial)).toEqual([false, false, false, false, false, false, true]);
     expect(labels(dates("2026-10-15", "2026-12-26"))).toEqual(["out (17 dias)", "nov", "dez (26 dias)"]);
     expect(labels(dates("2025-12-01", "2026-02-28"))).toEqual(["dez 2025", "jan", "fev"]);
+    expect(Object.keys(buildReport([], client, now, choose({ periodo: "7d" })).views)).toEqual(["dia"]);
+    expect(Object.keys(buildReport([], client, now, dates("2026-01-01", "2026-12-26")).views)).toEqual(["mês", "semana"]);
     expect(buildReport([], client, now, dates("2025-12-01", "2026-02-28")).period).toBe("1 de dezembro de 2025 a 28 de fevereiro de 2026");
   });
   it("um dia só vira horas, sem a madrugada vazia", () => {
     const report = buildReport([contact("1", "2026-12-25T13:00:00Z"), contact("2", "2026-12-26T12:30:00Z"), contact("3", "2026-12-26T14:30:00Z"), contact("4", "2026-12-26T02:30:00Z")], client, now, choose({ periodo: "hoje" }));
     // Às 23h30 em São Paulo ainda é o dia anterior.
     expect(report.total.conversations).toBe(2);
-    expect(report.steps.map((item) => [item.label, item.conversations])).toEqual([["8h às 10h", 1], ["10h às 12h", 1]]);
+    expect(steps(report).map((item) => [item.label, item.conversations])).toEqual([["8h às 10h", 1], ["10h às 12h", 1]]);
     expect(report.period).toBe("26 de dezembro");
   });
   it("só conta o que está dentro do período escolhido", () => {
@@ -46,14 +50,14 @@ describe("relatório do Tintim", () => {
   });
   it("conta origem, compra e quem sumiu sem misturar quem não é cliente", () => {
     const report = buildReport([
-      contact("1", "2026-12-08T12:00:00Z", "2026-12-22T12:00:00Z", { source: "meta", bought: true }),
+      contact("1", "2026-12-08T12:00:00Z", "2026-12-22T12:00:00Z", { source: "meta", bought: true, cents: 7000 }),
       contact("2", "2026-12-09T12:00:00Z"),
       contact("3", "2026-10-01T12:00:00Z", "2026-10-02T12:00:00Z", { bought: true }),
       contact("9", "2026-12-08T12:00:00Z"),
     ], client, now);
     expect(report).toMatchObject({ others: 1, clients: { active: 1, quiet: 2, quietBuyers: 1, since: "Quem já tinha falado até 11 de dezembro" } });
-    expect(report.flows).toEqual([{ channel: "meta_ads", door: "whatsapp", status: "ganho", count: 1 }, { channel: "direto", door: "whatsapp", status: "aberto", count: 1 }]);
-    expect(report.steps[2]).toMatchObject({ conversations: 2, ads: 1, sold: 1 });
+    expect(report.flows).toEqual([{ channel: "meta_ads", door: "whatsapp", status: "ganho", count: 1, cents: 7000, priced: 1 }, { channel: "direto", door: "whatsapp", status: "aberto", count: 1, cents: 0, priced: 0 }]);
+    expect(steps(report, "semana")[2]).toMatchObject({ conversations: 2, ads: 1, sold: 1 });
   });
   it("compara com os mesmos dias de antes, até a mesma hora", () => {
     // Sábado às 12h: o contato de sábado passado às 14h ainda não entra na comparação.
@@ -62,6 +66,8 @@ describe("relatório do Tintim", () => {
     expect([report.total.conversations, report.before?.conversations, report.before?.label]).toEqual([1, 1, "13 a 19 de dezembro"]);
     // Conta que nem existia no começo dos dias anteriores, ou que ainda está sendo lida, não compara.
     expect(buildReport(all.slice(1), client, now, choose({ periodo: "7d" })).before).toBeUndefined();
+    // Nem quando as conversas guardadas começam depois do primeiro contato.
+    expect(buildReport(all, { ...client, since: "2026-12-15" }, now, choose({ periodo: "7d" })).before).toBeUndefined();
     const half = buildReport(all.map((item) => (item.id === "1" ? { ...item, whole: false } : item)), client, now, choose({ periodo: "7d" }));
     expect([half.before, half.reading]).toEqual([undefined, 0]);
     expect(buildReport(all.map((item) => ({ ...item, whole: false })), client, now, choose({ periodo: "7d" })).reading).toBe(1);
@@ -69,7 +75,7 @@ describe("relatório do Tintim", () => {
   it("põe a compra marcada no pedido certo e usa o nome completo", () => {
     const item = (startedAt: string, seller: string | null = null): StoredAttendance => ({ conversationId: "1", source: "meta", startedAt, kind: "pedido", seller, replies: [], talked: null, waiting: null, sold: true, unmarkedSale: true, led: false, messages: 2, clientMessages: 1 });
     const all = [contact("1", "2026-12-01T12:00:00Z", "2026-12-22T12:00:00Z", { bought: true, changed: "2026-12-09T13:00:00Z", items: [item("2026-12-01T12:00:00Z"), item("2026-12-09T12:00:00Z", "Lia"), item("2026-12-22T12:00:00Z")] })];
-    expect(buildReport(all, client, now).steps.map((week) => week.service.sold)).toEqual([0, 0, 1, 0, 0]);
+    expect(steps(buildReport(all, client, now), "semana").map((week) => week.service.sold)).toEqual([0, 0, 1, 0, 0]);
     expect(buildReport(all, { ...client, sale: "conversa", names: { Lia: "Lia Souza" } }, now).summary).toMatchObject({ sold: 3, unmarkedSales: 0, sellers: [{ name: "Lia Souza" }, { name: null }] });
   });
 });

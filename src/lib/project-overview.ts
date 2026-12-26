@@ -6,6 +6,8 @@ import type { ProjectTab } from "./permissions";
 export type ProjectSection = ProjectTab | "gestao";
 export function projectSection(value: string | undefined, allowed: ProjectTab[]): ProjectSection {
   if (value === "gestao") return "gestao";
+  // O atendimento mora dentro de Resultados, no caminho Físico. Link antigo ainda abre.
+  if (value === "atendimento") value = "resultados";
   return allowed.find((t) => t === value && t !== "linha_do_tempo") ?? "informacoes";
 }
 

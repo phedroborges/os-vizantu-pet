@@ -220,7 +220,7 @@ describe("contas", () => {
   });
   it("o caminho e a linha do tempo somam o mesmo que os leads", () => {
     const all = [deal({ paid: true, channel: "meta_ads", form: { state: "parcial", step: 1, total: 8, version: "completa" } }), deal({ id: "2" }), deal({ id: "3", createdAt: "2026-12-22T01:00:00Z" })];
-    expect(flows(all)).toEqual([{ channel: "meta_ads", door: "site", status: "aberto", count: 1 }, { channel: "direto", door: "manual", status: "aberto", count: 2 }]);
+    expect(flows(all)).toEqual([{ channel: "meta_ads", door: "site", status: "aberto", count: 1, cents: 0, priced: 0 }, { channel: "direto", door: "manual", status: "aberto", count: 2, cents: 0, priced: 0 }]);
     const days = timeline(all, { from: "2026-12-20", to: "2026-12-31" }, "2026-12-24");
     expect([days.step, days.points.length, days.points[0], days.points[1].free]).toEqual(["dia", 5, { from: "2026-12-20", to: "2026-12-20", paid: 1, free: 1 }, 1]);
     const months = timeline(all, { from: "2026-01-15", to: null }, "2026-12-24");

@@ -9,6 +9,10 @@ export type ServiceContact = {
   id: string; source: ServiceSource; bought: boolean; first: string; last: string;
   /** Quando a etapa mudou pela última vez: é a data da compra de quem comprou. */
   changed: string | null;
+  /** Quanto gastou, quando se sabe. O Tintim não traz: quem descobre é a leitura da conversa. */
+  cents?: number;
+  /** Em quantas vendas esse valor se divide, quando comprou mais de uma vez. */
+  priced?: number;
   /** Atendimentos medidos nas mensagens. */
   items: StoredAttendance[];
   /** A conversa foi lida desde a primeira mensagem. */
@@ -24,14 +28,17 @@ export type ServiceClient = {
   names?: Record<string, string>;
   /** Contatos que já se sabe que não são clientes: entregador, fornecedor, golpe. */
   ignore?: string[];
+  /** Primeiro dia com as conversas guardadas, quando a conta é mais antiga que elas. */
+  since?: string;
 };
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const QUIET_DAYS = 15;
-/** Até quantos dias o gráfico anda de dia em dia, e até quantos anda de semana em semana. */
-const DAILY = 14;
-const WEEKLY = 62;
+/** Até quantos dias o gráfico abre de dia em dia. Acima disso, abre por mês. */
+const DAILY = 62;
+/** Acima disso os dias viram um borrão, e só semana e mês ficam disponíveis. */
+const MOST_DAYS = 190;
 /** Dias contados no horário de São Paulo, que não tem horário de verão. */
 const dayOf = (at: number) => new Date(at - 3 * HOUR).toISOString().slice(0, 10);
 const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -52,19 +59,28 @@ function spoken({ from, to }: DashboardDayRange) {
 }
 
 type Cut = Pick<ServiceStep, "label" | "short" | "partial"> & { from: number; to: number };
-/** Divide o período nos pontos do gráfico. Um dia só vira faixas de duas horas. */
-export function cutPeriod(range: DashboardDayRange, now: number): { every: ServiceEvery; cuts: Cut[] } {
+/** Os tamanhos de ponto que fazem sentido no período. O primeiro é como o gráfico abre. */
+export function sizesFor(range: DashboardDayRange): ServiceEvery[] {
+  const days = daysIn(range);
+  if (days === 1) return ["hora"];
+  const sizes: ServiceEvery[] = [];
+  if (days <= MOST_DAYS) sizes.push("dia");
+  if (days > 7) sizes.push("semana");
+  if (range.from.slice(0, 7) !== range.to.slice(0, 7)) sizes.push("mês");
+  return days > DAILY ? sizes.reverse() : sizes;
+}
+/** Divide o período nos pontos do gráfico. A hora anda de duas em duas. */
+export function cutPeriod(range: DashboardDayRange, now: number, every: ServiceEvery): Cut[] {
   const days = daysIn(range);
   const [start, end] = instants(range);
   const cuts: Cut[] = [];
-  if (days === 1) {
+  if (every === "hora") {
     for (let hour = 0; hour < 24 && start + hour * HOUR <= now; hour += 2) {
       const to = start + (hour + 2) * HOUR;
       cuts.push({ label: `${hour}h às ${hour + 2}h`, short: `${hour}h`, partial: to > now, from: start + hour * HOUR, to });
     }
-    return { every: "hora", cuts };
+    return cuts;
   }
-  const every = days <= DAILY ? "dia" : days <= WEEKLY ? "semana" : "mês";
   for (let from = range.from; from <= range.to;) {
     // A semana vai de segunda a domingo.
     const last = every === "dia" ? from
@@ -72,7 +88,7 @@ export function cutPeriod(range: DashboardDayRange, now: number): { every: Servi
       : shiftDay(`${shiftDay(`${from.slice(0, 7)}-01`, 31).slice(0, 7)}-01`, -1);
     const span = { from, to: last < range.to ? last : range.to };
     const count = daysIn(span);
-    const short = every === "dia" ? String(date(from)) : every === "semana" ? `${date(from)}/${from.slice(5, 7)}` : month(from).slice(0, 3);
+    const short = every === "dia" ? (days > 14 ? `${date(from)}/${from.slice(5, 7)}` : String(date(from))) : every === "semana" ? `${date(from)}/${from.slice(5, 7)}` : month(from).slice(0, 3);
     const whole = every === "dia" || (every === "semana" ? count === 7 : from.endsWith("-01") && span.to === last);
     const name = every === "mês" ? `${month(from).slice(0, 3)}${from.slice(0, 4) === range.to.slice(0, 4) ? "" : ` ${from.slice(0, 4)}`}`
       : count === 1 ? shortDay(from)
@@ -81,7 +97,7 @@ export function cutPeriod(range: DashboardDayRange, now: number): { every: Servi
     cuts.push({ label: whole ? name : `${name} (${count} ${count === 1 ? "dia" : "dias"})`, short, partial: !whole || limit > now, from: Math.max(first, start), to: Math.min(limit, end) });
     from = shiftDay(span.to, 1);
   }
-  return { every, cuts };
+  return cuts;
 }
 
 /** No modo "tintim", a venda fica no pedido que estava aberto quando a compra foi marcada. */
@@ -112,10 +128,13 @@ export function buildReport(all: ServiceContact[], client: ServiceClient, now: n
   const [, limit] = instants({ from: cut, to: cut });
   const known = contacts.filter((contact) => Date.parse(contact.first) < limit);
   const quiet = known.filter((contact) => Date.parse(contact.last) < limit);
+  // Dia a dia num período longo passa por tudo centenas de vezes: a data é lida uma vez só.
+  const arrivals = contacts.map((contact) => ({ at: Date.parse(contact.first), contact }));
+  const talked = measured.map((item) => ({ at: Date.parse(item.startedAt), item }));
   const stretch = (from: number, to: number): ServiceStretch => {
-    const list = contacts.filter((contact) => within(contact.first, from, to));
-    const { attendances, messages, firstReply, laterReplies, quick, introduced, sold, unanswered } = summarize(measured.filter((item) => within(item.startedAt, from, to)));
-    return { conversations: list.length, ads: list.filter(paid).length, sold: bought(list), service: { attendances, messages, firstReply, laterReplies, quick, introduced, sold, unanswered } };
+    const list = arrivals.flatMap(({ at, contact }) => (at >= from && at < to ? [contact] : []));
+    const { attendances, messages, firstReply, laterReplies, introduced, sold, unanswered } = summarize(talked.flatMap(({ at, item }) => (at >= from && at < to ? [item] : [])));
+    return { conversations: list.length, ads: list.filter(paid).length, sold: bought(list), service: { attendances, messages, firstReply, laterReplies, introduced, sold, unanswered } };
   };
   const compare = (): ServiceReport["before"] => {
     if (!period.previous) return undefined;
@@ -123,20 +142,26 @@ export function buildReport(all: ServiceContact[], client: ServiceClient, now: n
     // Hoje ainda não acabou: compara até esta mesma hora.
     const until = Math.min(to, now - daysIn(range) * DAY);
     // Conta que ainda não existia no começo daqueles dias pareceria um salto enorme.
+    if (client.since && period.previous.from < client.since) return undefined;
     if (unread(from, until) || !contacts.some((contact) => Date.parse(contact.first) < from + DAY)) return undefined;
     return { label: spoken(period.previous), ...stretch(from, until) };
   };
-  const { every, cuts } = cutPeriod(range, now);
-  const steps = cuts.map(({ from, to, ...step }): ServiceStep => ({ ...step, ...stretch(from, to) }));
+  const sizes = sizesFor(range);
   const alive = (step: ServiceStep) => step.conversations + step.service.messages > 0;
+  const view = (every: ServiceEvery) => {
+    const steps = cutPeriod(range, now, every).map(({ from, to, ...step }): ServiceStep => ({ ...step, ...stretch(from, to) }));
+    // Madrugada sem conversa só empurraria o gráfico do dia para o canto.
+    return every === "hora" ? steps.slice(Math.max(0, steps.findIndex(alive)), steps.findLastIndex(alive) + 1) : steps;
+  };
   const talks = Map.groupBy(items, (item) => item.conversationId);
   const flows = new Map<string, ServiceFlow>();
   for (const contact of fresh) {
     const talk = talks.get(contact.id) ?? [];
     const channel = contact.source === "meta" ? "meta_ads" : contact.source === "google" ? "google_ads" : "direto";
     const status = contact.bought || talk.some((item) => item.sold) ? "ganho" : talk.at(-1)?.unanswered ? "perdido" : "aberto";
-    const flow = flows.get(channel + status) ?? { channel, door: "whatsapp", status, count: 0 };
+    const flow = flows.get(channel + status) ?? { channel, door: "whatsapp", status, count: 0, cents: 0, priced: 0 };
     flow.count++;
+    if (status === "ganho" && contact.cents) { flow.cents += contact.cents; flow.priced += contact.priced ?? 1; }
     flows.set(channel + status, flow);
   }
   return {
@@ -147,9 +172,8 @@ export function buildReport(all: ServiceContact[], client: ServiceClient, now: n
     sale: client.sale,
     others: all.length - contacts.length,
     summary: summarize(items),
-    every,
-    // Madrugada sem conversa só empurraria o gráfico do dia para o canto.
-    steps: every === "hora" ? steps.slice(Math.max(0, steps.findIndex(alive)), steps.findLastIndex(alive) + 1) : steps,
+    every: sizes[0],
+    views: Object.fromEntries(sizes.map((every) => [every, view(every)])),
     total: stretch(start, end),
     before: compare(),
     flows: [...flows.values()],

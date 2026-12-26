@@ -29,7 +29,8 @@ import { defaultPreferences, type MemberPreferences } from "@/lib/preferences";
 import type { ProjectSection } from "@/lib/project-overview";
 import type { OpeningHours } from "@/lib/service/analysis";
 import type { ServiceState } from "@/lib/service/tintim";
-import { ProjectServicePanel } from "@/components/project-service-panel";
+import type { TrafficMonth } from "@/lib/results/traffic";
+import type { ResultsView } from "@/lib/results/month";
 import { projectStats } from "@/lib/project-overview";
 import { ProjectSelect } from "./project-choice";
 import type { StatusColor } from "@/lib/types";
@@ -70,8 +71,8 @@ const ProjectOnboardPanel = dynamic(
   () => import("@/components/project-onboard-panel").then((m) => m.ProjectOnboardPanel),
   { loading: loadingPanel },
 );
-const ProjectResultsPanel = dynamic(
-  () => import("@/components/project-results-panel").then((m) => m.ProjectResultsPanel),
+const ProjectResultsView = dynamic(
+  () => import("@/components/project-results-view").then((m) => m.ProjectResultsView),
   { loading: loadingPanel },
 );
 const ProjectFiles = dynamic(() => import("@/components/project-files").then((m) => m.ProjectFiles), { loading: loadingPanel });
@@ -150,7 +151,10 @@ export function ProjectProfileView({
   planTasks = initialTasks,
   timeline,
   previewResults,
+  resultsView,
   service,
+  traffic,
+  resultsNotice,
   previewServiceHours,
   onPreviewTasks,
   request,
@@ -190,8 +194,13 @@ export function ProjectProfileView({
   planTasks?: PlanTask[];
   timeline?: { itens: TimelineItem[]; hoje: string };
   previewResults?: ProjectResult[];
-  /** Números do atendimento. Sem conta no Tintim, a aba não aparece no menu. */
+  /** O mês e o caminho abertos em Resultados. */
+  resultsView?: ResultsView;
+  /** Números do atendimento. Ausente quando o cliente não tem conta no Tintim. */
   service?: ServiceState;
+  /** Só na prévia, por enquanto: a conta de anúncios ainda não está ligada. */
+  traffic?: TrafficMonth;
+  resultsNotice?: string;
   previewServiceHours?: (hours: OpeningHours) => void;
   onPreviewTasks?: (tasks: Task[]) => void;
   /** Na prévia, quem responde no lugar do servidor. */
@@ -364,7 +373,7 @@ export function ProjectProfileView({
         )}
         <nav className="os-tabs pc-nav" aria-label="Projeto">
           {abas
-            .filter((t) => ["informacoes", "onboard", "calendario", "planos", "arquivos", "resultados"].includes(t) || (t === "atendimento" && !!service))
+            .filter((t) => ["informacoes", "onboard", "calendario", "planos", "arquivos", "resultados"].includes(t))
             .map((t) => link(t))}
           {link("gestao", "Gestão", management)}
         </nav>
@@ -496,15 +505,21 @@ export function ProjectProfileView({
         )}
         {tab === "equipe" && <TeamDirectory members={members} ids={equipe} save={salvarEquipe} state={equipeState} />}
         {tab === "arquivos" ? <ProjectFiles project={project} canLink={isOwner} base={preview ? "/design-system/os" : ""} {...previewFiles} /> : null}
-        {tab === "resultados" ? (
-          <ProjectResultsPanel
-            initial={previewResults}
+        {tab === "resultados" && resultsView ? (
+          <ProjectResultsView
+            view={resultsView}
+            today={timeline?.hoje ?? todayIso()}
+            service={service}
+            traffic={traffic}
+            notice={resultsNotice}
+            canSeeService={abas.includes("atendimento")}
+            previewResults={previewResults}
+            previewHours={previewServiceHours}
             canShare={canEditProfile}
             projectId={project.id}
             projectName={project.name}
           />
         ) : null}
-        {tab === "atendimento" && <ProjectServicePanel {...service} projectId={project.id} previewHours={previewServiceHours} />}
         {tab === "comunicacao" ? (
           <ProjectCommunicationPanel
             preview={preview}

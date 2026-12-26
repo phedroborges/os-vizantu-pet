@@ -62,7 +62,8 @@ const report: ResultsReport = {
   notes: ["Fonte: Meta Business Suite e Gerenciador de Anúncios, de 01/09 a 30/09/2026."],
 };
 
-import { monthlyReports, reports } from "@/app/design-system/os/client-sample";
+import type { ProjectResult } from "@/lib/results/types";
+import { reports as monthlyReports } from "@/app/design-system/os/client-sample";
 describe("PDF do relatório de resultados", () => {
   it("exporta os dois meses com detalhamento por canal, atendimento e plano de ação", () => {
     for (const r of monthlyReports("pet-0")) {
@@ -276,7 +277,7 @@ describe("PDF do relatório de resultados", () => {
   });
 
   it("deitado, cada seção abre uma página e os gatilhos entram no documento", () => {
-    const funnel = reports("pet-0").find((r) => r.id === "funil")!;
+    const funnel = funnelPresentation("pet-0");
     const landscape = buildResultsPdf({ clientName: "Casa Caramelo", title: funnel.title, report: funnel.report, assets }).pdf;
     expect(Math.round(landscape.internal.pageSize.getWidth())).toBe(297);
     expect(landscape.getNumberOfPages()).toBe(funnel.report.sections.length);
@@ -304,3 +305,62 @@ describe("PDF do relatório de resultados", () => {
     expect(pdf.getNumberOfPages()).toBeGreaterThan(2);
   });
 });
+
+// Apresentação deitada: cada seção abre uma página.
+function funnelPresentation(id: string): ProjectResult {
+  return {
+    id: "funil",
+    projectId: id,
+    title: "Funil de atendimento",
+    createdAt: "2026-10-15",
+    report: {
+      period: "Dezembro de 2026",
+      orientation: "landscape",
+      labels: { header: "Apresentação" },
+      intro: "Quatro momentos da conversa e a frase que leva a família ao próximo passo.",
+      sections: [
+        {
+          eyebrow: "WhatsApp e recepção",
+          title: "O caminho até a consulta",
+          flows: [
+            {
+              steps: [
+                { label: "Primeiro contato", detail: "Entender o pet" },
+                { label: "Interesse", detail: "Explicar a consulta" },
+                { label: "Agendamento", detail: "Oferecer dois horários" },
+                { label: "Confirmação", detail: "Lembrar na véspera" },
+              ],
+            },
+          ],
+        },
+        {
+          eyebrow: "Frases-gatilho",
+          title: "O que dizer em cada etapa",
+          triggers: [
+            {
+              stage: "Primeiro contato",
+              phrase: "Me conta do seu pet",
+              message: "Oi! Que bom falar com você 🐾 **Me conta do seu pet**: qual o nome e a idade dele?",
+            },
+            {
+              stage: "Interesse",
+              phrase: "O que está incluído",
+              message:
+                "A consulta fica em R$ 180. **O que está incluído**: avaliação completa, pesagem e revisão da carteirinha de vacinas.",
+            },
+            {
+              stage: "Agendamento",
+              phrase: "Qual horário é melhor?",
+              message: "Amanhã temos 9h ou 15h com a veterinária. **Qual horário é melhor?**",
+            },
+            {
+              stage: "Confirmação",
+              phrase: "Posso confirmar?",
+              message: "Sua consulta é amanhã às 15h ✅ **Posso confirmar?** Traga a carteirinha de vacinação.",
+            },
+          ],
+        },
+      ],
+    },
+  };
+}

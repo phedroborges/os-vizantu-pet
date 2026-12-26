@@ -1,67 +1,6 @@
 import type { ProjectResult } from "@/lib/results/types";
 import type { TimelineItem } from "@/lib/timeline/model";
-// Apresentação deitada, para mostrar em reunião: cada seção abre uma página.
-function funnelPresentation(id: string): ProjectResult {
-  return {
-    id: "funil",
-    projectId: id,
-    title: "Funil de atendimento",
-    createdAt: "2026-10-15",
-    report: {
-      period: "Dezembro de 2026",
-      orientation: "landscape",
-      labels: { header: "Apresentação" },
-      intro: "Quatro momentos da conversa e a frase que leva a família ao próximo passo.",
-      sections: [
-        {
-          eyebrow: "WhatsApp e recepção",
-          title: "O caminho até a consulta",
-          flows: [
-            {
-              steps: [
-                { label: "Primeiro contato", detail: "Entender o pet" },
-                { label: "Interesse", detail: "Explicar a consulta" },
-                { label: "Agendamento", detail: "Oferecer dois horários" },
-                { label: "Confirmação", detail: "Lembrar na véspera" },
-              ],
-            },
-          ],
-        },
-        {
-          eyebrow: "Frases-gatilho",
-          title: "O que dizer em cada etapa",
-          triggers: [
-            {
-              stage: "Primeiro contato",
-              phrase: "Me conta do seu pet",
-              message: "Oi! Que bom falar com você 🐾 **Me conta do seu pet**: qual o nome e a idade dele?",
-            },
-            {
-              stage: "Interesse",
-              phrase: "O que está incluído",
-              message:
-                "A consulta fica em R$ 180. **O que está incluído**: avaliação completa, pesagem e revisão da carteirinha de vacinas.",
-            },
-            {
-              stage: "Agendamento",
-              phrase: "Qual horário é melhor?",
-              message: "Amanhã temos 9h ou 15h com a veterinária. **Qual horário é melhor?**",
-            },
-            {
-              stage: "Confirmação",
-              phrase: "Posso confirmar?",
-              message: "Sua consulta é amanhã às 15h ✅ **Posso confirmar?** Traga a carteirinha de vacinação.",
-            },
-          ],
-        },
-      ],
-    },
-  };
-}
 export function reports(id: string): ProjectResult[] {
-  return [...monthlyReports(id), funnelPresentation(id)];
-}
-export function monthlyReports(id: string): ProjectResult[] {
   return ["Novembro", "Outubro"].map((month, i) => ({
     id: "mes-" + i,
     projectId: id,

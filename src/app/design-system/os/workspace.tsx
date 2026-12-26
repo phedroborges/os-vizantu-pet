@@ -8,8 +8,11 @@ import { projectSection } from "@/lib/project-overview";
 import { contractRequest, demoContracts, demoHistory, demoProfile, demoTeam } from "./demo-contracts";
 import { demoFileUrl, filesRequest } from "./demo-files";
 import { reports, managementSamples } from "./client-sample";
+import { demoReview } from "./demo-review";
+import type { LocalMonth } from "./local-month";
+import { buildReport } from "@/lib/service/report";
 import { demoHours, demoService } from "./demo-service";
-import { resolveDashboardPeriod } from "@/lib/dashboard-period";
+import { resolveResultsView } from "@/lib/results/month";
 import { DemoPlans, demoPlans } from "./planos/demo";
 import { isoDateInSaoPaulo } from "@/lib/dates";
 import type { Task, Plan, ProjectProfile } from "@/lib/types";
@@ -33,6 +36,8 @@ type Props = {
   aba?: string;
   pacote?: string;
   taskId?: string;
+  /** Leitura real de um mês, guardada só neste computador. */
+  local?: LocalMonth;
 };
 export function DemoWorkspace(props: Props) {
   const ready = useSyncExternalStore(
@@ -47,7 +52,7 @@ export function DemoWorkspace(props: Props) {
   );
 }
 function Workspace(props: Props) {
-  const { area, id, aba, taskId } = props;
+  const { area, id, aba, taskId, local } = props;
   const [{ projects, tasks, key, nowIso }, setData] = useState(demoData);
   const query = useSearchParams();
   function save(list: Task[]) {
@@ -85,7 +90,12 @@ function Workspace(props: Props) {
   const demo = id === "pet-0" ? managementSamples(project) : null;
   const abas = abasDoProjeto(USUARIO.role);
   const plans = allPlans.filter((p) => p.projectId === id);
-  const period = resolveDashboardPeriod(Object.fromEntries(query), isoDateInSaoPaulo(Date.parse(nowIso)));
+  const resultsView = resolveResultsView(Object.fromEntries(query), isoDateInSaoPaulo(Date.parse(nowIso)));
+  const service = sample && projectSection(aba, abas) === "resultados" ? demoService(read("demo-hours-" + id, demoHours), resultsView.period, Date.parse(nowIso)) : undefined;
+  const real = service && local?.month === resultsView.month ? local : undefined;
+  const state = real
+    ? { period: resultsView.period, report: buildReport(real.contacts, { ...real.client, hours: read("demo-hours-real-" + id, real.client.hours) }, Date.parse(real.readAt), resultsView.period), review: real.review, updatedAt: real.readAt }
+    : service && { period: resultsView.period, report: service, review: demoReview(service) };
   return (
     <ProjectProfileView
       preview
@@ -128,9 +138,12 @@ function Workspace(props: Props) {
         hoje: isoDateInSaoPaulo(Date.parse(nowIso)),
       }}
       previewResults={sample ? reports(id) : []}
-      service={sample ? { period, report: aba === "atendimento" ? demoService(read("demo-hours-" + id, demoHours), period, Date.parse(nowIso)) : undefined } : undefined}
+      resultsView={resultsView}
+      service={state}
+      traffic={real?.traffic}
+      resultsNotice={real && `Dados reais da ${real.name}, só neste computador. A IA leu todas as ${real.review.read} conversas do mês.`}
       previewServiceHours={(hours) => {
-        writeDemo("demo-hours-" + id, hours);
+        writeDemo((real ? "demo-hours-real-" : "demo-hours-") + id, hours);
         setData((current) => ({ ...current }));
       }}
     />

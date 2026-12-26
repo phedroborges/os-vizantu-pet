@@ -7,6 +7,8 @@ import "../styles/os.css";
 import "../styles/os-details.css";
 import "../styles/os-tasks.css";
 import "../styles/os-projects.css";
+import "../styles/os-report.css";
+import "../styles/os-traffic.css";
 import "../styles/os-management.css";
 import "../styles/os-plans.css";
 import "../styles/os-relationship.css";

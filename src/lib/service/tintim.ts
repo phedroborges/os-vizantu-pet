@@ -7,6 +7,7 @@ import { readAttendances, type OpeningHours, type ServiceMessage, type ServiceRe
 import { SERVICE_CLIENTS } from "./clients";
 import { checkHours } from "./hours";
 import type { DashboardPeriod } from "../dashboard-period";
+import type { ServiceReview } from "./review";
 import { buildReport, type ServiceClient, type ServiceContact } from "./report";
 
 const API = "https://s.tintim.app/api/v2";
@@ -167,7 +168,7 @@ export function scheduleService(): void {
   setInterval(run, EVERY).unref();
 }
 
-export type ServiceState = { report?: ServiceReport; period?: DashboardPeriod; updatedAt?: string; problem?: string };
+export type ServiceState = { report?: ServiceReport; /** O que a IA leu no mês. Ausente enquanto ela não estiver ligada. */ review?: ServiceReview; period?: DashboardPeriod; updatedAt?: string; problem?: string };
 /** O que a aba mostra. Nada quando o projeto não tem conta no Tintim. */
 export async function readService(projectId: string, period?: DashboardPeriod): Promise<ServiceState | undefined> {
   const client = SERVICE_CLIENTS[projectId];

@@ -12,8 +12,6 @@ import type { ResultsSection, ResultsMetric } from "@/lib/results/types";
 import { Check, Download, TrendingUp, Link2, ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Card, EmptyState } from "@/components/vz";
-import { VzLoading } from "@/components/vz/loading";
-
 import { responseError } from "@/lib/request-error";
 import type { ProjectResult } from "@/lib/results/types";
 
@@ -21,14 +19,16 @@ export function ProjectResultsPanel({
   projectId,
   projectName,
   canShare = false,
-  initial,
+  results,
+  preview = false,
 }: {
   canShare?: boolean;
-  initial?: ProjectResult[];
+  results: ProjectResult[];
+  /** Na prévia, o link é montado aqui, sem o servidor. */
+  preview?: boolean;
   projectId: string;
   projectName: string;
 }) {
-  const [results, setResults] = useState<ProjectResult[] | null>(initial ?? null);
   const [selected, select] = useState("");
   const [copied, setCopied] = useState("");
   useEffect(() => {
@@ -38,29 +38,6 @@ export function ProjectResultsPanel({
   }, [copied]);
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
-
-  useEffect(() => {
-    if (initial) return;
-    let alive = true;
-    (async () => {
-      const response = await fetch(`/api/projects/${projectId}/results`);
-      if (!alive) return;
-      if (!response.ok) {
-        setMessage(await responseError(response, "carregar os resultados"));
-        setResults([]);
-        return;
-      }
-      setResults((await response.json()).results);
-    })().catch(() => {
-      if (alive) {
-        setResults([]);
-        setMessage("Não foi possível abrir os resultados.");
-      }
-    });
-    return () => {
-      alive = false;
-    };
-  }, [projectId, initial]);
 
   async function download(result: ProjectResult) {
     setBusy(result.id);
@@ -92,21 +69,14 @@ export function ProjectResultsPanel({
     }
   }
 
-  if (!results)
-    return (
-      <Card>
-        <VzLoading label="Carregando os resultados…" />
-      </Card>
-    );
-
   const result = results.find((r) => r.id === selected) ?? results[0];
   if (!result)
     return (
       <Card>
         <EmptyState
           icon={<TrendingUp />}
-          title={message || "Nenhum resultado publicado"}
-          description="Os relatórios deste cliente aparecerão aqui."
+          title="Nenhum relatório neste mês"
+          description="Os relatórios publicados aparecem no mês deles."
         />
       </Card>
     );
@@ -116,7 +86,7 @@ export function ProjectResultsPanel({
     setMessage("");
     try {
       let path = "/design-system/os/resultado/" + projectId + "/" + result.id;
-      if (!initial) {
+      if (!preview) {
         const response = await fetch("/api/projects/" + projectId + "/results/" + result.id + "/link", {
           method: "POST",
         });
@@ -398,7 +368,7 @@ export function SharedReport({ projectName, result }: { projectName: string; res
             Vizantu<span>.</span>
           </b>
         </header>
-        <ProjectResultsPanel initial={[result]} projectId={result.projectId} projectName={projectName} />
+        <ProjectResultsPanel results={[result]} projectId={result.projectId} projectName={projectName} />
       </main>
     </div>
   );

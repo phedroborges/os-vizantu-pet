@@ -4111,7 +4111,7 @@ label.crm-fact {
 
 .crm-flow {
   display: grid;
-  grid-template-columns: minmax(168px, 0.95fr) minmax(50px, 1.1fr) minmax(178px, 0.95fr) minmax(50px, 1.1fr) minmax(158px, 0.85fr);
+  grid-template-columns: minmax(168px, 0.95fr) minmax(50px, 1.1fr) minmax(178px, 0.95fr) minmax(50px, 1fr) minmax(178px, 0.95fr);
   margin-top: 24px;
 }
 .crm-nodes {
@@ -5700,4 +5700,91 @@ details[open] > summary > svg:last-child {
   color: inherit;
   font-size: inherit;
   font-weight: 600;
+}
+
+/* Conversão e ticket médio de cada canal, embaixo do mapa. */
+.crm-nodes > * > span:not(.crm-mark) {
+  overflow-wrap: normal;
+}
+.crm-nodes > * > span > small {
+  display: block;
+  color: var(--quiet);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+.crm-rates {
+  width: 100%;
+  margin-top: 18px;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.crm-rates :is(th, td) {
+  padding: 10px 12px;
+  border-top: 1px solid var(--rule);
+  text-align: right;
+}
+.crm-rates thead th {
+  border: 0;
+  color: var(--quiet);
+  font-size: 12px;
+  font-weight: 500;
+}
+.crm-rates :is(th, td):first-child {
+  text-align: left;
+}
+.crm-rates tbody th {
+  font-weight: 500;
+}
+.crm-rates tbody th > span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.crm-rates b {
+  color: var(--vz-text);
+  font-weight: 650;
+}
+.crm-rates td small {
+  display: block;
+  color: var(--quiet);
+  font-size: 11.5px;
+}
+.crm-rates tr[data-on="true"] {
+  background: color-mix(in srgb, var(--violet) 8%, transparent);
+}
+.crm-rates tr[data-all="true"] th {
+  font-weight: 650;
+}
+.crm-flow ~ .crm-ratesnote {
+  margin: 10px 0 0;
+  color: var(--quiet);
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  .crm-nodes > * > span > small {
+    display: none;
+  }
+  .crm-rates thead {
+    display: none;
+  }
+  .crm-rates tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px 14px;
+    padding: 13px 0;
+    border-top: 1px solid var(--rule);
+  }
+  .crm-rates tbody th {
+    grid-column: 1 / -1;
+  }
+  .crm-rates tbody :is(th, td) {
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+  .crm-rates td::before {
+    content: attr(data-label) " ";
+    color: var(--quiet);
+  }
 }

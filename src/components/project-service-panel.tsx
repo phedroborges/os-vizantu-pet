@@ -166,7 +166,7 @@ export function ProjectServicePanel({ projectId, report, period, updatedAt, prob
         <p>O tempo conta só no horário de atendimento ({describeHours(report.hours)}) e mostra o valor do meio, para um caso isolado não distorcer. Fica fora o que a equipe respondeu com a loja fechada, e também a resposta automática.</p>
         <p>O vendedor é quem escreve o próprio nome na conversa (“Meu nome é…”). Sem isso, o atendimento cai em “Sem apresentação”.</p>
         <p>“Puxou a venda” é quem ofereceu outra opção ou perguntou de entrega, retirada ou pagamento. {sale === "conversa" ? "“Vendeu” é o atendimento em que a equipe separou ou mandou o pedido, ou agradeceu a preferência." : "“Vendeu” é o contato marcado como compra no Tintim. Venda que ninguém marcou não aparece."}</p>
-        <p>No mapa de canais, comprou quem está marcado como compra no Tintim{sale === "conversa" ? " ou fechou na conversa" : ""}. “Em conversa” é quem foi atendido e ainda não comprou.</p>
+        <p>A conversão e o ticket médio olham só as conversas novas do período. No mapa de canais, comprou quem está marcado como compra no Tintim{sale === "conversa" ? " ou fechou na conversa" : ""}. “Em conversa” é quem foi atendido e ainda não comprou.</p>
         <p>Ficam fora dos atendimentos: {report.others > 0 && <>{plural(report.others, "contato que não é cliente", "contatos que não são clientes")} (entregador, fornecedor, golpe), </>}{plural(summary.reactions, "reação a status", "reações a status")} e {plural(summary.outbound, "conversa que a equipe puxou", "conversas que a equipe puxou")}. Áudio e foto contam no tempo, mas o conteúdo não é lido.</p>
       </details>
     </section>

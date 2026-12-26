@@ -1,0 +1,321 @@
+/* Tráfego do mês: funil, dinheiro, canais e evolução. */
+.tr-month {
+  --topo: #b3307a;
+  --fundo: #187a47;
+  --women: #7c3aed;
+  --men: #0f8a94;
+}
+[data-vz-theme="dark"] .tr-month {
+  --women: #9a6bff;
+  --men: #1ba3a0;
+}
+.tr-month h2 {
+  margin: 0;
+}
+.tr-month > .pc-metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.tr-month > .pc-metrics > div:first-child {
+  grid-column: span 2;
+}
+.tr-month h4 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.tr-funnel {
+  max-width: 860px;
+  margin: 22px auto 0;
+}
+.tr-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 74px;
+  margin: 0 auto;
+  padding: 11px 10px;
+  border-radius: 13px;
+  background: var(--stage, #7032e5);
+  color: white;
+  font-size: 13px;
+  line-height: 1.3;
+  text-align: center;
+  overflow-wrap: normal;
+}
+.tr-step b {
+  font: 740 clamp(21px, 2.2vw, 30px) / 1.1 var(--display);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.tr-neck {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  padding: 7px 12%;
+}
+.tr-neck svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.tr-neck path {
+  fill: var(--stage, #7032e5);
+  fill-opacity: 0.17;
+}
+.tr-neck small {
+  position: relative;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: center;
+}
+.tr-split {
+  min-height: 62px;
+}
+.tr-funnel [data-path="perfil"] {
+  --stage: var(--topo);
+}
+.tr-funnel [data-path="whatsapp"] {
+  --stage: var(--fundo);
+}
+.tr-paths {
+  display: grid;
+}
+.tr-paths h4 {
+  justify-content: center;
+  margin: 0;
+  padding: 0 6px 10px;
+  background: color-mix(in srgb, var(--stage) 17%, transparent);
+  font-size: 13px;
+}
+
+.tr-back {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 12px;
+}
+.tr-back > div {
+  padding: 16px 18px;
+  border-radius: 13px;
+  background: var(--pc-soft);
+}
+.tr-back span {
+  color: var(--quiet);
+  font-size: 13px;
+}
+.tr-back strong {
+  display: block;
+  margin-top: 4px;
+  font: 750 clamp(23px, 2.1vw, 31px) / 1.2 var(--display);
+  letter-spacing: -0.04em;
+}
+.tr-month .tr-back p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.tr-month article > h4 {
+  margin: 26px 0 0;
+}
+.tr-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 18px 20px;
+  margin: 14px 0 0;
+}
+.tr-facts dt {
+  color: var(--quiet);
+  font-size: 12.5px;
+}
+.tr-facts dd {
+  margin: 0;
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.tr-facts dt + dd {
+  color: var(--vz-text);
+  font: 740 clamp(20px, 1.7vw, 25px) / 1.35 var(--display);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tr-channels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  gap: 12px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tr-channels li {
+  padding: 16px;
+  border: 1px solid var(--rule);
+  border-radius: 13px;
+}
+.tr-channels h4 {
+  margin: 0 0 14px;
+}
+.tr-channels .pc-bar {
+  font-size: 13px;
+}
+.tr-channels dl,
+.tr-channels dl > div {
+  margin: 0;
+}
+.tr-channels dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 0;
+  border-top: 1px solid var(--rule);
+  font-size: 13px;
+}
+.tr-channels dt {
+  color: var(--quiet);
+}
+.tr-channels dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.tr-campaigns small {
+  display: block;
+  color: var(--quiet);
+  font-size: 12px;
+}
+
+.tr-month [data-who="women"] {
+  --paint: var(--women);
+}
+.tr-month [data-who="men"] {
+  --paint: var(--men);
+}
+.tr-ages {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0 0;
+  padding: 0;
+  font-size: 13px;
+  list-style: none;
+}
+.tr-ages li {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.tr-ages li > div {
+  display: grid;
+  gap: 2px;
+}
+.tr-ages li > div > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-right: 28px;
+}
+.tr-ages i {
+  height: 10px;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+  background: var(--paint);
+}
+.tr-ages b {
+  flex: none;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.tr-chartbar {
+  flex-wrap: wrap;
+}
+.tr-chartbar h3 {
+  margin: 0;
+}
+.tr-chart {
+  display: flex;
+  flex-direction: column;
+  height: 290px;
+}
+.tr-chart .os-plot {
+  margin: 30px 0 34px 64px;
+}
+.tr-chart .os-plot > span {
+  text-indent: 0;
+}
+.tr-chart .os-plot > span em {
+  position: absolute;
+  right: calc(100% + 9px);
+  font-style: normal;
+  white-space: nowrap;
+}
+.tr-chart button i {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: min(64%, 58px);
+  translate: -50%;
+  border-radius: 5px 5px 0 0;
+  background: var(--women);
+  transition: height 0.5s var(--ease-out);
+}
+.tr-chart button[data-on="true"] i {
+  filter: brightness(1.18);
+}
+.tr-chart button[data-partial="true"] i {
+  background: repeating-linear-gradient(135deg, var(--women) 0 5px, color-mix(in srgb, var(--women) 45%, var(--vz-panel)) 5px 10px);
+}
+.tr-chart button b {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  translate: -50%;
+  color: var(--vz-text);
+  font: 600 12px/1 OsText, sans-serif;
+  white-space: nowrap;
+}
+.tr-chart .os-plot aside {
+  z-index: 2;
+  margin: 0;
+}
+@media (max-width: 1210px) {
+  .tr-month > .pc-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .tr-step {
+    min-height: 68px;
+    padding: 9px 5px;
+    font-size: 11.5px;
+  }
+  .tr-neck {
+    padding-inline: 14%;
+  }
+  .tr-neck small {
+    font-size: 11px;
+  }
+  .tr-paths h4 {
+    font-size: 12px;
+  }
+  .tr-facts {
+    grid-template-columns: 1fr 1fr;
+  }
+  .tr-chartbar .os-segment {
+    flex-wrap: wrap;
+  }
+  .tr-chart .os-plot {
+    margin-left: 52px;
+  }
+  .tr-chart button b {
+    font-size: 10.5px;
+  }
+}

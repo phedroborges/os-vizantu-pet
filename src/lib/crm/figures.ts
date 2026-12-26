@@ -141,14 +141,16 @@ export function heat(deal: CrmDeal, now = Date.now()): Heat {
 /** Por onde a pessoa entrou, depois de sair do canal. */
 export type Door = "site" | "whatsapp" | "manual";
 export const doorOf = (deal: CrmDeal): Door => (deal.form ? "site" : deal.chat ? "whatsapp" : "manual");
-export type Flow = { channel: string; door: Door; status: CrmDeal["status"]; count: number };
+export type Flow = { channel: string; door: Door; status: CrmDeal["status"]; count: number; /** Quanto as vendas somam, e quantas delas têm valor. */ cents: number; priced: number };
 export function flows(deals: CrmDeal[]): Flow[] {
   const found = new Map<string, Flow>();
   for (const deal of deals) {
     const [channel, door, status] = [deal.channel, doorOf(deal), deal.status];
     const key = `${channel} ${door} ${status}`;
-    const flow = found.get(key) ?? { channel, door, status, count: 0 };
+    const flow = found.get(key) ?? { channel, door, status, count: 0, cents: 0, priced: 0 };
     flow.count++;
+    const cents = status === "ganho" ? deal.monthCents + deal.onceCents : 0;
+    if (cents) { flow.cents += cents; flow.priced++; }
     found.set(key, flow);
   }
   return [...found.values()];
