@@ -54,7 +54,7 @@ function trafficPart(t: TrafficMonth): NonNullable<MonthSummary["traffic"]> {
     numbers.push({ label: "Compradores", value: number(buyers.people), detail: knows("novos") && buyers.people ? `${plural(buyers.fresh, "cliente novo", "clientes novos")}${old ? ` e ${number(old)} que já ${old === 1 ? "conhecia" : "conheciam"} a marca` : ""}` : "Vieram de um anúncio e compraram" });
     if (buyers.cents && cost.back !== null) numbers.push({ label: "Vendido pelos anúncios", value: reais(buyers.cents), detail: `${reais(Math.round(cost.back * 100))} para cada R$ 1 investido${buyers.priced < buyers.sales ? `, com valor em ${buyers.priced} de ${buyers.sales} vendas` : ""}` });
   }
-  if (t.bio) numbers.push({ label: "Pelo link da bio", value: plural(t.bio.sales, "venda", "vendas"), detail: `${t.bio.cents ? `${reais(t.bio.cents)}${t.bio.priced < t.bio.sales ? `, com valor em ${t.bio.priced} delas` : ""}. ` : ""}Vieram do perfil do Instagram, sem anúncio identificado` });
+  if (t.bio) numbers.push({ label: "Pelo link da bio", value: plural(t.bio.sales, "venda", "vendas"), detail: `${t.bio.cents ? `${reais(t.bio.cents)}, ` : ""}sem anúncio identificado` });
   const sells = knows("vendas por anúncio") && t.ads.some((ad) => ad.sales);
   return {
     about: "Anúncios pagos que apresentam a marca para gente nova e levam ao perfil e ao WhatsApp.",
@@ -167,7 +167,7 @@ export function summaryReport(projectId: string, s: MonthSummary, createdAt: str
   if (s.traffic) {
     sections.push({
       title: "Tráfego", summary: s.traffic.about, metrics: s.traffic.numbers,
-      table: s.traffic.channels.length ? { columns: ["De onde vieram", "Conversas", "Parte do total", "Vendas identificadas"], rows: s.traffic.channels.map((item) => [item.name, number(item.conversations), `${item.share}%`, item.sales ?? "Sem leitura"]) } : undefined,
+      table: s.traffic.channels.length ? { columns: ["De onde vieram", "Conversas", "Parte do total", "Vendas identificadas"], rows: s.traffic.channels.map((item) => [item.name, number(item.conversations), `${item.share}%`, item.sales ?? "Não identificadas"]) } : undefined,
     });
     if (s.traffic.ads.length) sections.push({ title: "Anúncios que mais trouxeram resultado", table: { columns: ["Anúncio", "Resultado", "Valores"], rows: s.traffic.ads.map((ad) => [ad.name, ad.result, ad.detail]), previews: s.traffic.ads.map((ad) => ad.preview) } });
   }

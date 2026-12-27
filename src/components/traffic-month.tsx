@@ -217,7 +217,7 @@ export function FunnelChart({ total, buyers, unknown }: import("@/lib/results/ty
             <div data-path="whatsapp">
               {metric(total.conversations, "Conversas na Meta")}
               {!noSales && metric(buyers.contacts, "Contatos no Tintim")}
-              {!noSales && metric(buyers.people, "Compradores")}
+              {!noSales && metric(buyers.people, buyers.people === 1 ? "Comprador" : "Compradores")}
             </div>
           )}
         </div>
@@ -231,7 +231,7 @@ export function FunnelChart({ total, buyers, unknown }: import("@/lib/results/ty
         {buyers.contacts > 0 && (
           <span>
             <ChannelMark id="whatsapp" size={22} />
-            {percent(buyers.people, buyers.contacts)} compraram após o clique
+            {buyers.people > 0 && buyers.people / buyers.contacts < 0.005 ? "Menos de 1%" : percent(buyers.people, buyers.contacts)} compraram após o clique
           </span>
         )}
       </div>
