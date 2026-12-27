@@ -1,6 +1,7 @@
 // O mês de anúncios de um cliente: o gasto e o alcance vêm da Meta, as vendas vêm da
 // leitura das conversas de quem clicou no anúncio.
 
+import { formatDateTime } from "../dates";
 import type { AdSource } from "./ad-media";
 import type { ServiceReport } from "../service/analysis";
 
@@ -35,6 +36,42 @@ export type TrafficMonth = {
   customers: { people: number; again: number; sales: number; priced: number; cents: number; valued: number; since: string };
   notes: string[];
 };
+
+/** O que a leitura das conversas soube das vendas de anúncio. */
+export type TrafficSales = Pick<TrafficMonth, "buyers" | "customers" | "notes"> & {
+  channels: { id: TrafficMonth["channels"][number]["id"]; count: number; priced: number; cents: number }[];
+  ads: { name: string; creativeId?: string; sales: number; priced: number; cents: number }[];
+};
+const plainName = (name: string) => name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+/** Põe as vendas lidas nos canais e nos anúncios que vêm ao vivo da Meta. */
+export function withReadSales(month: TrafficMonth, read: TrafficSales, readAt: string): TrafficMonth {
+  const ads = month.ads.map((ad) => ({ ...ad }));
+  let lost = 0;
+  for (const { name, creativeId, sales, priced, cents } of read.ads) {
+    if (!sales) continue;
+    const ad = ads.find((item) => creativeId && item.creativeId === creativeId) ?? ads.find((item) => plainName(item.name) === plainName(name));
+    if (ad) Object.assign(ad, { sales: ad.sales + sales, priced: ad.priced + priced, cents: ad.cents + cents });
+    else lost += sales;
+  }
+  return {
+    ...month,
+    ads,
+    channels: month.channels.map((channel) => {
+      const own = read.channels.find((item) => item.id === channel.id);
+      return own ? { ...channel, sales: { count: own.count, priced: own.priced, cents: own.cents } } : channel;
+    }),
+    unknown: month.unknown?.filter((item) => item !== "compradores" && item !== "novos" && item !== "vendas por anúncio"),
+    buyers: read.buyers,
+    customers: read.customers,
+    notes: [
+      ...month.notes,
+      `As vendas e os valores vêm da leitura das conversas feita em ${formatDateTime(readAt)}. O Físico pode mostrar mais compradores de anúncio, porque lá entram também quem comprou antes de clicar e as compras marcadas no Tintim depois da leitura.`,
+      ...(lost ? [`${lost === 1 ? "1 venda é" : `${lost} vendas são`} de anúncio que não aparece na lista deste mês.`] : []),
+      ...read.notes,
+    ],
+  };
+}
 
 /** Quem veio de anúncio e comprou, pelas conversas novas do mês no Tintim. */
 export function withBuyers(month: TrafficMonth, report: Pick<ServiceReport, "flows" | "reading"> | undefined): TrafficMonth {

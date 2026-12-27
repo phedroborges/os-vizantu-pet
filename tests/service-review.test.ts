@@ -31,7 +31,7 @@ const empty: ServiceReview = {
   care: { unanswered: 0, calledBack: 0, forgotten: 0, promises: 0, broken: 0, complaints: 0, solved: 0, examples: [] },
 };
 it("sem leitura avisa, e sem dado não sobra cartão vazio", () => {
-  expect(page()).toContain("A IA ainda não leu as conversas");
+  expect(page()).toContain("As conversas deste mês ainda não foram lidas");
   expect(page(empty)).not.toContain("<article");
 });
 it("mostra o feito e o não feito, e ninguém precisa confirmar venda", () => {

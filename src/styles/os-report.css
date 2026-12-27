@@ -1090,3 +1090,12 @@
   font-size: 11px;
   opacity: 0.92;
 }
+.rs-send .rs-detail {
+  width: fit-content;
+  cursor: pointer;
+}
+.rs-send .rs-detail:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 6px;
+}

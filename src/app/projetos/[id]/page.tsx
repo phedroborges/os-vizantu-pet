@@ -7,9 +7,9 @@ import { projectSection, projectStats } from "@/lib/project-overview";
 import { filterTasksByListAccess, podeAbrirProjeto } from "@/lib/authz";
 import { secretsAvailable } from "@/lib/crypto-secrets";
 import { getProjectCommunication } from "@/lib/whatsapp/queue";
-import { readService } from "@/lib/service/tintim";
+import { readReading, readService } from "@/lib/service/tintim";
 import { getTraffic } from "@/lib/meta/traffic";
-import { withBuyers } from "@/lib/results/traffic";
+import { withBuyers, withReadSales } from "@/lib/results/traffic";
 import { listTimeline } from "@/lib/timeline/store";
 import { todayIso } from "@/lib/dates";
 import { resolveResultsView } from "@/lib/results/month";
@@ -106,7 +106,9 @@ export default async function ProjetoPage({
   const history = timeline.map((i) => ({ ...i, createdByName: i.createdBy ? authors.get(i.createdBy) : undefined }));
   const prefs = preferences?.preferences;
   // Quem comprou vem do atendimento, então segue a mesma permissão, e sempre pelo mês inteiro.
-  const sales = ads?.month && abas.includes("atendimento") ? await readService(id, resolveResultsView({ mes: resultsView.month }, todayIso()).period) : undefined;
+  const seesSales = !!ads?.month && abas.includes("atendimento");
+  const reading = seesSales ? await readReading(id, resultsView.month).catch(() => undefined) : undefined;
+  const sales = seesSales && !reading?.sales ? await readService(id, resolveResultsView({ mes: resultsView.month }, todayIso()).period) : undefined;
   return (
     <AdminShell active="projetos" user={user}>
       <ProjectProfileView
@@ -143,7 +145,7 @@ export default async function ProjetoPage({
         approvalDays={communication?.approvalDeadlineDays}
         resultsView={resultsView}
         service={service}
-        traffic={ads?.month && withBuyers(ads.month, sales?.report)}
+        traffic={ads?.month && (reading?.sales ? withReadSales(ads.month, reading.sales, reading.readAt) : withBuyers(ads.month, sales?.report))}
         trafficProblem={ads?.problem}
         timeline={{ itens: history, hoje: todayIso() }}
       />

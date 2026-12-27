@@ -19,6 +19,7 @@ import { EvidenceProvider, EvidenceOverview, ProofLink } from "./service-evidenc
 import { Info, type How } from "@/components/info";
 import { rates } from "@/components/flow-map";
 import { reais } from "@/components/finance-month";
+import { formatDateTime } from "@/lib/dates";
 import { formatWait, type ServiceReport } from "@/lib/service/analysis";
 import { bestSeller, stars, type SellerCard, type ServiceReview } from "@/lib/service/review";
 
@@ -53,9 +54,12 @@ export function ServiceMonth({
   report,
   review,
   short,
+  proofs,
 }: {
   report: ServiceReport;
   review?: ServiceReview;
+  /** De onde vêm as conversas que provam os números. */
+  proofs?: string;
   /** No Relatório vão só os números principais. O detalhe fica no Físico. */
   short?: boolean;
 }) {
@@ -112,7 +116,7 @@ export function ServiceMonth({
         },
       ]
     : [
-        { label: "Vendas no WhatsApp", value: number(summary.sold), detail: "O valor aparece quando a IA ler as conversas" },
+        { label: "Vendas no WhatsApp", value: number(summary.sold), detail: "O valor aparece depois da leitura das conversas" },
         { label: "Conversas novas", value: number(fresh.arrived), detail: `${number(report.total.ads)} de anúncio` },
         {
           label: "Conversão",
@@ -136,7 +140,7 @@ export function ServiceMonth({
         )}
       </header>
       <p className="pc-muted pc-span">
-        {report.period} · {plural(review?.read ?? report.conversations, "conversa lida", "conversas lidas")}
+        {review?.evidence ? `Leitura de ${formatDateTime(review.evidence.readAt)}` : report.period} · {plural(review?.read ?? report.conversations, "conversa lida", "conversas lidas")}
       </p>
       <div className="pc-metrics" data-count={metrics.length}>
         {metrics.map((item) => (
@@ -154,7 +158,7 @@ export function ServiceMonth({
         ))}
       </div>
       {short && review ? null : review ? (
-        <EvidenceProvider summary={review.evidence}>
+        <EvidenceProvider summary={review.evidence} source={proofs}>
           {review.evidence && (
             <>
               <div className="ev-summary">
@@ -198,9 +202,9 @@ export function ServiceMonth({
         <article className="rv-waiting">
           <Sparkles size={22} />
           <div>
-            <h3>A IA ainda não leu as conversas deste cliente</h3>
+            <h3>As conversas deste mês ainda não foram lidas</h3>
             <p>
-              Quando ela for ligada, aparecem aqui o valor vendido, a nota de cada pessoa da equipe, por que as vendas não saíram
+              Depois da leitura, aparecem aqui o valor vendido, a nota de cada pessoa da equipe, por que as vendas não saíram
               e os produtos que faltaram.
             </p>
           </div>

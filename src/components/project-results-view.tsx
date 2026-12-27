@@ -3,7 +3,7 @@
 // Resultados do cliente, do jeito que são apresentados a ele: o ano, o mês e
 // os três caminhos (Orgânico, Tráfego e Físico).
 
-import { ArrowRight, FileText, Megaphone, Sprout, Store } from "lucide-react";
+import { ArrowRight, FileText, Megaphone, Sprout, Store, Upload } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { ProjectResultsPanel } from "@/components/project-results-panel";
@@ -39,6 +39,33 @@ function Unlinked({ channels }: { channels: string[] }) {
   );
 }
 
+/** Guarda a leitura das conversas de um mês, que chega pronta em um arquivo. */
+function SendReading({ projectId, done }: { projectId: string; done: () => void }) {
+  const [state, setState] = useState<{ busy?: boolean; error?: string }>({});
+  async function send(file?: File) {
+    if (!file) return;
+    setState({ busy: true });
+    try {
+      const response = await fetch(`/api/projects/${projectId}/service/leitura`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: file });
+      if (!response.ok) throw new Error(await responseError(response, "enviar a leitura"));
+      setState({});
+      done();
+    } catch (error) {
+      setState({ error: error instanceof Error && error.message ? error.message : "Não foi possível enviar a leitura." });
+    }
+  }
+  return (
+    <div className="rs-send">
+      <label className="rs-detail" aria-busy={state.busy}>
+        <Upload size={16} />
+        {state.busy ? "Enviando…" : "Enviar leitura do mês"}
+        <input type="file" accept="application/json,.json" aria-label="Enviar leitura do mês" className="sr-only" disabled={state.busy} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; void send(file); }} />
+      </label>
+      {state.error && <p className="pc-danger" role="alert">{state.error}</p>}
+    </div>
+  );
+}
+
 export function ProjectResultsView({
   projectId,
   projectName,
@@ -50,6 +77,7 @@ export function ProjectResultsView({
   notice,
   canSeeService,
   canShare,
+  canSendReading,
   previewResults,
   previewHours,
 }: {
@@ -66,6 +94,8 @@ export function ProjectResultsView({
   notice?: string;
   canSeeService: boolean;
   canShare: boolean;
+  /** O dono envia a leitura das conversas do mês. */
+  canSendReading?: boolean;
   previewResults?: ProjectResult[];
   previewHours?: (hours: OpeningHours) => void;
 }) {
@@ -105,9 +135,11 @@ export function ProjectResultsView({
   const path: ResultsPath = view.path ?? (service ? "fisico" : reports.length ? "relatorio" : "organico");
   const review = canSeeService && service?.review;
   const brief =
-    previewResults && review && review.evidence && traffic && month === review.evidence.month
+    review && review.evidence && traffic && month === review.evidence.month
       ? monthlyBrief(projectId, review, traffic, "tudo")
       : undefined;
+  const proofs = previewResults ? undefined : `/api/projects/${projectId}/service/provas`;
+  const send = canSendReading && <SendReading projectId={projectId} done={() => router.refresh()} />;
   const current = today.slice(0, 7);
   const year = month.slice(0, 4);
   const firstYear = Math.min(2026, Number(year), ...published.map((item) => Number(item.month.slice(0, 4))));
@@ -181,7 +213,9 @@ export function ProjectResultsView({
               (service ? (
                 <>
                   <ProjectServicePanel {...service} projectId={projectId} previewHours={previewHours} />
-                  {service.report && service.review && <ServiceMonth key={month} report={service.report} review={service.review} />}
+                  {service.report && service.review && <ServiceMonth key={month} report={service.report} review={service.review} proofs={proofs} />}
+                  {service.reviewAway && <p className="pc-muted">Vendas em reais, notas da equipe e motivos das vendas perdidas são do mês inteiro. Para ver, escolha “Este mês” ou o mês na linha do tempo.</p>}
+                  {send}
                 </>
               ) : (
                 <p className="pc-muted">
@@ -200,7 +234,7 @@ export function ProjectResultsView({
                     key={brief.id}
                     actionsOnly
                     preview
-                    canShare={canShare}
+                    canShare={canShare && !!previewResults}
                     projectId={projectId}
                     projectName={projectName}
                     results={[brief]}

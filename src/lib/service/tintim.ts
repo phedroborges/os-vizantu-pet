@@ -8,6 +8,8 @@ import { SERVICE_CLIENTS } from "./clients";
 import { checkHours } from "./hours";
 import type { DashboardPeriod } from "../dashboard-period";
 import type { ServiceReview } from "./review";
+import { todayIso } from "../dates";
+import { applyReading, coversMonth, type MonthReading, type ReadingFile } from "./reading";
 import { buildReport, type ServiceClient, type ServiceContact } from "./report";
 
 const API = "https://s.tintim.app/api/v2";
@@ -26,7 +28,7 @@ type Lead = { id: number; source: ServiceSource; status_id: number | null; first
 type Page<T> = { results: T[]; has_next: boolean };
 
 // A rotina e a página podem carregar cópias diferentes deste arquivo.
-type Memory = { snapshots: Map<string, Snapshot>; hours?: Map<string, OpeningHours>; problem?: string; slot: number };
+type Memory = { snapshots: Map<string, Snapshot>; hours?: Map<string, OpeningHours>; readings?: Map<string, unknown>; problem?: string; slot: number };
 const memory = globalThis as { tintim?: Memory };
 const state = (): Memory => (memory.tintim ??= { snapshots: new Map(), slot: 0 });
 const token = () => process.env.TINTIM_TOKEN?.trim();
@@ -139,6 +141,32 @@ export async function saveHours(projectId: string, hours: OpeningHours) {
   keptHours().set(projectId, hours);
 }
 
+// A leitura do mês e as conversas que a provam ficam em arquivos separados: a tela só abre o segundo quando alguém pede.
+const readingFile = (projectId: string, month: string, part: "leitura" | "provas") => `${projectId}-${part}-${month}.json`;
+const keptReadings = () => (state().readings ??= new Map());
+async function loadReading<T>(name: string): Promise<T | undefined> {
+  const kept = keptReadings().get(name);
+  if (kept) return kept as T;
+  const { data } = await getSupabase().storage.from(BUCKET).download(name);
+  if (!data) return undefined;
+  const content = JSON.parse(await data.text()) as T;
+  keptReadings().set(name, content);
+  return content;
+}
+const MONTH = /^20\d{2}-(0[1-9]|1[0-2])$/;
+export const readReading = async (projectId: string, month: string) => (Object.hasOwn(SERVICE_CLIENTS, projectId) && MONTH.test(month) ? loadReading<MonthReading>(readingFile(projectId, month, "leitura")) : undefined);
+export const readEvidence = async (projectId: string, month: string) => (Object.hasOwn(SERVICE_CLIENTS, projectId) && MONTH.test(month) ? loadReading<ReadingFile["evidence"]>(readingFile(projectId, month, "provas")) : undefined);
+export async function saveReading({ evidence, ...reading }: ReadingFile) {
+  const content: MonthReading = { ...reading, review: { ...reading.review, evidence: evidence.summary } };
+  // As provas primeiro: se a segunda parte falhar, a tela continua com a leitura anterior.
+  for (const [part, value] of [["provas", evidence], ["leitura", content]] as const) {
+    const name = readingFile(reading.projectId, reading.month, part);
+    const error = await store(name, value);
+    if (error) throw error;
+    keptReadings().set(name, value);
+  }
+}
+
 /** Um cliente por vez: se um falhar, os outros seguem com o deles. */
 export async function syncService() {
   if (!token()) return;
@@ -168,7 +196,7 @@ export function scheduleService(): void {
   setInterval(run, EVERY).unref();
 }
 
-export type ServiceState = { report?: ServiceReport; /** O que a IA leu no mês. Ausente enquanto ela não estiver ligada. */ review?: ServiceReview; period?: DashboardPeriod; updatedAt?: string; problem?: string };
+export type ServiceState = { report?: ServiceReport; /** O que a IA leu no mês. Só com o mês inteiro escolhido. */ review?: ServiceReview; /** Há leitura do mês, mas o período escolhido é só uma parte dele. */ reviewAway?: boolean; period?: DashboardPeriod; updatedAt?: string; problem?: string };
 /** O que a aba mostra. Nada quando o projeto não tem conta no Tintim. */
 export async function readService(projectId: string, period?: DashboardPeriod): Promise<ServiceState | undefined> {
   const client = SERVICE_CLIENTS[projectId];
@@ -177,5 +205,12 @@ export async function readService(projectId: string, period?: DashboardPeriod): 
   const snapshot = await load(projectId).catch(() => undefined);
   if (!snapshot) return { problem: state().problem };
   const hours = await readHours(projectId).catch(() => client.hours);
-  return { period, report: buildReport(snapshot.contacts, { ...client, hours }, Date.parse(snapshot.updatedAt), period), updatedAt: snapshot.updatedAt };
+  const today = todayIso();
+  const reading = await readReading(projectId, (period?.range?.to ?? today).slice(0, 7)).catch(() => undefined);
+  const contacts = reading ? applyReading(snapshot.contacts, reading) : snapshot.contacts;
+  const whole = !!reading && coversMonth(period, reading.month, today);
+  return {
+    period, report: buildReport(contacts, { ...client, hours }, Date.parse(snapshot.updatedAt), period), updatedAt: snapshot.updatedAt,
+    ...(reading && (whole ? { review: reading.review } : { reviewAway: true })),
+  };
 }

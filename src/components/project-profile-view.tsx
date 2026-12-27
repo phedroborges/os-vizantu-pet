@@ -519,6 +519,7 @@ export function ProjectProfileView({
             previewResults={previewResults}
             previewHours={previewServiceHours}
             canShare={canEditProfile}
+            canSendReading={isOwner && !preview}
             projectId={project.id}
             projectName={project.name}
           />

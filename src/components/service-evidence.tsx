@@ -21,6 +21,8 @@ const titles = {
 type Topic = keyof typeof titles;
 type Filter = { topic: Topic; value?: string; seller?: string };
 const Open = createContext<((filter: Filter) => void) | null>(null);
+/** De onde as provas são lidas. Na prévia, do computador. */
+const LOCAL = "/design-system/os/provas";
 const unknown = "Sem apresentação";
 export function ProofLink({ topic, value, seller, children }: Filter & { children?: ReactNode }) {
   const show = useContext(Open);
@@ -38,12 +40,12 @@ export function ProofLink({ topic, value, seller, children }: Filter & { childre
   );
 }
 
-export function EvidenceProvider({ summary, children }: { summary?: EvidenceSummary; children: ReactNode }) {
+export function EvidenceProvider({ summary, source = LOCAL, children }: { summary?: EvidenceSummary; source?: string; children: ReactNode }) {
   const [filter, setFilter] = useState<Filter>();
   return (
     <Open.Provider value={summary ? setFilter : null}>
       {children}
-      {filter && summary && <EvidenceDialog initial={filter} summary={summary} close={() => setFilter(undefined)} />}
+      {filter && summary && <EvidenceDialog initial={filter} summary={summary} source={source} close={() => setFilter(undefined)} />}
     </Open.Provider>
   );
 }
@@ -141,11 +143,11 @@ function Messages({ url, category, payment }: { url: string; category?: string; 
 }
 type Decision = "separar" | "descartar";
 type Review = Record<string, Decision>;
-function EvidenceDialog({ initial, summary, close }: { initial: Filter; summary: EvidenceSummary; close: () => void }) {
+function EvidenceDialog({ initial, summary, source, close }: { initial: Filter; summary: EvidenceSummary; source: string; close: () => void }) {
   const { topic } = initial;
   const sales = topic === "sales";
   const ref = useRef<HTMLDialogElement>(null);
-  const base = "/design-system/os/provas?" + new URLSearchParams({ mes: summary.month, leitura: summary.readAt });
+  const base = source + "?" + new URLSearchParams({ mes: summary.month, leitura: summary.readAt });
   const { data, waiting } = useLocal<Entry[]>(base);
   const [selected, select] = useState(initial.value ?? "");
   const [seller, choose] = useState(initial.seller ?? "");
