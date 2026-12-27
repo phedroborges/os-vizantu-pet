@@ -123,7 +123,7 @@ export function TrafficMonth({
       hidden: noSales,
       value: number(buyers.people),
       detail: buyers.people && !noFresh
-        ? `${number(buyers.fresh)} ${buyers.fresh === 1 ? "novo" : "novos"} e ${number(known)} que já ${known === 1 ? "conhecia" : "conheciam"} a marca`
+        ? known ? `${number(buyers.fresh)} ${buyers.fresh === 1 ? "novo" : "novos"} e ${number(known)} que já ${known === 1 ? "conhecia" : "conheciam"} a marca` : plural(buyers.fresh, "cliente novo", "clientes novos")
         : "Vindos de anúncio",
       how: {
         text: "Pessoas que clicaram em um anúncio e compraram depois do clique, pela conversa ou pela marca de compra no Tintim.",
@@ -209,7 +209,7 @@ export function FunnelChart({ total, buyers, unknown }: import("@/lib/results/ty
         <div className="tr-paths">
           {profile && (
             <div data-path="perfil">
-              {metric(total.visits, "Visitas ao perfil")}
+              {!hides({ unknown }, "visitas") && metric(total.visits, "Visitas ao perfil")}
               {!noFollowers && metric(total.followers, "Novos seguidores")}
             </div>
           )}
@@ -269,7 +269,7 @@ function Money({ month }: { month: Month }) {
   return (
     <article className="pc-wide">
       <h3>O que cada real trouxe</h3>
-      {(!noBack || deep) && <div className="tr-back">
+      {(!noBack || deep || month.bio) && <div className="tr-back">
         {!noBack && <div>
           <span>
             Venda direta
@@ -288,12 +288,23 @@ function Money({ month }: { month: Month }) {
             {buyers.priced < buyers.sales && `, com valor em ${buyers.priced} delas`}.
           </p>
         </div>}
+        {month.bio && (
+          <div>
+            <span>Pelo link da bio do Instagram</span>
+            <strong>{month.bio.cents ? reais(month.bio.cents) : plural(month.bio.sales, "venda", "vendas")}</strong>
+            <p>
+              em {plural(month.bio.sales, "venda", "vendas")} de quem chegou pelo perfil
+              {month.bio.cents > 0 && month.bio.priced < month.bio.sales && `, com valor em ${month.bio.priced} delas`}. A pessoa pode ter
+              visto um anúncio antes, mas o Tintim não mostra, então fica fora da conta dos anúncios.
+            </p>
+          </div>
+        )}
         {deep && (
           <div>
             <span>O que o topo deixou</span>
             <strong>{number(top.followers)} seguidores</strong>
             <p>
-              e {number(top.visits)} visitas ao perfil, com {reais(top.spent)} da verba. São pessoas que continuam vendo a marca e
+              {!hides(month, "visitas") && `e ${number(top.visits)} visitas ao perfil, `}com {reais(top.spent)} da verba. São pessoas que continuam vendo a marca e
               ainda não entram na conta da venda direta.
             </p>
           </div>

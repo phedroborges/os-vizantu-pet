@@ -94,6 +94,22 @@ describe("vendas lidas no tráfego", () => {
   });
 });
 
+describe("link da bio", () => {
+  it("separa de anúncio quem chegou pelo perfil do Instagram", async () => {
+    const { sourceOf } = await import("../src/lib/service/tintim");
+    expect(sourceOf({ source: "meta", origin: { campaign_name: "link da bio(perfil)" } })).toBe("bio");
+    expect(sourceOf({ source: "meta", origin: { campaign_name: "link da bio", meta_ad_id: "7" } })).toBe("meta");
+    expect(sourceOf({ source: "meta", origin: { campaign_name: "biotina" } })).toBe("meta");
+    expect(sourceOf({ source: "untracked" })).toBe("untracked");
+  });
+  it("mostra a venda da bio fora da conta dos anúncios", () => {
+    const month = { ads: [], channels: [], notes: [] } as unknown as TrafficMonth;
+    const sales = { buyers: { contacts: 3, people: 0, fresh: 0, sales: 0, priced: 0, cents: 0 }, customers: {}, channels: [], ads: [], notes: [], bio: { people: 2, sales: 2, priced: 1, cents: 500 } } as unknown as TrafficSales;
+    expect(withReadSales(month, sales, readAt).bio).toEqual({ people: 2, sales: 2, priced: 1, cents: 500 });
+    expect(withReadSales(month, { ...sales, bio: undefined }, readAt)).not.toHaveProperty("bio");
+  });
+});
+
 describe("onde a leitura fica guardada", () => {
   beforeEach(() => { files.clear(); (globalThis as { tintim?: unknown }).tintim = undefined; vi.useFakeTimers({ now: new Date("2026-12-27T15:00:00Z"), toFake: ["Date"] }); vi.stubEnv("TINTIM_TOKEN", "de-teste"); });
   afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });

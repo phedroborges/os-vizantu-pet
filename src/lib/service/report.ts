@@ -157,7 +157,7 @@ export function buildReport(all: ServiceContact[], client: ServiceClient, now: n
   const flows = new Map<string, ServiceFlow>();
   for (const contact of fresh) {
     const talk = talks.get(contact.id) ?? [];
-    const channel = contact.source === "meta" ? "meta_ads" : contact.source === "google" ? "google_ads" : "direto";
+    const channel = contact.source === "meta" ? "meta_ads" : contact.source === "google" ? "google_ads" : contact.source === "bio" ? "instagram" : "direto";
     const status = contact.bought || talk.some((item) => item.sold) ? "ganho" : talk.at(-1)?.unanswered ? "perdido" : "aberto";
     const flow = flows.get(channel + status) ?? { channel, door: "whatsapp", status, count: 0, cents: 0, priced: 0 };
     flow.count++;

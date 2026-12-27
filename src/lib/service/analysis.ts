@@ -3,7 +3,8 @@
 // (Tintim) fica de fora, para a conta poder ser testada sozinha.
 
 export type ServiceMessage = { text: string; fromMe: boolean; at: string };
-export type ServiceSource = "meta" | "google" | "unknown" | "untracked";
+/** "bio" é o link do perfil do Instagram: o Tintim marca como Meta, mas não há anúncio nele. */
+export type ServiceSource = "meta" | "google" | "bio" | "unknown" | "untracked";
 /** `bought`: o Tintim já marcou este contato como compra. */
 export type ServiceConversation = { id: string; source: ServiceSource; bought?: boolean; messages: ServiceMessage[] };
 
@@ -276,7 +277,7 @@ export type ServiceEvery = "hora" | "dia" | "semana" | "mês";
 /** Um ponto do gráfico. `partial`: pega só um pedaço da semana ou do mês, ou ainda está em andamento. */
 export type ServiceStep = ServiceStretch & { label: string; short: string; partial: boolean };
 /** De qual canal a conversa nova veio e no que deu: comprou, seguiu em conversa ou ficou sem resposta. */
-export type ServiceFlow = { channel: "meta_ads" | "google_ads" | "direto"; door: "whatsapp"; status: "ganho" | "aberto" | "perdido"; count: number; cents: number; priced: number };
+export type ServiceFlow = { channel: "meta_ads" | "google_ads" | "instagram" | "direto"; door: "whatsapp"; status: "ganho" | "aberto" | "perdido"; count: number; cents: number; priced: number };
 
 /** O que a aba Atendimento mostra de um cliente. */
 export type ServiceReport = {

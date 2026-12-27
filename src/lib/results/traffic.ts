@@ -34,11 +34,13 @@ export type TrafficMonth = {
   buyers: { contacts: number; people: number; fresh: number; sales: number; priced: number; cents: number };
   /** Todo mundo que comprou pelo WhatsApp, de anúncio ou não. `priced` e `cents` são só das vendas com valor na conversa; `valued` são as pessoas com valor. */
   customers: { people: number; again: number; sales: number; priced: number; cents: number; valued: number; since: string };
+  /** Quem comprou chegando pelo link do perfil. Pode ter visto um anúncio antes, mas não dá para provar. */
+  bio?: { people: number; sales: number; priced: number; cents: number };
   notes: string[];
 };
 
 /** O que a leitura das conversas soube das vendas de anúncio. */
-export type TrafficSales = Pick<TrafficMonth, "buyers" | "customers" | "notes"> & {
+export type TrafficSales = Pick<TrafficMonth, "buyers" | "customers" | "bio" | "notes"> & {
   channels: { id: TrafficMonth["channels"][number]["id"]; count: number; priced: number; cents: number }[];
   ads: { name: string; creativeId?: string; sales: number; priced: number; cents: number }[];
 };
@@ -64,6 +66,7 @@ export function withReadSales(month: TrafficMonth, read: TrafficSales, readAt: s
     unknown: month.unknown?.filter((item) => item !== "compradores" && item !== "novos" && item !== "vendas por anúncio"),
     buyers: read.buyers,
     customers: read.customers,
+    ...(read.bio?.sales && { bio: read.bio }),
     notes: [
       ...month.notes,
       `As vendas e os valores vêm da leitura das conversas feita em ${formatDateTime(readAt)}. O Físico pode mostrar mais compradores de anúncio, porque lá entram também quem comprou antes de clicar e as compras marcadas no Tintim depois da leitura.`,

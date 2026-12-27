@@ -24,7 +24,7 @@ const READERS = 12;
 const KEEP_EVERY = 200;
 
 type Snapshot = { rules: number; updatedAt: string; contacts: ServiceContact[] };
-type Lead = { id: number; source: ServiceSource; status_id: number | null; first_message_datetime: string | null; last_message_datetime: string | null; last_status_change_datetime: string | null; is_active: boolean };
+type Lead = { id: number; source: ServiceSource; origin?: { campaign_name?: string | null; meta_ad_id?: string | null } | null; status_id: number | null; first_message_datetime: string | null; last_message_datetime: string | null; last_status_change_datetime: string | null; is_active: boolean };
 type Page<T> = { results: T[]; has_next: boolean };
 
 // A rotina e a página podem carregar cópias diferentes deste arquivo.
@@ -65,6 +65,10 @@ async function readMessages(account: string, lead: number): Promise<ServiceMessa
   }
 }
 
+/** Quem chegou pelo link da bio não clicou em anúncio que dê para apontar. */
+export const sourceOf = ({ source, origin }: Pick<Lead, "source" | "origin">): ServiceSource =>
+  source === "meta" && !origin?.meta_ad_id && /\bbio\b/i.test(origin?.campaign_name ?? "") ? "bio" : source;
+
 /** Lê a conta. Conversa que não teve mensagem nova desde a última leitura não é baixada de novo. */
 export async function readAccount(client: ServiceClient, before: ServiceContact[], keep?: (contacts: ServiceContact[]) => Promise<void>): Promise<ServiceContact[]> {
   const [leads, stages] = await Promise.all([readLeads(client.account), read<Page<{ id: number; is_sales: boolean }>>(`/accounts/${client.account}/pipeline-stages?page_size=100`)]);
@@ -73,7 +77,7 @@ export async function readAccount(client: ServiceClient, before: ServiceContact[
   const contacts = leads.flatMap((lead) => {
     if (!lead.is_active || !lead.first_message_datetime || !lead.last_message_datetime) return [];
     const id = String(lead.id);
-    const contact: ServiceContact = { id, source: lead.source, bought: sales.has(lead.status_id ?? 0), first: lead.first_message_datetime, last: lead.last_message_datetime, changed: lead.last_status_change_datetime, items: [] };
+    const contact: ServiceContact = { id, source: sourceOf(lead), bought: sales.has(lead.status_id ?? 0), first: lead.first_message_datetime, last: lead.last_message_datetime, changed: lead.last_status_change_datetime, items: [] };
     const known = old.get(id);
     // Enquanto a leitura nova não chega, vale a medida que já existe.
     if (known) contact.items = known.items;

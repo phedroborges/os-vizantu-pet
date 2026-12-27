@@ -51,9 +51,10 @@ function trafficPart(t: TrafficMonth): NonNullable<MonthSummary["traffic"]> {
   numbers.push({ label: "Conversas", value: number(total.conversations), detail: cost.perConversation === null ? "Começaram no WhatsApp pelos anúncios" : `Começaram no WhatsApp, a ${reais(cost.perConversation)} cada` });
   if (knows("compradores")) {
     const old = buyers.people - buyers.fresh;
-    numbers.push({ label: "Compradores", value: number(buyers.people), detail: knows("novos") && buyers.people ? `${plural(buyers.fresh, "cliente novo", "clientes novos")} e ${number(old)} que já ${old === 1 ? "conhecia" : "conheciam"} a marca` : "Vieram de um anúncio e compraram" });
+    numbers.push({ label: "Compradores", value: number(buyers.people), detail: knows("novos") && buyers.people ? `${plural(buyers.fresh, "cliente novo", "clientes novos")}${old ? ` e ${number(old)} que já ${old === 1 ? "conhecia" : "conheciam"} a marca` : ""}` : "Vieram de um anúncio e compraram" });
     if (buyers.cents && cost.back !== null) numbers.push({ label: "Vendido pelos anúncios", value: reais(buyers.cents), detail: `${reais(Math.round(cost.back * 100))} para cada R$ 1 investido${buyers.priced < buyers.sales ? `, com valor em ${buyers.priced} de ${buyers.sales} vendas` : ""}` });
   }
+  if (t.bio) numbers.push({ label: "Pelo link da bio", value: plural(t.bio.sales, "venda", "vendas"), detail: `${t.bio.cents ? `${reais(t.bio.cents)}${t.bio.priced < t.bio.sales ? `, com valor em ${t.bio.priced} delas` : ""}. ` : ""}Vieram do perfil do Instagram, sem anúncio identificado` });
   const sells = knows("vendas por anúncio") && t.ads.some((ad) => ad.sales);
   return {
     about: "Anúncios pagos que apresentam a marca para gente nova e levam ao perfil e ao WhatsApp.",
@@ -132,7 +133,7 @@ export function monthSummary({ month, report, review, traffic }: { month: string
   if (!report && !traffic) return null;
   const sales = review?.sales;
   const sold = report && (sales
-    ? `Pelo WhatsApp, a equipe fechou ${plural(sales.count, "venda", "vendas")}${sales.cents ? ` e pelo menos ${reais(sales.cents)}` : ""}, somando quem veio de anúncio e quem já era cliente.`
+    ? `Pelo WhatsApp, a equipe fechou ${plural(sales.count, "venda", "vendas")}${sales.cents ? ` e pelo menos ${reais(sales.cents)}` : ""}, somando quem veio de anúncio e quem chegou por outro caminho.`
     : `Pelo WhatsApp, a equipe fez ${plural(report.summary.attendances, "atendimento", "atendimentos")}.`);
   const seen = traffic && `Os anúncios alcançaram ${plural(traffic.total.reach, "pessoa", "pessoas")} e trouxeram ${plural(traffic.total.conversations, "conversa", "conversas")}.`;
   return {
