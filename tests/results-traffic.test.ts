@@ -38,7 +38,6 @@ it("a tela abre com o mês cheio, resumida e sem dado nenhum", () => {
   };
   const text = renderToStaticMarkup(createElement(TrafficMonth, { month: full }));
   for (const piece of ["pessoas alcançadas", "33% compraram", "Custo por comprador", "Receita média por cliente", "1,3 compra", "Mês a mês", "ainda não acabou", "Quem conversou"]) expect(text).toContain(piece);
-  expect(renderToStaticMarkup(createElement(TrafficMonth, { month: full, short: true }))).not.toContain("Mês a mês");
   const empty: Month = { ...full, total: { ...total, spent: 0, reach: 0 }, campaigns: [], channels: [], months: [], ages: [], notes: [], buyers: { contacts: 0, people: 0, fresh: 0, sales: 0, priced: 0, cents: 0 }, customers: { people: 0, again: 0, sales: 0, priced: 0, cents: 0, valued: 0, since: "" } };
   const blank = renderToStaticMarkup(createElement(TrafficMonth, { month: empty }));
   expect(blank).not.toMatch(/<article|NaN|Infinity/);

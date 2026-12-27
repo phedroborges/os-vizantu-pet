@@ -32,7 +32,7 @@ const decimal = (value: number) => value.toLocaleString("pt-BR", { maximumFracti
 const number = (value: number) => value.toLocaleString("pt-BR");
 const plural = (value: number, one: string, many: string) => `${number(value)} ${value === 1 ? one : many}`;
 
-function Stars({ grade }: { grade: number }) {
+export function Stars({ grade }: { grade: number }) {
   const value = stars(grade);
   return (
     <span className="rv-stars" role="img" aria-label={`${number(value)} de 5 estrelas`}>
@@ -53,18 +53,14 @@ function Stars({ grade }: { grade: number }) {
 export function ServiceMonth({
   report,
   review,
-  short,
   proofs,
 }: {
   report: ServiceReport;
   review?: ServiceReview;
   /** De onde vêm as conversas que provam os números. */
   proofs?: string;
-  /** No Relatório vão só os números principais. O detalhe fica no Físico. */
-  short?: boolean;
 }) {
-  // O que depende da leitura fica só no Físico. O Relatório traz os números que já existem.
-  if (!short && !review)
+  if (!review)
     return (
       <section className="pc-report pc-service rv-month">
         <article className="rv-waiting">
@@ -79,84 +75,66 @@ export function ServiceMonth({
         </article>
       </section>
     );
-  const { summary, flows } = report;
-  const fresh = rates(flows);
-  const sales = review?.sales;
-  const metrics: { label: string; value: string; detail: string; grade?: number; how?: How }[] = sales
-    ? [
-        {
-          label: "Vendido no WhatsApp",
-          value: reais(sales.cents),
-          detail: `Valor de ${number(sales.priced)} das ${plural(sales.count, "venda", "vendas")}`,
-          how: {
-            text: `Soma dos valores que apareceram nas conversas. ${number(sales.count - sales.priced)} vendas ficaram sem valor escrito e não entram na soma. A taxa de entrega fica fora.`,
-          },
-        },
-        {
-          label: "Vendas",
-          value: number(sales.count),
-          detail: `Para ${plural(sales.buyers, "cliente", "clientes")}`,
-          how: {
-            text: "Atendimentos em que a loja separou ou mandou o pedido, agradeceu a preferência ou enviou a forma de pagamento sem o cliente desistir. Pagamento de conta antiga não conta.",
-          },
-        },
-        {
-          label: "Ticket médio",
-          value: sales.priced ? reais(Math.round(sales.cents / sales.priced)) : "–",
-          detail: "Só das vendas com valor na conversa",
-          how: {
-            text: "Valor vendido dividido pelas vendas que têm valor escrito.",
-            sum: sales.priced
-              ? `${reais(sales.cents)} ÷ ${number(sales.priced)} = ${reais(Math.round(sales.cents / sales.priced))}`
-              : undefined,
-          },
-        },
-        {
-          label: "Compraram de novo",
-          value: number(sales.again),
-          detail: `${percent(sales.again, sales.buyers)}% de quem comprou, mais de uma vez no mês`,
-          how: {
-            text: "Clientes que compraram em dois dias diferentes ou mais, dentro do mês.",
-            sum: `${number(sales.again)} ÷ ${number(sales.buyers)} = ${percent(sales.again, sales.buyers)}%`,
-          },
-        },
-        {
-          label: "Atendimento",
-          value: score(review.grade),
-          detail: `Média de ${plural(review.evaluated, "atendimento avaliado", "atendimentos avaliados")}`,
-          grade: review.grade,
-          how: {
-            text: "De tudo o que cabia fazer em cada conversa, quanto a equipe fez, em uma escala de 5 estrelas. Dizer o nome fica fora.",
-            sum: `${decimal(review.grade)} de 10 ÷ 2 = ${score(review.grade)}`,
-          },
-        },
-      ]
-    : [
-        { label: "Vendas no WhatsApp", value: number(summary.sold), detail: "Fechadas no período" },
-        { label: "Conversas novas", value: number(fresh.arrived), detail: `${number(report.total.ads)} de anúncio` },
-        {
-          label: "Conversão",
-          value: `${percent(fresh.sales, fresh.arrived)}%`,
-          detail: `${fresh.sales} de ${fresh.arrived} conversas novas compraram`,
-          how: {
-            text: "Conversas novas que viraram compra, divididas por todas as conversas novas.",
-            sum: `${fresh.sales} ÷ ${fresh.arrived} = ${percent(fresh.sales, fresh.arrived)}%`,
-          },
-        },
-        { label: "1ª resposta", value: formatWait(summary.firstReply), detail: `${summary.unanswered} sem resposta` },
-      ];
+  const { summary } = report;
+  const { sales } = review;
+  const metrics: { label: string; value: string; detail: string; grade?: number; how?: How }[] = [
+    {
+      label: "Vendido no WhatsApp",
+      value: reais(sales.cents),
+      detail: `Valor de ${number(sales.priced)} das ${plural(sales.count, "venda", "vendas")}`,
+      how: {
+        text: `Soma dos valores que apareceram nas conversas. ${number(sales.count - sales.priced)} vendas ficaram sem valor escrito e não entram na soma. A taxa de entrega fica fora.`,
+      },
+    },
+    {
+      label: "Vendas",
+      value: number(sales.count),
+      detail: `Para ${plural(sales.buyers, "cliente", "clientes")}`,
+      how: {
+        text: "Atendimentos em que a loja separou ou mandou o pedido, agradeceu a preferência ou enviou a forma de pagamento sem o cliente desistir. Pagamento de conta antiga não conta.",
+      },
+    },
+    {
+      label: "Ticket médio",
+      value: sales.priced ? reais(Math.round(sales.cents / sales.priced)) : "–",
+      detail: "Só das vendas com valor na conversa",
+      how: {
+        text: "Valor vendido dividido pelas vendas que têm valor escrito.",
+        sum: sales.priced
+          ? `${reais(sales.cents)} ÷ ${number(sales.priced)} = ${reais(Math.round(sales.cents / sales.priced))}`
+          : undefined,
+      },
+    },
+    {
+      label: "Compraram de novo",
+      value: number(sales.again),
+      detail: `${percent(sales.again, sales.buyers)}% de quem comprou, mais de uma vez no mês`,
+      how: {
+        text: "Clientes que compraram em dois dias diferentes ou mais, dentro do mês.",
+        sum: `${number(sales.again)} ÷ ${number(sales.buyers)} = ${percent(sales.again, sales.buyers)}%`,
+      },
+    },
+    {
+      label: "Atendimento",
+      value: score(review.grade),
+      detail: `Média de ${plural(review.evaluated, "atendimento avaliado", "atendimentos avaliados")}`,
+      grade: review.grade,
+      how: {
+        text: "De tudo o que cabia fazer em cada conversa, quanto a equipe fez, em uma escala de 5 estrelas. Dizer o nome fica fora.",
+        sum: `${decimal(review.grade)} de 10 ÷ 2 = ${score(review.grade)}`,
+      },
+    },
+  ];
   return (
     <section className="pc-report pc-service rv-month">
       <header className="pc-line">
-        <h2>{short ? "Atendimento do mês" : "Vendas e qualidade do atendimento"}</h2>
-        {!short && review && (
-          <a className="ev-open" href="#equipe-mes">
-            Ir para a equipe ↓
-          </a>
-        )}
+        <h2>Vendas e qualidade do atendimento</h2>
+        <a className="ev-open" href="#equipe-mes">
+          Ir para a equipe ↓
+        </a>
       </header>
       <p className="pc-muted pc-span">
-        {review?.evidence ? `Leitura de ${formatDateTime(review.evidence.readAt)}` : report.period} · {plural(review?.read ?? report.conversations, "conversa lida", "conversas lidas")}
+        {review.evidence ? `Leitura de ${formatDateTime(review.evidence.readAt)}` : report.period} · {plural(review.read, "conversa lida", "conversas lidas")}
       </p>
       <div className="pc-metrics" data-count={metrics.length}>
         {metrics.map((item) => (
@@ -173,8 +151,7 @@ export function ServiceMonth({
           </div>
         ))}
       </div>
-      {!short && review ? (
-        <EvidenceProvider summary={review.evidence} source={proofs}>
+      <EvidenceProvider summary={review.evidence} source={proofs}>
           {review.evidence && (
             <>
               <div className="ev-summary">
@@ -213,8 +190,7 @@ export function ServiceMonth({
             </>
           )}
           <Findings review={review} />
-        </EvidenceProvider>
-      ) : null}
+      </EvidenceProvider>
     </section>
   );
 }

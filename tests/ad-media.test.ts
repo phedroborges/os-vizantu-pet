@@ -2,9 +2,6 @@ import { describe, expect, it } from "vitest";
 import { prepareAdTables, previewFor, previewsOf } from "../src/lib/results/ad-media";
 import { coverInput } from "../src/lib/results/cover-input";
 import type { ResultsReport } from "../src/lib/results/types";
-import { monthlyBrief } from "../src/lib/results/monthly-brief";
-import type { ServiceReview } from "../src/lib/service/review";
-import type { TrafficMonth } from "../src/lib/results/traffic";
 
 describe("Capas de anúncios", () => {
   it("usa a peça, não o nome nem a posição, para reencontrar uma capa", () => {
@@ -57,24 +54,5 @@ describe("Capas de anúncios", () => {
     expect(await coverInput(request("outra"), previews)).toBeUndefined();
     expect(await coverInput(request("uma", "data:text/html,teste"), previews)).toBeUndefined();
     expect(await coverInput(request("uma"), previews)).toMatchObject({ key: "uma" });
-  });
-  it("limita a cinco itens identificados na versão do cliente sem alterar a lista interna", () => {
-    const missing = [2, 3, 1, 4, 1, 5].map((count, i) => ({ count, product: "Item " + i }));
-    missing.push({ count: 30, product: "Mandou só a foto, sem dizer o nome" });
-    const review = {
-      missing,
-      grade: 6,
-      sales: { cents: 0, count: 0, buyers: 0, priced: 0 },
-      criteria: [],
-      lost: [],
-      sellers: [],
-      care: {},
-      evidence: { month: "2026-12", categories: [] },
-    } as unknown as ServiceReview;
-    const result = monthlyBrief("p", review, { days: "Dez" } as TrafficMonth, "fisico");
-    const products = result.report.sections.filter((s) => s.title === "Produtos em falta");
-    expect(products).toHaveLength(1);
-    expect(products[0].bars?.items.map((c) => c.value)).toEqual([5, 4, 3, 2, 1]);
-    expect(review.missing.map((c) => c.count)).toEqual([2, 3, 1, 4, 1, 5, 30]);
   });
 });

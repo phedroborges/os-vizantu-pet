@@ -3,13 +3,14 @@
 // Resultados do cliente, do jeito que são apresentados a ele: o ano, o mês e
 // os três caminhos (Orgânico, Tráfego e Físico).
 
-import { ArrowRight, FileText, Megaphone, Sprout, Store, Upload } from "lucide-react";
+import { FileText, Megaphone, Sprout, Store, Upload } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { ProjectResultsPanel } from "@/components/project-results-panel";
 import { ProjectServicePanel } from "@/components/project-service-panel";
 import { ServiceMonth } from "@/components/service-review";
-import { monthlyBrief } from "@/lib/results/monthly-brief";
+import { MonthSummary } from "@/components/month-summary";
+import { monthSummary, summaryReport } from "@/lib/results/summary";
 import { TrafficMonth } from "@/components/traffic-month";
 import { VzLoading } from "@/components/vz/loading";
 import { responseError } from "@/lib/request-error";
@@ -133,11 +134,9 @@ export function ProjectResultsView({
   const month = free && newest ? newest : view.month;
   const reports = published.filter((item) => item.month === month).map((item) => item.result);
   const path: ResultsPath = view.path ?? (service ? "fisico" : reports.length ? "relatorio" : "organico");
-  const review = canSeeService && service?.review;
-  const brief =
-    review && review.evidence && traffic && month === review.evidence.month
-      ? monthlyBrief(projectId, review, traffic, "tudo")
-      : undefined;
+  const seen = canSeeService ? service : undefined;
+  const summary = path === "relatorio" ? monthSummary({ month, report: seen?.report ?? undefined, review: seen?.review, traffic }) : null;
+  const brief = summary && summaryReport(projectId, summary, seen?.updatedAt ?? traffic?.readAt ?? today);
   const proofs = previewResults ? undefined : `/api/projects/${projectId}/service/provas`;
   const send = canSendReading && <SendReading projectId={projectId} done={() => router.refresh()} />;
   const current = today.slice(0, 7);
@@ -227,6 +226,8 @@ export function ProjectResultsView({
         )}
         {path === "relatorio" && (
           <>
+            {trafficProblem && <p className="rs-notice" role="status">{trafficProblem}</p>}
+            {seen?.problem && <p className="rs-notice" role="status">{seen.problem}</p>}
             {brief && (
               <div className="ev-brief">
                 <ProjectResultsPanel
@@ -240,29 +241,12 @@ export function ProjectResultsView({
                 />
               </div>
             )}
-            {canSeeService && service?.report && (
-              <>
-                <ServiceMonth short key={month} report={service.report} review={service.review} />
-                <button type="button" className="rs-detail" onClick={() => go(month, "fisico")}>
-                  Ver o atendimento completo em Físico
-                  <ArrowRight size={16} />
-                </button>
-              </>
-            )}
-            {traffic && (
-              <>
-                <TrafficMonth month={traffic} short />
-                <button type="button" className="rs-detail" onClick={() => go(month, "trafego")}>
-                  Ver o tráfego completo
-                  <ArrowRight size={16} />
-                </button>
-              </>
-            )}
+            {summary && <MonthSummary summary={summary} open={(to) => go(month, to)} />}
             {!results ? (
               <VzLoading label="Carregando os relatórios…" />
             ) : (
-              (reports.length > 0 || !service?.report) && (
-                <details key={"publicados" + month} className="rs-published" open={!service?.report}>
+              (reports.length > 0 || !summary) && (
+                <details key={"publicados" + month} className="rs-published" open={!summary}>
                   <summary>Relatórios publicados para o cliente{reports.length ? ` (${reports.length})` : ""}</summary>
                   <ProjectResultsPanel
                     results={reports}

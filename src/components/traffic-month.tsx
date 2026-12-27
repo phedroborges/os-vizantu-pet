@@ -41,12 +41,10 @@ const Facts = ({ items }: { items: Fact[] }) => (
 
 export function TrafficMonth({
   month,
-  short,
   manageCovers,
 }: {
   manageCovers?: boolean;
   month: Month;
-  /** No Relatório vão só os números principais. */ short?: boolean;
 }) {
   const { total, buyers } = month;
   const [noSales, noFresh, noFollowers] = [hides(month, "compradores"), hides(month, "novos"), hides(month, "seguidores")];
@@ -137,7 +135,7 @@ export function TrafficMonth({
   ];
   return (
     <section className="pc-report pc-service tr-month">
-      <h2>{short ? "Tráfego do mês" : month.source}</h2>
+      <h2>{month.source}</h2>
       <p className="pc-muted pc-span">{month.days}{month.readAt ? ` · Atualizado em ${formatDateTime(month.readAt)}` : ""}</p>
       <div className="pc-metrics">
         {metrics.map((item, i) => item.hidden ? null : (
@@ -156,35 +154,31 @@ export function TrafficMonth({
         <Funnel month={month} />
         <Money month={month} />
         <Channels month={month} />
-        {!short && (
-          <>
-            <Stage month={month} stage="topo" />
-            <Stage month={month} stage="fundo" />
-            {engagement.some(([, value]) => value > 0) && (
-              <article>
-                <h3>Engajamento</h3>
-                <p>
-                  {number(total.engagement)} interações com os anúncios. A Meta soma aqui também os vídeos vistos e os cliques.
-                </p>
-                <Facts items={engagement.map(([label, value]) => ({ label, value: number(value) }))} />
-              </article>
-            )}
-            <Ages ages={month.ages} />
-            <Evolution
-              title="Mês a mês"
-              first={noFollowers ? "conversations" : "followers"}
-              points={month.months.map((item) => ({ ...item, ...(noFollowers && { followers: undefined }), short: item.label.slice(0, 3) }))}
-            />
-            <Evolution
-              title="Dia a dia"
-              first="conversations"
-              points={month.daily.map((item) => ({ ...item, ...(noFollowers && { followers: undefined }), label: `Dia ${item.day}`, short: String(item.day) }))}
-            />
-            <Ads month={month} manageCovers={manageCovers} />
-          </>
+        <Stage month={month} stage="topo" />
+        <Stage month={month} stage="fundo" />
+        {engagement.some(([, value]) => value > 0) && (
+          <article>
+            <h3>Engajamento</h3>
+            <p>
+              {number(total.engagement)} interações com os anúncios. A Meta soma aqui também os vídeos vistos e os cliques.
+            </p>
+            <Facts items={engagement.map(([label, value]) => ({ label, value: number(value) }))} />
+          </article>
         )}
+        <Ages ages={month.ages} />
+        <Evolution
+          title="Mês a mês"
+          first={noFollowers ? "conversations" : "followers"}
+          points={month.months.map((item) => ({ ...item, ...(noFollowers && { followers: undefined }), short: item.label.slice(0, 3) }))}
+        />
+        <Evolution
+          title="Dia a dia"
+          first="conversations"
+          points={month.daily.map((item) => ({ ...item, ...(noFollowers && { followers: undefined }), label: `Dia ${item.day}`, short: String(item.day) }))}
+        />
+        <Ads month={month} manageCovers={manageCovers} />
       </div>
-      {!short && month.notes.length > 0 && (
+      {month.notes.length > 0 && (
         <details>
           <summary>Como a conta é feita</summary>
           {month.notes.map((note) => (

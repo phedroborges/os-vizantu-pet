@@ -272,6 +272,7 @@ export function buildResultsPdf(input: {
           );
         text(metric.value, x + 4, y + 14.5, metric.value.length > 16 ? 9.5 : 12, true);
         if (metric.delta) text(metric.delta, x + width - 4, y + 14.5, 7.5, true, trendColor(metric), "right");
+        if (metric.detail) text(metric.detail, x + 4, y + 18.8, fit(metric.detail, width - 8, 7, false), false, C.muted);
       });
       y += 24;
     }
@@ -335,9 +336,12 @@ export function buildResultsPdf(input: {
     let left = LEFT;
     let galleryEnd = 0;
     if (covers.length) {
-      const cols = Math.min(3, Math.ceil(covers.length / 2));
+      // Até três linhas, as capas ficam numa fileira só, na altura da tabela.
+      const short = landscape && data.rows.length <= 3;
+      const cols = short ? covers.length : Math.min(3, Math.ceil(covers.length / 2));
       const tile = 33;
-      const step = 63;
+      const tall = short ? 40 : 49;
+      const step = tall + 14;
       const height = Math.ceil(covers.length / cols) * step;
       ensure(height);
       galleryEnd = y + height;
@@ -345,12 +349,12 @@ export function buildResultsPdf(input: {
       covers.forEach(({ image, name }, i) => {
         const cx = LEFT + (i % cols + 0.5) * tile;
         const top = y + Math.floor(i / cols) * step;
-        const scale = Math.min((tile - 3) / image.width, 49 / image.height);
+        const scale = Math.min((tile - 3) / image.width, tall / image.height);
         const w = image.width * scale, h = image.height * scale;
         pdf.addImage(image.data, image.data.startsWith("data:image/png") ? "PNG" : "JPEG",
-          cx - w / 2, top + (49 - h) / 2, w, h, undefined, "FAST");
+          cx - w / 2, top + (tall - h) / 2, w, h, undefined, "FAST");
         wrap(name, tile - 2, 7.2, true).slice(0, 2).forEach((line, n) =>
-          text(line, cx, top + 53 + n * 3.2, 7.2, true, C.deep, "center"));
+          text(line, cx, top + tall + 4 + n * 3.2, 7.2, true, C.deep, "center"));
       });
       if (!landscape) {
         y = galleryEnd;
@@ -905,8 +909,10 @@ export function buildResultsPdf(input: {
       y += 72;
       continue;
     }
-    const fitsBelow = section.keepWithPrevious && section.bars &&
-      y + 32 + section.bars.items.length * 7.5 <= BOTTOM;
+    const height = section.bars
+      ? 32 + section.bars.items.length * 7.5
+      : 24 + Math.ceil((section.metrics?.length ?? 0) / 3) * 24;
+    const fitsBelow = section.keepWithPrevious && y + height <= BOTTOM;
     if (landscape && !fitsBelow && (index > 0 || y > PAGE_H * 0.55)) page();
     ensure(
       24 +

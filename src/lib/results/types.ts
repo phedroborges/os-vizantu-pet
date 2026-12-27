@@ -13,6 +13,8 @@ export type ResultsMetric = {
   label: string;
   /** Já formatado para leitura: "12.480", "R$ 3.210,00", "4,8%". */
   value: string;
+  /** O que o número quer dizer, em poucas palavras. */
+  detail?: string;
   /** Valor do período de referência, formatado na mesma unidade de value. */
   previous?: string;
   /** Comparação com o período anterior: "+18%", "-3 p.p.". */
@@ -29,6 +31,7 @@ export type AdFunnel = {
 };
 export type ResultsSection = {
   funnel?: AdFunnel;
+  /** Deitado, cada seção abre uma página. Esta continua na anterior se couber. */
   keepWithPrevious?: boolean;
   /** Canal ou assunto: "Instagram", "Meta Ads", "Site". */
   title: string;

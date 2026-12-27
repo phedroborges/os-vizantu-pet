@@ -218,6 +218,7 @@ function Metrics({ items }: { items?: ResultsMetric[] }) {
         <div key={i}>
           <span>{m.label}</span>
           <strong>{m.value}</strong>
+          {m.detail && <small>{m.detail}</small>}
           <div className="pc-line">
             {m.previous && <small>Antes {m.previous}</small>}
             {m.delta && <b data-trend={m.trend}>{m.delta}</b>}

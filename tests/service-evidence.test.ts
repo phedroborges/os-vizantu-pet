@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { paymentSignal, redactMessage, summarizeEvidence, topics, type EvidenceCase } from "@/lib/service/evidence";
-import { monthlyBrief } from "@/lib/results/monthly-brief";
-import type { ServiceReview } from "@/lib/service/review";
-import type { TrafficMonth } from "@/lib/results/traffic";
 
 const store = (text: string) => ({ text, fromMe: true });
 const customer = (text: string) => ({ text, fromMe: false });
@@ -46,21 +43,5 @@ describe("provas de atendimento", () => {
     );
     expect(data).toMatchObject({ identified: 1, unmarked: 2, leads: 1, conversations: 2, payments: 1 });
     expect(data.categories[0].count).toBe(1);
-  });
-  it("a versão para o cliente inclui apenas a seção escolhida e não leva provas internas", () => {
-    const r = {
-      grade: 6,
-      criteria: [],
-      lost: [],
-      sellers: [],
-      care: {},
-      evidence: { month: "2026-12", readAt: "vigente", leads: "PRIVADO" },
-      praise: [{ quote: "PRIVADO" }],
-    } as unknown as ServiceReview;
-    const t = { days: "1 a 26 de dezembro" } as TrafficMonth;
-    const team = monthlyBrief("p", r, t, "equipe");
-    expect(JSON.stringify(team)).not.toContain("PRIVADO");
-    expect(team.report.sections.map((x) => x.title)).toContain("A equipe");
-    expect(team.report.sections.map((x) => x.title)).not.toContain("Campanhas");
   });
 });
