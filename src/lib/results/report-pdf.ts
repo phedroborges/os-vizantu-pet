@@ -289,6 +289,12 @@ export function buildResultsPdf(input: {
       text(chart.title, LEFT, y + 3, 8, true, C.muted);
       y += 7;
     }
+    // O valor pode ser uma frase ("223 · 73% compraram"): a barra cede espaço.
+    pdf.setFont("VizantuPDF", "bold").setFontSize(8.5);
+    const track = Math.min(
+      84 + EXTRA,
+      RIGHT - 82 - 4 - Math.max(...items.map((item) => pdf.getTextWidth(item.display ?? String(item.value)))),
+    );
     for (const item of items) {
       ensure(8);
       text(
@@ -300,47 +306,92 @@ export function buildResultsPdf(input: {
         item.highlight ? C.strong : C.text,
       );
       pdf.setFillColor(C.bg);
-      pdf.roundedRect(82, y + 0.5, 84 + EXTRA, 4.5, 2, 2, "F");
+      pdf.roundedRect(82, y + 0.5, track, 4.5, 2, 2, "F");
       // Numa comparação, só a barra do cliente fica na cor da marca.
       const compared = items.some((entry) => entry.highlight);
       pdf.setFillColor(compared && !item.highlight ? C.gray : C.brand);
-      if (item.value > 0) pdf.roundedRect(82, y + 0.5, (item.value / maximum) * (84 + EXTRA), 4.5, 2, 2, "F");
+      if (item.value > 0) pdf.roundedRect(82, y + 0.5, (item.value / maximum) * track, 4.5, 2, 2, "F");
       text(item.display ?? String(item.value), RIGHT, y + 4, 8.5, true, item.highlight ? C.strong : C.text, "right");
       y += 7.5;
     }
     y += 3;
   };
 
-  const table = (data: NonNullable<ResultsSection["table"]>) => {
+  const table = (data: NonNullable<ResultsSection["table"]>): void => {
     const columns = data.columns.length;
     if (!columns) return;
+    const covers = (data.previews ?? []).flatMap((item, i) => {
+      const image = images[item?.poster || item?.video || ""];
+      return image && data.rows[i] ? [{ image, name: item?.title || data.rows[i][0], i }] : [];
+    });
+    // Cada bloco mantém as capas ao lado dos respectivos números.
+    if (covers.length > 6 || (covers.length && data.rows.length > 16)) {
+      const cut = Math.min(covers[6]?.i ?? 16, 16);
+      table({ ...data, rows: data.rows.slice(0, cut), previews: data.previews?.slice(0, cut) });
+      page();
+      table({ ...data, rows: data.rows.slice(cut), previews: data.previews?.slice(cut) });
+      return;
+    }
+    let left = LEFT;
+    let galleryEnd = 0;
+    if (covers.length) {
+      const cols = Math.min(3, Math.ceil(covers.length / 2));
+      const tile = 33;
+      const step = 63;
+      const height = Math.ceil(covers.length / cols) * step;
+      ensure(height);
+      galleryEnd = y + height;
+      left += cols * tile + 5;
+      covers.forEach(({ image, name }, i) => {
+        const cx = LEFT + (i % cols + 0.5) * tile;
+        const top = y + Math.floor(i / cols) * step;
+        const scale = Math.min((tile - 3) / image.width, 49 / image.height);
+        const w = image.width * scale, h = image.height * scale;
+        pdf.addImage(image.data, image.data.startsWith("data:image/png") ? "PNG" : "JPEG",
+          cx - w / 2, top + (49 - h) / 2, w, h, undefined, "FAST");
+        wrap(name, tile - 2, 7.2, true).slice(0, 2).forEach((line, n) =>
+          text(line, cx, top + 53 + n * 3.2, 7.2, true, C.deep, "center"));
+      });
+      if (!landscape) {
+        y = galleryEnd;
+        galleryEnd = 0;
+        left = LEFT;
+      }
+    }
+    const width = RIGHT - left;
     // A primeira coluna costuma ser o nome (campanha, post): fica mais larga.
-    const first = columns > 1 ? WIDTH * 0.4 : WIDTH;
-    const rest = columns > 1 ? (WIDTH - first) / (columns - 1) : 0;
+    const first = columns > 1 ? width * 0.4 : width;
+    const rest = columns > 1 ? (width - first) / (columns - 1) : 0;
     // Coluna de número alinha à direita; coluna de texto, à esquerda.
     const numeric = data.columns.map(
       (_, index) =>
         index > 0 && data.rows.filter((cells) => /\d/.test(String(cells[index] ?? ""))).length * 2 > data.rows.length,
     );
+    const description = columns === 3 && numeric[1] && !numeric[2] && landscape;
+    const sizes = description ? [width * 0.34, width * 0.12, width * 0.54] : data.columns.map((_, i) => i ? rest : first);
     const x = (index: number) =>
-      index === 0 ? LEFT + 3 : numeric[index] ? LEFT + first + rest * index - 3 : LEFT + first + rest * (index - 1) + 3;
+      left + sizes.slice(0, index).reduce((sum, w) => sum + w, 0) + (numeric[index] ? sizes[index] - 3 : 3);
     const row = (cells: string[], headerRow: boolean) => {
       const size = headerRow ? 6.8 : 8.5;
       // Texto comprido quebra em linhas em vez de ser cortado.
       const lines = cells
         .slice(0, columns)
         .map((cell, index) =>
-          wrap(String(cell), (index === 0 ? first : rest) - 6, size, headerRow || index === 0).slice(
+          wrap(String(cell), sizes[index] - 6, size, headerRow || index === 0).slice(
             0,
             headerRow ? 2 : 4,
           ),
         );
       const step = headerRow ? 3.4 : 4.2;
       const height = 7 + (Math.max(...lines.map((cell) => cell.length), 1) - 1) * step;
+      if (!headerRow && y + height + 1 > BOTTOM) {
+        page();
+        row(data.columns.map(column => column.toUpperCase()), true);
+      }
       ensure(height + 1);
       if (headerRow) {
         pdf.setFillColor(C.bg);
-        pdf.rect(LEFT, y, WIDTH, height, "F");
+        pdf.rect(left, y, width, height, "F");
       }
       lines.forEach((cell, index) =>
         cell.forEach((line, rowIndex) =>
@@ -359,7 +410,7 @@ export function buildResultsPdf(input: {
       if (!headerRow) {
         pdf.setDrawColor(C.line);
         pdf.setLineWidth(0.2);
-        pdf.line(LEFT, y, RIGHT, y);
+        pdf.line(left, y, RIGHT, y);
       }
     };
     // O cabeçalho não fica sozinho no fim da página: precisa caber junto com
@@ -370,7 +421,7 @@ export function buildResultsPdf(input: {
       true,
     );
     data.rows.forEach((cells) => row(cells, false));
-    y += 5;
+    y = Math.max(y, galleryEnd) + 5;
   };
 
   // Fluxograma: etapas em caixas da mesma altura, ligadas por setas desenhadas
@@ -854,7 +905,9 @@ export function buildResultsPdf(input: {
       y += 72;
       continue;
     }
-    if (landscape && (index > 0 || y > PAGE_H * 0.55)) page();
+    const fitsBelow = section.keepWithPrevious && section.bars &&
+      y + 32 + section.bars.items.length * 7.5 <= BOTTOM;
+    if (landscape && !fitsBelow && (index > 0 || y > PAGE_H * 0.55)) page();
     ensure(
       24 +
         (section.summary ? 8 : 0) +
@@ -882,6 +935,33 @@ export function buildResultsPdf(input: {
     if (section.metrics?.length) metricGrid(section.metrics);
     if (section.bars) barChart(section.bars);
     if (section.table) table(section.table);
+    if (section.funnel) {
+      ensure(116);
+      const {total, buyers} = section.funnel;
+      const center = LEFT + WIDTH / 2;
+      const stage = (x:number, top:number, w:number, value:number, label:string, bg:string, ink=C.white) => {
+        box(x-w/2,top,w,19,bg);
+        text(value.toLocaleString("pt-BR"),x,top+8.5,16,true,ink,"center");
+        text(label,x,top+15,9,false,ink,"center");
+      };
+      const taper = (x:number, top:number, w:number, end:number,h:number,color:string) => {
+        pdf.setFillColor(color);
+        pdf.lines([[w,0],[(end-w)/2,h],[-end,0]], x-w/2,top,[1,1],"F",true);
+      };
+      const w = WIDTH*0.426, a=center-WIDTH*0.23,b=center+WIDTH*0.23;
+      taper(center,y+15,WIDTH,WIDTH*.84,15,"#e8dcfc");
+      taper(a,y+39,w,w*.61,50,"#f5dce9");
+      taper(b,y+39,w,w*.61,50,"#d2eee3");
+      stage(center,y,WIDTH,total.reach,"Pessoas alcançadas",C.strong);
+      stage(a,y+26,w,total.visits,"Visitas ao perfil","#fceef5","#a52769");
+      stage(a,y+76,w*.65,total.followers,"Novos seguidores","#b22972");
+      stage(b,y+26,w,total.conversations,"Conversas na Meta","#e9f7f0","#137d57");
+      stage(b,y+51,w*.82,buyers.contacts,"Contatos no Tintim","#e9f7f0","#137d57");
+      stage(b,y+76,w*.65,buyers.people,"Compradores","#137d57");
+      if(total.followers && total.visits) text("1 seguidor a cada "+(total.visits/total.followers).toLocaleString("pt-BR",{maximumFractionDigits:1})+" visitas",a,y+103,9,true,C.text,"center");
+      if(buyers.contacts) text(Math.round(buyers.people/buyers.contacts*100)+"% compraram após o clique",b,y+103,9,true,C.text,"center");
+      y+=112;
+    }
     if (section.flows?.length) flows(section.flows);
     if (section.triggers?.length) triggerRows(section.triggers);
     if (section.callouts?.length) cards(section.callouts, "callout");

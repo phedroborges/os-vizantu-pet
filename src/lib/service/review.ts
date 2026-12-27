@@ -11,8 +11,12 @@ export type SellerCard = {
   conversations: number; sales: number; cents: number;
   /** Uma frase sobre a pessoa. */
   about: string;
-  /** Quatro pontos, o que faz bem e o que falta. */
+  /** Seis pontos: três do que faz bem e três do que falta. */
   points: { good: boolean; text: string }[];
+  /** A conta da nota: do que cabia nas conversas da pessoa, quanto ela fez. */
+  done?: { met: number; of: number };
+  /** O que se repete no jeito de escrever, com uma frase real quando ela mostra bem. */
+  style?: { title: string; text: string; quote?: string }[];
 };
 /** Um pedaço de conversa, sem nome de cliente. */
 export type Talk = { title: string; lines: { from: "cliente" | "loja"; text: string }[]; /** No que deu. */ end?: string };
@@ -20,6 +24,7 @@ export type LostReason = { label: string; count: number; /** Um caso real. */ qu
 export type ServiceReview = {
   /** Conversas do mês, todas lidas. */
   read: number;
+  evidence?: import("./evidence").EvidenceSummary;
   /** `priced`: vendas com valor na conversa. `again`: quem comprou mais de uma vez. */
   sales: { count: number; priced: number; cents: number; buyers: number; again: number };
   evaluated: number;

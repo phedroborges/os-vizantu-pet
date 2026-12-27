@@ -1,3 +1,4 @@
+import { firstFrame } from "./ad-frame";
 import { EMOJI, type ResultsImage } from "./report-pdf";
 import type { ResultsReport } from "./types";
 
@@ -47,11 +48,24 @@ export function loadReportEmoji(report: ResultsReport): Record<string, ResultsIm
 /** Carrega as imagens do relatório. A que falhar fica de fora do PDF, e a
  * lista de falhas volta para a tela avisar. */
 export async function loadReportImages(report: ResultsReport): Promise<{ images: Record<string, ResultsImage>; failed: string[] }> {
-  const urls = [...new Set(report.sections.flatMap((section) => (section.images ?? []).map((image) => image.url)))];
+  const sources = new Map<string, {poster?: string; video?: string}>();
+  for (const section of report.sections) {
+    for (const image of section.images ?? []) sources.set(image.url, {poster: image.url});
+    for (const item of section.table?.previews ?? []) {
+      const url = item?.poster || item?.video;
+      if (item && url) sources.set(url, item);
+    }
+  }
   const images: Record<string, ResultsImage> = {};
   const failed: string[] = [];
-  await Promise.all(urls.map(async (url) => {
-    try { images[url] = await loadImage(url); } catch { failed.push(url); }
+  await Promise.all([...sources].map(async ([url, item]) => {
+    if (item.poster) {
+      try { images[url] = await loadImage(item.poster); return; } catch { /* Tenta o vídeo. */ }
+    }
+    try {
+      if (!item.video) throw new Error();
+      images[url] = await loadImage(await firstFrame(item.video));
+    } catch { failed.push(url); }
   }));
   return { images, failed };
 }

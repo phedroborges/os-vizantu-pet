@@ -141,7 +141,7 @@ function Workspace(props: Props) {
       resultsView={resultsView}
       service={state}
       traffic={real?.traffic}
-      resultsNotice={real && `Dados reais da ${real.name}, só neste computador. A IA leu todas as ${real.review.read} conversas do mês.`}
+      resultsNotice={real ? `Dados locais de ${real.name} · Leitura de ${real.review.read} conversas · Atualizado em ${new Date(real.readAt).toLocaleString("pt-BR", {timeZone:"America/Sao_Paulo", dateStyle:"short",timeStyle:"short"})}` : "Demonstração · Dados simulados neste período"}
       previewServiceHours={(hours) => {
         writeDemo((real ? "demo-hours-real-" : "demo-hours-") + id, hours);
         setData((current) => ({ ...current }));

@@ -3,12 +3,13 @@
 // Resultados do cliente, do jeito que são apresentados a ele: o ano, o mês e
 // os três caminhos (Orgânico, Tráfego e Físico).
 
-import { FileText, Megaphone, Sprout, Store } from "lucide-react";
+import { ArrowRight, FileText, Megaphone, Sprout, Store } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { ProjectResultsPanel } from "@/components/project-results-panel";
 import { ProjectServicePanel } from "@/components/project-service-panel";
 import { ServiceMonth } from "@/components/service-review";
+import { monthlyBrief, takeaways } from "@/lib/results/monthly-brief";
 import { TrafficMonth } from "@/components/traffic-month";
 import { VzLoading } from "@/components/vz/loading";
 import { responseError } from "@/lib/request-error";
@@ -25,20 +26,32 @@ const PATHS = [
   { id: "relatorio", label: "Relatório", Icon: FileText },
 ] as const;
 
-type Part = "tudo" | "fisico" | "trafego";
-const PARTS: [Part, string][] = [["tudo", "Tudo junto"], ["fisico", "Só o Físico"], ["trafego", "Só o Tráfego"]];
-
 function Unlinked({ channels }: { channels: string[] }) {
   return (
     <ul className="rs-channels">
       {channels.map((name) => (
-        <li key={name}><b>{name}</b><span>Conta ainda não ligada</span></li>
+        <li key={name}>
+          <b>{name}</b>
+          <span>Conta ainda não ligada</span>
+        </li>
       ))}
     </ul>
   );
 }
 
-export function ProjectResultsView({ projectId, projectName, view, today, service, traffic, notice, canSeeService, canShare, previewResults, previewHours }: {
+export function ProjectResultsView({
+  projectId,
+  projectName,
+  view,
+  today,
+  service,
+  traffic,
+  notice,
+  canSeeService,
+  canShare,
+  previewResults,
+  previewHours,
+}: {
   projectId: string;
   projectName: string;
   view: ResultsView;
@@ -58,7 +71,6 @@ export function ProjectResultsView({ projectId, projectName, view, today, servic
   const [pending, start] = useTransition();
   const [results, setResults] = useState<ProjectResult[] | null>(previewResults ?? null);
   const [problem, setProblem] = useState("");
-  const [part, setPart] = useState<Part>("tudo");
   useEffect(() => {
     if (previewResults) return;
     let alive = true;
@@ -72,30 +84,48 @@ export function ProjectResultsView({ projectId, projectName, view, today, servic
       setResults([]);
       setProblem(error instanceof Error && error.message ? error.message : "Não foi possível abrir os relatórios.");
     });
-    return () => { alive = false; };
+    return () => {
+      alive = false;
+    };
   }, [projectId, previewResults]);
 
   const free = !view.chosen && !view.path && !service;
   if (free && !results) return <VzLoading label="Carregando os resultados…" />;
   const published = (results ?? []).map((result) => ({ result, month: reportMonth(result) }));
-  const newest = published.map((item) => item.month).sort().at(-1);
+  const newest = published
+    .map((item) => item.month)
+    .sort()
+    .at(-1);
   // Sem atendimento para mostrar, abre no último relatório publicado.
   const month = free && newest ? newest : view.month;
   const reports = published.filter((item) => item.month === month).map((item) => item.result);
   const path: ResultsPath = view.path ?? (service ? "fisico" : reports.length ? "relatorio" : "organico");
+  const review = canSeeService && service?.review;
+  const brief =
+    previewResults && review && review.evidence && traffic && month === review.evidence.month
+      ? monthlyBrief(projectId, review, traffic, "tudo")
+      : undefined;
   const current = today.slice(0, 7);
   const year = month.slice(0, 4);
   const firstYear = Math.min(2026, Number(year), ...published.map((item) => Number(item.month.slice(0, 4))));
   const lastYear = Math.max(Number(current.slice(0, 4)), Number(year));
   const years = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => String(firstYear + i));
-  const go = (to: string, by: ResultsPath) => start(() => router.push(`${address}?aba=resultados&mes=${to}&caminho=${by}`, { scroll: false }));
+  const go = (to: string, by: ResultsPath) =>
+    start(() => router.push(`${address}?aba=resultados&mes=${to}&caminho=${by}`, { scroll: false }));
 
   return (
     <div className="rs-view" aria-busy={pending}>
       <div className="rs-when">
         <div className="rs-years" role="group" aria-label="Ano">
           {years.map((item) => (
-            <button key={item} type="button" aria-pressed={item === year} onClick={() => go([`${item}-${month.slice(5)}`, current].sort()[0], path)}>{item}</button>
+            <button
+              key={item}
+              type="button"
+              aria-pressed={item === year}
+              onClick={() => go([`${item}-${month.slice(5)}`, current].sort()[0], path)}
+            >
+              {item}
+            </button>
           ))}
         </div>
         <div className="rs-months" role="group" aria-label="Mês">
@@ -103,8 +133,17 @@ export function ProjectResultsView({ projectId, projectName, view, today, servic
             const id = `${year}-${String(i + 1).padStart(2, "0")}`;
             const filled = published.some((item) => item.month === id);
             return (
-              <button key={id} type="button" aria-pressed={id === month} aria-label={name + (filled ? ", com relatório" : "")} title={filled ? "Tem relatório publicado" : undefined} disabled={id > current && !filled} onClick={() => go(id, path)}>
-                {name.slice(0, 3)}{filled && <i />}
+              <button
+                key={id}
+                type="button"
+                aria-pressed={id === month}
+                aria-label={name + (filled ? ", com relatório" : "")}
+                title={filled ? "Tem relatório publicado" : undefined}
+                disabled={id > current && !filled}
+                onClick={() => go(id, path)}
+              >
+                {name.slice(0, 3)}
+                {filled && <i />}
               </button>
             );
           })}
@@ -112,41 +151,100 @@ export function ProjectResultsView({ projectId, projectName, view, today, servic
       </div>
       <nav className="os-tabs rs-paths" aria-label={`Resultados de ${monthLabel(month)}`}>
         {PATHS.map(({ id, label, Icon }) => (
-          <button key={id} type="button" aria-current={id === path ? "page" : undefined} onClick={() => go(month, id)}><Icon size={16} />{label}</button>
+          <button key={id} type="button" aria-current={id === path ? "page" : undefined} onClick={() => go(month, id)}>
+            <Icon size={16} />
+            {label}
+          </button>
         ))}
       </nav>
-      {problem && <p className="pc-danger" role="alert">{problem}</p>}
+      {problem && (
+        <p className="pc-danger" role="alert">
+          {problem}
+        </p>
+      )}
       <div className="rs-body">
         {notice && <p className="rs-notice">{notice}</p>}
         {path === "organico" && <Unlinked channels={["Instagram", "Facebook", "TikTok"]} />}
         {path === "trafego" && (
           <>
-            {traffic && <TrafficMonth month={traffic} />}
+            {traffic && <TrafficMonth month={traffic} manageCovers={!!previewResults && canShare} />}
             <Unlinked channels={traffic ? ["Google Ads"] : ["Meta Ads", "Google Ads"]} />
           </>
         )}
         {path === "fisico" && (
           <>
+            {canSeeService &&
+              (service ? (
+                <>
+                  <ProjectServicePanel {...service} projectId={projectId} previewHours={previewHours} />
+                  {service.report && service.review && <ServiceMonth key={month} report={service.report} review={service.review} />}
+                </>
+              ) : (
+                <p className="pc-muted">
+                  Este cliente ainda não tem o WhatsApp ligado no Tintim, por isso o atendimento não aparece.
+                </p>
+              ))}
             <Unlinked channels={["Google Meu Negócio"]} />
-            {canSeeService && (service
-              ? <ProjectServicePanel {...service} projectId={projectId} previewHours={previewHours} />
-              : <p className="pc-muted">Este cliente ainda não tem o WhatsApp ligado no Tintim, por isso o atendimento não aparece.</p>)}
           </>
         )}
         {path === "relatorio" && (
           <>
-            {service?.report && traffic && (
-              <div className="os-segment rs-part" role="group" aria-label="O que entra no relatório">
-                {PARTS.map(([id, label]) => <button key={id} type="button" aria-pressed={id === part} onClick={() => setPart(id)}>{label}</button>)}
+            {traffic && review && (
+              <div className="ev-brief">
+                {brief && (
+                  <ProjectResultsPanel
+                    key={brief.id}
+                    actionsOnly
+                    preview
+                    canShare={canShare}
+                    projectId={projectId}
+                    projectName={projectName}
+                    results={[brief]}
+                  />
+                )}
+                <div className="ev-takeaways">
+                  {takeaways(review, traffic, "tudo").map((item) => (
+                    <div key={item.title}>
+                      <b>{item.title}</b>
+                      <p>{item.text}</p>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
-            {service?.report && (part !== "trafego" || !traffic) && <ServiceMonth key={month} report={service.report} review={service.review} />}
-            {traffic && (part !== "fisico" || !service?.report) && <TrafficMonth month={traffic} short={part === "tudo"} />}
-            {!results ? <VzLoading label="Carregando os relatórios…" /> : (reports.length > 0 || !service?.report) && (
-              <details key={"publicados" + month} className="rs-published" open={!service?.report}>
-                <summary>Relatórios publicados para o cliente{reports.length ? ` (${reports.length})` : ""}</summary>
-                <ProjectResultsPanel results={reports} preview={!!previewResults} canShare={canShare} projectId={projectId} projectName={projectName} />
-              </details>
+            {canSeeService && service?.report && (
+              <>
+                <ServiceMonth short key={month} report={service.report} review={service.review} />
+                <button type="button" className="rs-detail" onClick={() => go(month, "fisico")}>
+                  Ver o atendimento completo em Físico
+                  <ArrowRight size={16} />
+                </button>
+              </>
+            )}
+            {traffic && (
+              <>
+                <TrafficMonth month={traffic} short />
+                <button type="button" className="rs-detail" onClick={() => go(month, "trafego")}>
+                  Ver o tráfego completo
+                  <ArrowRight size={16} />
+                </button>
+              </>
+            )}
+            {!results ? (
+              <VzLoading label="Carregando os relatórios…" />
+            ) : (
+              (reports.length > 0 || !service?.report) && (
+                <details key={"publicados" + month} className="rs-published" open={!service?.report}>
+                  <summary>Relatórios publicados para o cliente{reports.length ? ` (${reports.length})` : ""}</summary>
+                  <ProjectResultsPanel
+                    results={reports}
+                    preview={!!previewResults}
+                    canShare={canShare}
+                    projectId={projectId}
+                    projectName={projectName}
+                  />
+                </details>
+              )
             )}
           </>
         )}

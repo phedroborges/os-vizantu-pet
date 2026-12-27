@@ -186,7 +186,7 @@ export function AdminShell({
             );
           })}
         </nav>
-        {preview && <small className="os-preview">Prévia local · Dados simulados</small>}
+        {preview && <small className="os-preview">Prévia local · {active === "projetos" ? "Projetos" : "Dados simulados"}</small>}
         <div className="admin-user">
           <Link
             className="admin-user-link"
@@ -222,7 +222,7 @@ export function AdminShell({
             <Logo className="admin-mobile-logo" height={20} />
             <b>OS</b>
           </span>
-          {preview ? <small className="os-mobile-preview">Dados simulados</small> : <span style={{ width: 38 }} />}
+          {preview ? <small className="os-mobile-preview">{active === "projetos" ? "Prévia local" : "Dados simulados"}</small> : <span style={{ width: 38 }} />}
         </header>
         {children}
       </div>

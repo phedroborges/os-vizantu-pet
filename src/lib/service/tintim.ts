@@ -13,7 +13,7 @@ import { buildReport, type ServiceClient, type ServiceContact } from "./report";
 const API = "https://s.tintim.app/api/v2";
 const BUCKET = "atendimento";
 /** Mudou a conta em analysis.ts? Aumente: as conversas são lidas de novo. */
-const RULES = 2;
+const RULES = 3;
 const EVERY = 30 * 60_000;
 /** O Tintim aceita 600 pedidos por minuto, somando tudo que usa o mesmo usuário. */
 const PACE = 140;

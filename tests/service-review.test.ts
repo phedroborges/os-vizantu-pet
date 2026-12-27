@@ -41,7 +41,9 @@ it("mostra o feito e o não feito, e ninguém precisa confirmar venda", () => {
   expect(html).toContain("12 conversas ficaram sem avaliar por falta de contexto");
   expect(html).toContain('aria-label="3,5 de 5 estrelas"');
   expect(html.indexOf("Ana")).toBeLessThan(html.indexOf("Sem apresentação"));
-  expect(html).not.toContain("<button");
+  expect(html).not.toContain('<button class="ev-open"');
+  expect(html).toContain("Como a nota é feita");
+  expect(html).toContain("Como é a conta de ");
 });
 it("mês sem atendimento não inventa leitura de exemplo", () => {
   expect(demoReview(report)).toBeUndefined();

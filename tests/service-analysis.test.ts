@@ -80,6 +80,13 @@ describe("vendedor e venda", () => {
     for (const text of ["Vou te mandar as fotos", "Posso mandar?", "Está separadinho o troco", "Já já ele responde"]) expect(sale(text).sold, text).toBe(false);
     expect(sale("Obrigada pela preferência!", true).unmarkedSale).toBe(false);
   });
+  it("forma de pagamento enviada é venda, menos se o cliente desistir ou for conta antiga", () => {
+    const sale = (...texts: ["C" | "L", string, string][]) => read([talk("a", ["C", "23T13:00", "Quero uma ração"], ...texts)])[0].sold;
+    expect(sale(["L", "23T13:01", "Segue a chave Pix"])).toBe(true);
+    expect(sale(["L", "23T13:01", "Segue a chave Pix"], ["C", "23T13:05", "Pode deixar, desisti"])).toBe(false);
+    expect(sale(["L", "23T13:01", "Segue a chave Pix da notinha"])).toBe(false);
+    expect(sale(["C", "23T13:01", "Aceita Pix ou cartão?"])).toBe(false);
+  });
   it("reação a status e conversa puxada pela loja não entram na nota", () => {
     const report = summarize(read([
       talk("a", ["C", "23T13:00", "Tem ração?"]),

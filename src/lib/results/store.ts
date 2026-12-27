@@ -1,3 +1,5 @@
+import { prepareAdTables, previewsOf } from "./ad-media";
+import { metaCovers } from "./meta-cover";
 import { getSupabase } from "../supabase-client";
 import type { ProjectResult, ResultsReport } from "./types";
 
@@ -11,16 +13,23 @@ export async function listProjectResults(projectId: string): Promise<ProjectResu
     .eq("project_id", projectId)
     .order("created_at", { ascending: false });
   if (error) throw new Error(error.message);
-  return (data as Row[]).map((row) => ({
-    id: row.id,
-    projectId: row.project_id,
-    title: row.title,
-    report: row.report,
-    createdAt: row.created_at,
-  }));
+  return withCovers(
+    projectId,
+    (data as Row[]).map((row) => ({
+      id: row.id,
+      projectId: row.project_id,
+      title: row.title,
+      report: row.report,
+      createdAt: row.created_at,
+    })),
+  );
 }
 
-export async function findProjectResult(projectId: string, id: string): Promise<ProjectResult | null> {
+export async function findProjectResult(
+  projectId: string,
+  id: string,
+  fetchCovers = true,
+): Promise<ProjectResult | null> {
   if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id)) return null;
   const { data, error } = await getSupabase()
     .from("project_results")
@@ -29,7 +38,36 @@ export async function findProjectResult(projectId: string, id: string): Promise<
     .eq("id", id)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  return data
-    ? { id: data.id, projectId: data.project_id, title: data.title, report: data.report, createdAt: data.created_at }
-    : null;
+  if (!data) return null;
+  const result: ProjectResult = {
+    id: data.id,
+    projectId: data.project_id,
+    title: data.title,
+    report: data.report,
+    createdAt: data.created_at,
+  };
+  if (fetchCovers) return (await withCovers(projectId, [result]))[0];
+  prepareAdTables(result.report, result.id);
+  return result;
+}
+
+async function withCovers(projectId: string, results: ProjectResult[]) {
+  for (const result of results) prepareAdTables(result.report, result.id);
+  const previews = results.flatMap((r) => previewsOf(r.report));
+  if (!previews.length) return results;
+  const { data, error } = await getSupabase()
+    .from("project_ad_covers")
+    .select("media_key,poster")
+    .eq("project_id", projectId);
+  if (error) return results;
+  const covers = new Map<string, string>(data.map((item) => [item.media_key, item.poster]));
+  const fresh = await metaCovers(previews.flatMap(({ key }) => (key && !covers.has(key) ? [key] : [])));
+  if (fresh.size) {
+    const rows = [...fresh].map(([media_key, poster]) => ({ project_id: projectId, media_key, poster }));
+    // Se não gravar, a capa ainda aparece agora e é buscada de novo na próxima vez.
+    await getSupabase().from("project_ad_covers").upsert(rows);
+    for (const [key, poster] of fresh) covers.set(key, poster);
+  }
+  for (const preview of previews) preview.poster = covers.get(preview.key!) ?? preview.poster;
+  return results;
 }

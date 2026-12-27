@@ -6,6 +6,8 @@
 // app, a partir dos dados de cada canal, e chega pronto. Esta tela mostra o que
 // existe e gera o PDF na hora, com o mesmo código que define o seu desenho.
 
+import { AdPreviews } from "./ad-previews";
+import { FunnelChart } from "./traffic-month";
 import { ProjectSelect } from "./project-choice";
 import { comparison } from "@/lib/results/comparison";
 import type { ResultsSection, ResultsMetric } from "@/lib/results/types";
@@ -21,14 +23,17 @@ export function ProjectResultsPanel({
   canShare = false,
   results,
   preview = false,
+  actionsOnly = false,
 }: {
   canShare?: boolean;
+  actionsOnly?: boolean;
   results: ProjectResult[];
   /** Na prévia, o link é montado aqui, sem o servidor. */
   preview?: boolean;
   projectId: string;
   projectName: string;
 }) {
+  const [saved, setSaved] = useState<Record<string, string>>({});
   const [selected, select] = useState("");
   const [copied, setCopied] = useState("");
   useEffect(() => {
@@ -69,7 +74,13 @@ export function ProjectResultsPanel({
     }
   }
 
-  const result = results.find((r) => r.id === selected) ?? results[0];
+  const original = results.find((r) => r.id === selected) ?? results[0];
+  const result = original && Object.keys(saved).length ? structuredClone(original) : original;
+  if (result && result !== original) {
+    for (const item of result.report.sections.flatMap(s => s.table?.previews ?? [])) {
+      if (item?.key && saved[projectId + ":" + item.key]) item.poster = saved[projectId + ":" + item.key];
+    }
+  }
   if (!result)
     return (
       <Card>
@@ -158,6 +169,7 @@ export function ProjectResultsPanel({
           {message}
         </p>
       )}
+      {!actionsOnly && <>
       <h2>{result.title}</h2>
       {report.previousPeriod && (
         <p className="pc-period">
@@ -170,7 +182,9 @@ export function ProjectResultsPanel({
       {report.intro && <p className="pc-intro">{report.intro}</p>}
       <div className="pc-sections">
         {report.sections?.map((section, i) => (
-          <ReportSection key={i} s={section} />
+          <ReportSection key={result.id + "-" + i} s={section}
+            endpoint={canShare && !preview ? "/api/projects/" + projectId + "/results/" + result.id + "/capa" : undefined}
+            onCover={(key, poster) => setSaved(prev => ({ ...prev, [projectId + ":" + key]: poster }))} />
         ))}
       </div>
       {report.nextSteps?.length ? (
@@ -191,6 +205,7 @@ export function ProjectResultsPanel({
           ))}
         </details>
       ) : null}
+      </>}
     </section>
   );
 }
@@ -215,11 +230,13 @@ function Metrics({ items }: { items?: ResultsMetric[] }) {
     </div>
   );
 }
-function ReportSection({ s }: { s: ResultsSection }) {
+type CoverOptions = { endpoint?: string; onCover: (key: string, poster: string) => void };
+function ReportSection({ s, ...cover }: { s: ResultsSection } & CoverOptions) {
   const max = Math.max(...(s.bars?.items.map((item) => item.value) || []), 1);
   return (
     <article
       className={
+        s.funnel ||
         s.images ||
         s.table ||
         s.conversations ||
@@ -235,6 +252,7 @@ function ReportSection({ s }: { s: ResultsSection }) {
       <small>{s.eyebrow}</small>
       <h3>{s.title}</h3>
       <Metrics items={s.metrics} />
+      {s.funnel && <div className="tr-month"><FunnelChart {...s.funnel}/></div>}
       {s.bars && (
         <div>
           {s.bars.title}
@@ -296,30 +314,7 @@ function ReportSection({ s }: { s: ResultsSection }) {
           ))}
         </div>
       ) : null}
-      {s.table && (
-        <div style={{ overflowX: "auto" }}>
-          <table>
-            <thead>
-              <tr>
-                {s.table.columns.map((col, i) => (
-                  <th key={i}>{col}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {s.table.rows.map((row, i) => (
-                <tr key={i}>
-                  {row.map((cell, j) => (
-                    <td key={j} data-label={s.table!.columns[j]}>
-                      {cell}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {s.table && <ReportTable {...cover} table={s.table} title={s.title} />}
       {[s.callouts, s.alerts].map((group, index) =>
         group?.map((c, i) => (
           <aside className={index ? "pc-danger" : ""} key={i}>
@@ -372,4 +367,37 @@ export function SharedReport({ projectName, result }: { projectName: string; res
       </main>
     </div>
   );
+}
+
+function ReportTable({ table, title, ...cover }: { table: NonNullable<ResultsSection["table"]>; title: string } & CoverOptions) {
+  const rows = table.rows.map(([name, ...values], i) => ({
+    name,
+    preview: table.previews?.[i],
+    cells: values.map((value, j) => ({ label: table.columns[j + 1], value })),
+  }));
+  return <AdPreviews {...cover} title={title} rows={rows}>{label => (
+
+        <div style={{ overflowX: "auto" }}>
+          <table className={table.previews ? "ad-table" : undefined}>
+            <thead>
+              <tr>
+                {table.columns.map((col, i) => (
+                  <th key={i}>{col}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {table.rows.map((row, i) => (
+                <tr key={i}>
+                  {row.map((cell, j) => (
+                    <td key={j} data-label={table.columns[j]}>
+                      {j === 0 ? label(i) : cell}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+  )}</AdPreviews>;
 }

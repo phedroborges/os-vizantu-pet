@@ -5788,3 +5788,21 @@ details[open] > summary > svg:last-child {
     color: var(--quiet);
   }
 }
+
+/* A largura útil depende do painel e da barra lateral, além da janela. */
+.crm-flow {
+  grid-template-columns: minmax(0, 1fr) clamp(20px, 9%, 180px) minmax(0, 1fr) clamp(20px, 9%, 180px) minmax(0, 1fr);
+}
+.crm-flow .crm-nodes {container-type:inline-size;min-width:0}
+.crm-flow .crm-nodes > * > span:not(.crm-mark) {overflow-wrap:anywhere}
+.crm-flow .crm-nodes b {flex:none;white-space:nowrap}
+@container (max-width:215px) {
+  .crm-flow .crm-nodes > * {padding-inline:8px;gap:6px}
+  .crm-flow .crm-nodes > * > .crm-mark {display:none}
+  .crm-flow .crm-nodes b {font-size:17px}
+}
+@container (max-width:158px) {
+  .crm-flow .crm-nodes > * {flex-direction:column;justify-content:center;text-align:center;gap:3px;font-size:11px;padding:2px}
+  .crm-flow .crm-nodes > * > span:not(.crm-mark) {flex:none}
+  .crm-flow .crm-nodes > * > span > small {display:none}
+}

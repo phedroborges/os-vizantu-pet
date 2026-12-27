@@ -22,7 +22,14 @@ export type ResultsMetric = {
   trend?: ResultsTrend;
 };
 
+export type AdPreview = { key?: string; poster?: string; video?: string; title?: string };
+export type AdFunnel = {
+  total: { reach:number; visits:number; followers:number; conversations:number };
+  buyers: { contacts:number; people:number };
+};
 export type ResultsSection = {
+  funnel?: AdFunnel;
+  keepWithPrevious?: boolean;
   /** Canal ou assunto: "Instagram", "Meta Ads", "Site". */
   title: string;
   /** Linha pequena acima do título: "ORGÂNICO", "MÍDIA PAGA". */
@@ -33,7 +40,7 @@ export type ResultsSection = {
   /** Comparação em barras horizontais: melhores posts, campanhas, públicos.
    * `highlight` marca a barra do cliente quando ele é comparado com outros. */
   bars?: { title?: string; items: { label: string; value: number; display?: string; highlight?: boolean }[] };
-  table?: { columns: string[]; rows: string[][] };
+  table?: { columns: string[]; rows: string[][]; previews?: (AdPreview | null)[] };
   /** Fluxogramas: cada um é uma linha de etapas ligadas por setas, da
    * esquerda para a direita (anúncio > WhatsApp > consulta). A primeira etapa
    * sai na cor da marca. `tag` vai à direita do título, como a verba

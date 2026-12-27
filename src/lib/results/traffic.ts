@@ -1,7 +1,9 @@
 // O mês de anúncios de um cliente: o gasto e o alcance vêm da Meta, as vendas vêm da
 // leitura das conversas de quem clicou no anúncio.
 
-export type AdResult = {
+import type { AdSource } from "./ad-media";
+
+export type AdResult = AdSource & {
   name: string; spent: number; conversations: number;
   sales: number; /** Quantas dessas vendas têm valor na conversa. */ priced: number; cents: number;
 };
@@ -10,12 +12,13 @@ export type TrafficMonth = {
   source: string; days: string;
   /** Totais do mês na conta. `views`: vídeo visto por 3 segundos. `finished`: visto até o fim ou por 15 segundos. */
   total: TrafficNumbers & { impressions: number; clicks: number; finished: number; visits: number; comments: number; shares: number; saves: number; engagement: number };
-  channels: (TrafficNumbers & { id: "instagram" | "facebook" | "whatsapp"; name: string })[];
+  /** `sales`: só as vendas em que dá para saber o canal. As outras de `buyers` ficam numa frase embaixo. */
+  channels: (TrafficNumbers & { id: "instagram" | "facebook" | "whatsapp"; name: string; sales?: { count: number; priced: number; cents: number } })[];
   campaigns: { name: string; active: boolean; /** topo leva para o perfil, fundo leva para o WhatsApp. */ stage: "topo" | "fundo"; spent: number; reach: number; views: number; visits: number; followers: number; conversations: number }[];
   /** Anúncios que levam para o WhatsApp. */
   ads: AdResult[];
   /** Anúncios que levam para o perfil: trazem seguidor, não conversa. */
-  profile: { name: string; spent: number; visits: number; followers: number }[];
+  profile: (AdSource & { name: string; spent: number; visits: number; followers: number })[];
   /** Meses em ordem. `partial`: ainda não acabou. */
   months: (TrafficNumbers & { label: string; partial?: boolean })[];
   daily: { day: number; spent: number; views: number; followers: number; conversations: number }[];

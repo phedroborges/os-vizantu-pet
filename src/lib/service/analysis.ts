@@ -21,7 +21,7 @@ export type Attendance = {
   waits: (number | null)[];
   /** Do primeiro contato do cliente à última mensagem da equipe, em minutos de loja aberta. */
   duration: number | null;
-  /** A loja separou ou mandou o pedido, ou agradeceu a preferência. */
+  /** A loja separou ou mandou o pedido, agradeceu a preferência ou mandou a forma de pagamento. */
   sold: boolean;
   /** Vendeu na conversa, mas o contato não está como compra no Tintim. */
   unmarkedSale: boolean;
@@ -95,7 +95,7 @@ export const isAutomatic = (message: ServiceMessage, previous?: ServiceMessage) 
 const isEmoji = (text: string) => text === "stickerMessage" || !/[\p{L}\p{N}?]/u.test(text);
 /** Conversa fiada que termina em risada também não pede resposta. */
 const isLaugh = (text: string) => !text.includes("?") && /k{3,}\s*$/i.test(text);
-const ACK = /^((ok|ta bom|certinho)?,? ?(muito |mto |muiiiito )?obrigad[oa]( sra)?|ok|okay|certinho( entao)?|(entao )?blz( entao)?|beleza|sim+|isso|certo|ta|(ta|tudo|esta) (bom|bem|certo)( entao)?|da certo|entendi|tranquilo|aguardo|de ?nada|dinada|eu que agradeco|amem|combinado|k{3,}|vou ver aqui)[\s.!]*$/;
+const ACK = /^((ok|ta bom|certinho)?,? ?(muito |mto |muiiiito )?obrigad[oa]( sra)?|ok|okay|certinho( entao)?|(entao )?blz( entao)?|beleza|sim+|isso|certo|ta|(ta|tudo|esta) (bom|bem|certo)( entao)?|da certo|entendi|tranquilo|aguardo|disponha|de ?nada|dinada|eu que agradeco|amem|combinado|k{3,}|vou ver aqui)[\s.!]*$/;
 /** "Ok", "obrigada" e emoji encerram a conversa: ninguém está esperando resposta. */
 export const isAcknowledgement = (text: string) => isEmoji(text) || isLaugh(text) || ACK.test(plain(text).replace(/[^\p{L}\p{N}\s.,!?]/gu, "").trim());
 
@@ -118,6 +118,9 @@ export function introducedAs(text: string): string | null {
 }
 
 const SOLD = /(obrigad[oa]|agradecemos) (a|pela) preferencia|ja ?ja (chega|(vai )?esta(r|ra)? chegando)|(vou|vamos) (separar|deixar separado|estar mandando|mandar( (la|ai|sua)\b|[.!]?$))|\bseparad[oa]\b|chamar (o entregador|a entrega)/m;
+// Mandou a forma de pagamento: também é venda, se ninguém desistiu nem era conta antiga.
+const PAY = /(chave|link|numero|codigo) (d[oea] |para |pra )?(o )?(pix|pagamento)|pix (e|copia)|\bpix\b.{0,15}\d{6,}|segue (o |a )?(pix|chave|link|comprovante)|qr ?code|forma de pagamento|cartao ou pix|pix ou cartao/;
+const NO = /pode deixar|deixa (pra|para) (la|outr)|nao (precisa|vou querer|quero mais)|vou (ver|pensar)|precisa(r)? mais nao|(depois|dps) eu|notinha|atraso|vence|devendo|acert/;
 const LEADS = /entrega ou retirada|forma de pagamento|posso (estar )?mandar|taxa de entrega|taxinha|ainda hoje|consegue (vir|trazer|buscar)|interesse em mais|tenho outros modelos|temos (varias|outr)|tambem r\$/;
 
 /** Separa a conversa em atendimentos. Cliente que volta outro dia conta de novo. */
@@ -165,7 +168,7 @@ function readAttendance(conversation: ServiceConversation, group: ServiceMessage
   const team = talk.filter((message) => message.fromMe);
   const client = talk.filter((message) => !message.fromMe);
   const said = team.map((message) => plain(message.text)).join("\n");
-  const sold = SOLD.test(said);
+  const sold = SOLD.test(said) || (PAY.test(said) && !NO.test(talk.map((message) => plain(message.text)).join("\n")));
   const first = client[0];
   return {
     conversationId: conversation.id,

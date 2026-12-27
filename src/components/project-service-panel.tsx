@@ -10,6 +10,7 @@ import { useState } from "react";
 import { DashboardControls } from "@/components/os-controls";
 import { FlowMap, Legend, type FlowEnd } from "@/components/flow-map";
 import { ServiceChart } from "@/components/service-chart";
+import { Info } from "@/components/info";
 import { Card, EmptyState } from "@/components/vz";
 import { formatDateTime } from "@/lib/dates";
 import { responseError } from "@/lib/request-error";
@@ -57,12 +58,12 @@ export function ProjectServicePanel({ projectId, report, period, updatedAt, prob
     }
   }
   const known = clients.active + clients.quiet;
-  const read = `${report.period} · ${plural(report.conversations, "conversa lida", "conversas lidas")}`;
+  const read = `${report.period} · ${plural(report.conversations, "conversa incluída", "conversas incluídas")}`;
   const metrics = [
-    { label: "1ª resposta", value: formatWait(summary.firstReply), detail: `Mais lenta: ${formatWait(summary.speed[0].slowest)}` },
-    { label: "Mensagens", value: number(summary.messages), detail: `${number(summary.clientMessages)} do cliente, ${number(summary.messages - summary.clientMessages)} da equipe` },
-    { label: "Atendimentos", value: number(summary.attendances), detail: `${summary.introduced} com o vendedor se apresentando` },
-    { label: sale === "conversa" ? "Vendas na conversa" : "Compras marcadas", value: number(summary.sold), detail: `${percent(summary.sold, summary.attendances)} dos atendimentos` },
+    { label: "1ª resposta", value: formatWait(summary.firstReply), detail: `Mais lenta: ${formatWait(summary.speed[0].slowest)}`, how: { text: "Espera do cliente até a primeira resposta, só com a loja aberta. É o valor do meio: metade esperou menos e metade esperou mais." } },
+    { label: "Mensagens", value: number(summary.messages), detail: `${number(summary.clientMessages)} do cliente, ${number(summary.messages - summary.clientMessages)} da equipe`, how: { text: "Todas as mensagens dos atendimentos do período. A resposta automática fica fora.", sum: `${number(summary.clientMessages)} + ${number(summary.messages - summary.clientMessages)} = ${number(summary.messages)}` } },
+    { label: "Atendimentos", value: number(summary.attendances), detail: `${summary.introduced} com o vendedor se apresentando`, how: { text: "Cada vez que o cliente chama conta um atendimento. Se ele volta outro dia, conta de novo.", sum: `${number(summary.introduced)} ÷ ${number(summary.attendances)} = ${percent(summary.introduced, summary.attendances)} com nome` } },
+    { label: sale === "conversa" ? "Vendas na conversa" : "Compras marcadas", value: number(summary.sold), detail: `${percent(summary.sold, summary.attendances)} dos atendimentos`, how: { text: sale === "conversa" ? "Atendimentos em que a loja separou ou mandou o pedido, agradeceu a preferência ou enviou a forma de pagamento sem o cliente desistir." : "Contatos marcados como compra no Tintim. Venda que ninguém marcou não aparece.", sum: `${number(summary.sold)} ÷ ${number(summary.attendances)} = ${percent(summary.sold, summary.attendances)}` } },
   ];
   const pending = [
     summary.unanswered && `${plural(summary.unanswered, "cliente falou por último e pode ter ficado", "clientes falaram por último e podem ter ficado")} sem resposta`,
@@ -74,7 +75,7 @@ export function ProjectServicePanel({ projectId, report, period, updatedAt, prob
         <h2>Atendimento no WhatsApp</h2>
         {period && <DashboardControls projects={[]} period={period} />}
       </header>
-      <p className="pc-muted pc-span">{read}{updatedAt ? ` · atualizado em ${formatDateTime(updatedAt)}` : ""}</p>
+      <p className="pc-muted pc-span">{read}{report.others > 0 && <> · {report.others} contatos excluídos da análise</>}{updatedAt ? ` · atualizado em ${formatDateTime(updatedAt)}` : ""}</p>
       {report.reading > 0 && <p className="pc-span pc-reading-on" role="status">Ainda lendo {plural(report.reading, "conversa", "conversas")} deste período no Tintim. Os números se completam sozinhos em alguns minutos.</p>}
       <div className="pc-open">
         <Clock size={17} />
@@ -85,7 +86,7 @@ export function ProjectServicePanel({ projectId, report, period, updatedAt, prob
       <div className="pc-metrics">
         {metrics.map((item) => (
           <div key={item.label}>
-            <span>{item.label}</span>
+            <span>{item.label}<Info label={item.label} how={item.how} /></span>
             <strong>{item.value}</strong>
             <small>{item.detail}</small>
           </div>
@@ -165,7 +166,7 @@ export function ProjectServicePanel({ projectId, report, period, updatedAt, prob
         <summary>Como a conta é feita</summary>
         <p>O tempo conta só no horário de atendimento ({describeHours(report.hours)}) e mostra o valor do meio, para um caso isolado não distorcer. Fica fora o que a equipe respondeu com a loja fechada, e também a resposta automática.</p>
         <p>O vendedor é quem escreve o próprio nome na conversa (“Meu nome é…”). Sem isso, o atendimento cai em “Sem apresentação”.</p>
-        <p>“Puxou a venda” é quem ofereceu outra opção ou perguntou de entrega, retirada ou pagamento. {sale === "conversa" ? "“Vendeu” é o atendimento em que a equipe separou ou mandou o pedido, ou agradeceu a preferência." : "“Vendeu” é o contato marcado como compra no Tintim. Venda que ninguém marcou não aparece."}</p>
+        <p>“Puxou a venda” é quem ofereceu outra opção ou perguntou de entrega, retirada ou pagamento. {sale === "conversa" ? "“Vendeu” é o atendimento em que a equipe separou ou mandou o pedido, agradeceu a preferência ou enviou a forma de pagamento sem o cliente desistir." : "“Vendeu” é o contato marcado como compra no Tintim. Venda que ninguém marcou não aparece."}</p>
         <p>A conversão e o ticket médio olham só as conversas novas do período. No mapa de canais, comprou quem está marcado como compra no Tintim{sale === "conversa" ? " ou fechou na conversa" : ""}. “Em conversa” é quem foi atendido e ainda não comprou.</p>
         <p>Ficam fora dos atendimentos: {report.others > 0 && <>{plural(report.others, "contato que não é cliente", "contatos que não são clientes")} (entregador, fornecedor, golpe), </>}{plural(summary.reactions, "reação a status", "reações a status")} e {plural(summary.outbound, "conversa que a equipe puxou", "conversas que a equipe puxou")}. Áudio e foto contam no tempo, mas o conteúdo não é lido.</p>
       </details>

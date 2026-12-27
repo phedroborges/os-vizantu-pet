@@ -23,14 +23,14 @@ export function rates(list: Flow[]) {
 const share = (part: number) => `${(part * 100).toLocaleString("pt-BR", { maximumFractionDigits: part && part < 0.1 ? 1 : 0 })}%`;
 const total = (list: Flow[]) => list.reduce((sum, flow) => sum + flow.count, 0);
 const GAP = 12;
-const LEAST = 48;
+const LEAST = 70;
 
 /** `showLeads` abre a lista do CRM. Sem ela, o mapa só destaca o caminho de cada canal. */
 export function FlowMap({ list, focus, setFocus, showLeads, ends: known = ENDS, unit: [one, many] = ["lead", "leads"] }: { list: Flow[]; focus: string; setFocus: (id: string) => void; showLeads?: (patch: { channels?: string[]; status?: DealStatus }) => void; ends?: FlowEnd[]; unit?: [string, string] }) {
   const all = total(list);
   // No atendimento cada linha conta pessoas, e a mesma pessoa pode comprar mais de uma vez.
   const sold = known === ENDS ? "Vendas" : "Compraram";
-  const unit = Math.min(26, 300 / all);
+  const unit = Math.min(26, 300 / Math.max(1,all));
   const channels = [...new Set(list.map((flow) => flow.channel))].sort((a, b) => Number(channelInfo(b).paid) - Number(channelInfo(a).paid) || total(list.filter((flow) => flow.channel === b)) - total(list.filter((flow) => flow.channel === a)));
   const doors = DOORS.filter((door) => list.some((flow) => flow.door === door));
   const ends = known.filter((end) => list.some((flow) => flow.status === end.id));
@@ -46,12 +46,12 @@ export function FlowMap({ list, focus, setFocus, showLeads, ends: known = ENDS, 
   channels.forEach((channel, i) => { let y = a[i].start; doors.forEach((door, j) => { const n = count({ channel, door }); if (!n) return; left.push({ key: channel + door, d: ribbon(y, intoDoor[j], n * unit), channel, door, n }); y += n * unit; intoDoor[j] += n * unit; }); });
   const right: { key: string; d: string; part: string; status: DealStatus; door: Door; n: number }[] = [];
   const intoEnd = c.map((box) => box.start);
-  doors.forEach((door, j) => { let y = b[j].start; ends.forEach((end, k) => { const n = count({ door, status: end.id }); if (!n) return; const some = focus ? count({ door, status: end.id, channel: focus }) : 0; right.push({ key: door + end.id, d: ribbon(y, intoEnd[k], n * unit), part: some ? ribbon(y, intoEnd[k], some * unit) : "", status: end.id, door, n }); y += n * unit; intoEnd[k] += n * unit; }); });
+  doors.forEach((door, j) => { let y = b[j].start; ends.forEach((end, k) => { const n = count({ door, status: end.id }); if (!n) return; const some = channels.includes(focus) ? count({ door, status: end.id, channel: focus }) : 0; right.push({ key: door + end.id, d: ribbon(y, intoEnd[k], n * unit), part: some ? ribbon(y, intoEnd[k], some * unit) : "", status: end.id, door, n }); y += n * unit; intoEnd[k] += n * unit; }); });
   const on = focus && channels.includes(focus) ? focus : "";
   const mine = on ? list.filter((flow) => flow.channel === on) : [];
   return (
     <>
-      <div className="crm-flow" style={{ height }} data-focus={Boolean(on)} onMouseLeave={() => setFocus("")}>
+      <div className="crm-flow" style={{ height }} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setFocus("");}} onKeyDown={e=>{if(e.key==="Escape")setFocus("");}} data-focus={Boolean(on)} onMouseLeave={() => setFocus("")}>
         <div className="crm-nodes" data-side="de">{channels.map((channel, i) => { const n = count({ channel }); return <button type="button" key={channel} data-on={on === channel} data-paint={channelInfo(channel).paid ? "pago" : "livre"} style={{ top: a[i].y, height: a[i].h }} title={showLeads && `Ver os ${n} leads de ${channelInfo(channel).label}`} onMouseEnter={() => setFocus(channel)} onFocus={() => setFocus(channel)} onClick={() => (showLeads ? showLeads({ channels: [channel] }) : setFocus(channel))}><ChannelMark id={channel} size={32} /><span>{channelInfo(channel).short}<small>{share(rates(list.filter((flow) => flow.channel === channel)).conversion)} de conversão</small></span><b>{n}</b></button>; })}</div>
         <svg viewBox={`0 0 100 ${height}`} preserveAspectRatio="none" aria-hidden="true">{left.map((item) => <path key={item.key} d={item.d} data-paint={channelInfo(item.channel).paid ? "pago" : "livre"} data-off={Boolean(on) && on !== item.channel} onMouseEnter={() => setFocus(item.channel)}><title>{`${channelInfo(item.channel).short}, ${doorLabel(item.door).toLowerCase()}: ${item.n}`}</title></path>)}</svg>
         <div className="crm-nodes" data-side="por">{doors.map((door, j) => <div key={door} style={{ top: b[j].y, height: b[j].h }}><DoorMark id={door} size={32} /><span>{doorLabel(door)}</span><b>{on ? total(mine.filter((flow) => flow.door === door)) : count({ door })}</b></div>)}</div>

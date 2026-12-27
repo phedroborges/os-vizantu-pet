@@ -37,11 +37,20 @@ it("a tela abre com o mês cheio, resumida e sem dado nenhum", () => {
     months: [{ ...numbers, label: "Novembro", followers: 10 }, { ...numbers, label: "Dezembro", followers: 59, partial: true }], daily: [], ages: [{ label: "25–34", women: 30, men: 6 }], notes: ["Nota"],
   };
   const text = renderToStaticMarkup(createElement(TrafficMonth, { month: full }));
-  for (const piece of ["pessoas alcançadas", "33% compraram", "CAC de anúncio", "LTV até agora", "1,3 compra", "Mês a mês", "ainda não acabou", "Quem conversou"]) expect(text).toContain(piece);
+  for (const piece of ["pessoas alcançadas", "33% compraram", "Custo por comprador", "Receita média por cliente", "1,3 compra", "Mês a mês", "ainda não acabou", "Quem conversou"]) expect(text).toContain(piece);
   expect(renderToStaticMarkup(createElement(TrafficMonth, { month: full, short: true }))).not.toContain("Mês a mês");
   const empty: Month = { ...full, total: { ...total, spent: 0, reach: 0 }, campaigns: [], channels: [], months: [], ages: [], notes: [], buyers: { contacts: 0, people: 0, fresh: 0, sales: 0, priced: 0, cents: 0 }, customers: { people: 0, again: 0, sales: 0, priced: 0, cents: 0, valued: 0, since: "" } };
   const blank = renderToStaticMarkup(createElement(TrafficMonth, { month: empty }));
   expect(blank).not.toMatch(/<article|NaN|Infinity/);
+});
+it("card do canal mostra as vendas dele e diz quantas não dá para separar", () => {
+  const channel = { ...numbers, spent: 100, conversations: 5 };
+  const full: Month = { ...month, source: "", days: "", ads: [], profile: [], months: [], daily: [], ages: [], notes: [], channels: [
+    { ...channel, id: "instagram", name: "Instagram", sales: { count: 5, priced: 4, cents: 34000 } }, { ...channel, id: "whatsapp", name: "Status do WhatsApp", sales: { count: 1, priced: 0, cents: 0 } }] };
+  const text = renderToStaticMarkup(createElement(TrafficMonth, { month: full }));
+  for (const piece of ["Vendido (valor em 4 de 5)", "valor não aparece", "Mais 6 vendas vieram do Instagram ou do Facebook"]) expect(text).toContain(piece);
+  const plain = renderToStaticMarkup(createElement(TrafficMonth, { month: { ...full, channels: full.channels.map((item) => ({ ...item, sales: undefined })) } }));
+  expect(plain).not.toContain("não dá para saber de qual");
 });
 it("quem comprou várias vezes não infla o ticket médio", () => {
   const at = "2026-12-10T14:00:00Z";
