@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const image = (size = 30, type = "image/jpeg") => new Response(new Uint8Array(size), { headers: { "content-type": type } });
 const thumb = (url = "https://scontent.xx.fbcdn.net/capa.jpg") => Response.json({ thumbnail_url: url });
 
+let token = "teste";
+vi.mock("@/lib/meta/connection", () => ({ metaToken: async () => { if (!token) throw new Error("sem conexão"); return token; } }));
+
 describe("Capa buscada na Meta", () => {
   const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
   let metaCovers: typeof import("../src/lib/results/meta-cover").metaCovers;
@@ -10,7 +13,7 @@ describe("Capa buscada na Meta", () => {
     vi.resetModules();
     fetchMock.mockReset();
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubEnv("META_ADS_TOKEN", "teste");
+    token = "teste";
     ({ metaCovers } = await import("../src/lib/results/meta-cover"));
   });
   afterEach(() => {
@@ -19,7 +22,7 @@ describe("Capa buscada na Meta", () => {
   });
 
   it("sem chave não chama ninguém", async () => {
-    vi.stubEnv("META_ADS_TOKEN", "");
+    token = "";
     expect((await metaCovers(["creative:1"])).size).toBe(0);
     expect(fetchMock).not.toHaveBeenCalled();
   });

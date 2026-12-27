@@ -12,7 +12,7 @@ import type { SendRequest } from "@/lib/send-request";
 import { USER_ROLES, type KnowledgeDoc, type Member, type ProjectProfile } from "@/lib/types";
 import { FORMATOS, MEMBROS } from "../previa/mock";
 import { demoHistory, demoProfile, demoProjects, demoTeam } from "./demo-contracts";
-import { agendaRequest, googleRequest } from "./demo-files";
+import { agendaRequest, googleRequest, metaRequest } from "./demo-files";
 import { readDemo, writeDemo } from "./demo-store";
 import { demoTasks } from "./demo-tasks";
 
@@ -186,6 +186,7 @@ export const settingsRequest = (userId: string): SendRequest => async (url, init
 
     if (section === "google" && id === "agenda" && owner) return agendaRequest(method);
     if (section === "google" && owner) return googleRequest(method, body);
+    if (section === "meta" && owner) return metaRequest(method, body);
     if (section === "ai-connections" && method === "GET") return ok({ connections, access });
     if (section === "ai-connections" && method === "POST") {
       const connection: AiConnection = { ...parseConnection(body), id: crypto.randomUUID(), keyHint: "mplo", active: true, createdAt: now };

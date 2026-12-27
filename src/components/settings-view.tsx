@@ -10,6 +10,7 @@ import { AvatarPicker } from "@/components/avatar-picker";
 import { GoogleAgenda } from "@/components/google-agenda";
 import { GoogleDrive } from "@/components/google-drive";
 import { GoogleMark } from "@/components/google-mark";
+import { MetaAds, MetaMark } from "@/components/meta-ads";
 import { KnowledgeBase } from "@/components/knowledge-base";
 import { SettingsMembers, type People } from "@/components/settings-members";
 import { ThemeSwitch } from "@/components/theme-switch";
@@ -22,7 +23,7 @@ import { useAutosave } from "@/lib/use-autosave";
 import { useCurrentTab } from "@/lib/use-current-tab";
 
 const LABELS: Record<SettingsTab, string> = { perfil: "Meu perfil", membros: "Membros", conhecimento: "Base de conhecimento", ias: "Conexões de IA", integracoes: "Integrações" };
-export type SettingsStart = { aba?: string; doc?: string; cliente?: string; ver?: string; /** Como terminou a ida ao Google. */ google?: string };
+export type SettingsStart = { aba?: string; doc?: string; cliente?: string; ver?: string; /** Como terminou a ida ao Google. */ google?: string; /** E a ida à Meta. */ meta?: string };
 
 /** Uma ida ao servidor. O erro volta em texto, pronto para a tela. */
 export type Ask = <T>(url: string, action: string, init?: RequestInit) => Promise<{ data?: T; error: string }>;
@@ -71,7 +72,7 @@ export function SettingsView({ user, people: initialPeople, start = {}, base = "
       {tab === "membros" && people ? <SettingsMembers people={people} change={setPeople} userId={user.id} ask={ask} preview={preview} /> : null}
       {tab === "conhecimento" ? <KnowledgeBase place={place} go={(where) => go("conhecimento", where)} ask={ask} base={base} /> : null}
       {tab === "ias" && people ? <AiConnections people={people} ask={ask} preview={preview} openBase={() => go("conhecimento", { ver: "ia" })} /> : null}
-      {tab === "integracoes" ? <><h2 className="st-brand"><GoogleMark size={20} /> Google</h2><GoogleAgenda ask={ask} preview={preview} result={place.google} />{people ? <GoogleDrive people={people} ask={ask} preview={preview} result={place.google} /> : null}</> : null}
+      {tab === "integracoes" ? <><h2 className="st-brand"><GoogleMark size={20} /> Google</h2><GoogleAgenda ask={ask} preview={preview} result={place.google} />{people ? <GoogleDrive people={people} ask={ask} preview={preview} result={place.google} /> : null}{people ? <><h2 className="st-brand"><MetaMark size={20} /> Meta</h2><MetaAds people={people} ask={ask} preview={preview} result={place.meta} /></> : null}</> : null}
     </main>
   );
 }

@@ -8,6 +8,8 @@ import { filterTasksByListAccess, podeAbrirProjeto } from "@/lib/authz";
 import { secretsAvailable } from "@/lib/crypto-secrets";
 import { getProjectCommunication } from "@/lib/whatsapp/queue";
 import { readService } from "@/lib/service/tintim";
+import { getTraffic } from "@/lib/meta/traffic";
+import { withBuyers } from "@/lib/results/traffic";
 import { listTimeline } from "@/lib/timeline/store";
 import { todayIso } from "@/lib/dates";
 import { resolveResultsView } from "@/lib/results/month";
@@ -69,6 +71,7 @@ export default async function ProjetoPage({
     preferences,
     progress,
     service,
+    ads,
   ] = await Promise.all([
     getProject(id),
     home || tab === "gestao" ? getProjectProfile(id) : null,
@@ -90,6 +93,8 @@ export default async function ProjetoPage({
     tab === "planos" ? listPlanProgressItems(scope) : [],
     // O atendimento avalia pessoas: só para quem conduz a conta, e só onde aparece.
     tab === "resultados" && abas.includes("atendimento") && ["fisico", "relatorio"].includes(resultsView.path ?? "fisico") ? readService(id, resultsView.period) : undefined,
+    // Só com o caminho pedido: sem ele, a tela pode abrir em outro mês.
+    tab === "resultados" && ["trafego", "relatorio"].includes(resultsView.path ?? "") ? getTraffic(id, resultsView.month) : undefined,
   ]);
   if (!project) notFound();
   const visible = filterTasksByListAccess(
@@ -100,6 +105,8 @@ export default async function ProjetoPage({
   const authors = new Map(members.map((m) => [m.id, m.name]));
   const history = timeline.map((i) => ({ ...i, createdByName: i.createdBy ? authors.get(i.createdBy) : undefined }));
   const prefs = preferences?.preferences;
+  // Quem comprou vem do atendimento, então segue a mesma permissão, e sempre pelo mês inteiro.
+  const sales = ads?.month && abas.includes("atendimento") ? await readService(id, resolveResultsView({ mes: resultsView.month }, todayIso()).period) : undefined;
   return (
     <AdminShell active="projetos" user={user}>
       <ProjectProfileView
@@ -136,6 +143,8 @@ export default async function ProjetoPage({
         approvalDays={communication?.approvalDeadlineDays}
         resultsView={resultsView}
         service={service}
+        traffic={ads?.month && withBuyers(ads.month, sales?.report)}
+        trafficProblem={ads?.problem}
         timeline={{ itens: history, hoje: todayIso() }}
       />
     </AdminShell>

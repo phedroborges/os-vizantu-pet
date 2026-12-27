@@ -1,32 +1,29 @@
+import { graph } from "../meta/oauth";
+import { metaToken } from "../meta/connection";
 import { MAX_POSTER } from "./cover-input";
 
 // A capa sai do próprio anúncio na Meta, sem ninguém escolher arquivo.
-// Sem META_ADS_TOKEN nada é chamado e a escolha manual continua valendo.
-const API = "https://graph.facebook.com/v27.0/";
+// Sem a Meta conectada nada é chamado e a escolha manual continua valendo.
+/** Poucas por vez: a Meta limita as consultas. As outras entram nas próximas visitas. */
+const MOST = 10;
 const WAIT = 6000;
 const RETRY = 60 * 60 * 1000;
 const failed = new Map<string, number>();
 
-async function read(id: string, query: string, token: string, signal: AbortSignal) {
-  const response = await fetch(API + id + "?" + query, { headers: { Authorization: "Bearer " + token }, signal });
-  return response.ok ? response.json() : null;
-}
-
 async function fetchCover(key: string, token: string) {
   const [, kind, id] = /^(creative|ad):(\d+)$/.exec(key) ?? [];
   if (!id) return null;
-  const signal = AbortSignal.timeout(WAIT);
-  const creative = kind === "ad" ? (await read(id, "fields=creative{id}", token, signal))?.creative?.id : id;
+  const creative = kind === "ad" ? (await graph<{ creative?: { id?: string } }>(id, { fields: "creative{id}" }, token, WAIT)).creative?.id : id;
   if (!creative || !/^\d+$/.test(creative)) return null;
   for (const [width, height] of [
     [540, 960],
     [360, 640],
   ]) {
-    const size = "fields=thumbnail_url&thumbnail_width=" + width + "&thumbnail_height=" + height;
-    const url = (await read(creative, size, token, signal))?.thumbnail_url;
+    const size = { fields: "thumbnail_url", thumbnail_width: String(width), thumbnail_height: String(height) };
+    const url = (await graph<{ thumbnail_url?: string }>(creative, size, token, WAIT)).thumbnail_url;
     if (typeof url !== "string" || !/^https:\/\/[a-z0-9.-]+\.(?:fbcdn\.net|cdninstagram\.com)\//i.test(url))
       return null;
-    const image = await fetch(url, { signal });
+    const image = await fetch(url, { signal: AbortSignal.timeout(WAIT) });
     if (!image.ok || !image.headers.get("content-type")?.startsWith("image/jpeg")) return null;
     const poster = "data:image/jpeg;base64," + Buffer.from(await image.arrayBuffer()).toString("base64");
     if (poster.length <= MAX_POSTER) return poster;
@@ -36,10 +33,11 @@ async function fetchCover(key: string, token: string) {
 
 /** Capas dos anúncios pedidos. O que a Meta não entregar fica de fora e só é tentado de novo depois de uma hora. */
 export async function metaCovers(keys: string[]): Promise<Map<string, string>> {
-  const token = process.env.META_ADS_TOKEN;
   const found = new Map<string, string>();
+  const due = [...new Set(keys)].filter((key) => Date.now() - (failed.get(key) ?? 0) > RETRY).filter((key) => /^(creative|ad):\d+$/.test(key)).slice(0, MOST);
+  if (!due.length) return found;
+  const token = await metaToken().catch(() => null);
   if (!token) return found;
-  const due = [...new Set(keys)].filter((key) => Date.now() - (failed.get(key) ?? 0) > RETRY).slice(0, 25);
   await Promise.all(
     due.map(async (key) => {
       const poster = await fetchCover(key, token).catch(() => null);

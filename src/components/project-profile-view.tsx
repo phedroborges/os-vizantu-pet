@@ -154,6 +154,7 @@ export function ProjectProfileView({
   resultsView,
   service,
   traffic,
+  trafficProblem,
   resultsNotice,
   previewServiceHours,
   onPreviewTasks,
@@ -198,8 +199,9 @@ export function ProjectProfileView({
   resultsView?: ResultsView;
   /** Números do atendimento. Ausente quando o cliente não tem conta no Tintim. */
   service?: ServiceState;
-  /** Só na prévia, por enquanto: a conta de anúncios ainda não está ligada. */
+  /** Os anúncios do mês. Ausente quando o projeto não tem conta de anúncios escolhida. */
   traffic?: TrafficMonth;
+  trafficProblem?: string;
   resultsNotice?: string;
   previewServiceHours?: (hours: OpeningHours) => void;
   onPreviewTasks?: (tasks: Task[]) => void;
@@ -511,6 +513,7 @@ export function ProjectProfileView({
             today={timeline?.hoje ?? todayIso()}
             service={service}
             traffic={traffic}
+            trafficProblem={trafficProblem}
             notice={resultsNotice}
             canSeeService={abas.includes("atendimento")}
             previewResults={previewResults}

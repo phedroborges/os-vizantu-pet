@@ -1,7 +1,7 @@
 import { prepareAdTables, previewsOf } from "./ad-media";
 import { metaCovers } from "./meta-cover";
 import { getSupabase } from "../supabase-client";
-import type { ProjectResult, ResultsReport } from "./types";
+import type { AdPreview, ProjectResult, ResultsReport } from "./types";
 
 type Row = { id: string; project_id: string; title: string; report: ResultsReport; created_at: string };
 
@@ -53,13 +53,18 @@ export async function findProjectResult(
 
 async function withCovers(projectId: string, results: ProjectResult[]) {
   for (const result of results) prepareAdTables(result.report, result.id);
-  const previews = results.flatMap((r) => previewsOf(r.report));
-  if (!previews.length) return results;
+  await coversFor(projectId, results.flatMap((r) => previewsOf(r.report)));
+  return results;
+}
+
+/** Coloca a capa em cada anúncio: a guardada ou, na primeira vez, a que a Meta entregar. */
+export async function coversFor(projectId: string, previews: AdPreview[]) {
+  if (!previews.length) return;
   const { data, error } = await getSupabase()
     .from("project_ad_covers")
     .select("media_key,poster")
     .eq("project_id", projectId);
-  if (error) return results;
+  if (error) return;
   const covers = new Map<string, string>(data.map((item) => [item.media_key, item.poster]));
   const fresh = await metaCovers(previews.flatMap(({ key }) => (key && !covers.has(key) ? [key] : [])));
   if (fresh.size) {
@@ -69,5 +74,4 @@ async function withCovers(projectId: string, results: ProjectResult[]) {
     for (const [key, poster] of fresh) covers.set(key, poster);
   }
   for (const preview of previews) preview.poster = covers.get(preview.key!) ?? preview.poster;
-  return results;
 }

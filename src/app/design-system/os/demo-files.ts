@@ -1,5 +1,6 @@
 // Um drive de mentira, no mesmo padrão de pastas da Vizantu, para ver a seção
 // Arquivos sem ligar o Google. Nada aqui é arquivo de cliente.
+import type { MetaState } from "@/lib/meta/types";
 import type { AgendaState } from "@/components/google-agenda";
 import { todayIso } from "@/lib/dates";
 import { FOLDER, kindOf, monthIndex, plain, sortEntries, type DriveEntry, type DriveView, type GoogleState } from "@/lib/drive/files";
@@ -62,6 +63,14 @@ export function googleRequest(method: string, body: { links?: Record<string, str
   const current = demoGoogle();
   if (method === "GET") return Response.json({ ready: true, ...(current.on ? { email: "voce@exemplo.test", connectedAt: new Date().toISOString(), drives: DRIVES, linked: current.linked } : {}) } satisfies GoogleState);
   writeDemo("demo-google", method === "PUT" ? { ...current, linked: Object.fromEntries(Object.entries({ ...current.linked, ...body.links }).filter(([, drive]) => drive)) } : { ...current, on: method === "POST" });
+  return Response.json({ ok: true });
+}
+const ACCOUNTS = ["Anúncios | Casa Caramelo", "Anúncios | Spa dos Peludos", "Anúncios | Clínica Pata Azul", "Conta antiga"].map((name, index) => ({ id: String(index + 1), name }));
+/** Conectar a Meta, escolher as contas e desconectar, sem falar com a Meta. */
+export function metaRequest(method: string, body: { links?: Record<string, string> }) {
+  const current = readDemo<{ on: boolean; linked: Record<string, string> }>("demo-meta", { on: false, linked: {} });
+  if (method === "GET") return Response.json({ ready: true, ...(current.on ? { name: "Você", connectedAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 60 * 86_400_000).toISOString(), accounts: ACCOUNTS, linked: current.linked } : {}) } satisfies MetaState);
+  writeDemo("demo-meta", method === "PUT" ? { ...current, linked: Object.fromEntries(Object.entries({ ...current.linked, ...body.links }).filter(([, account]) => account)) } : { ...current, on: method === "POST" });
   return Response.json({ ok: true });
 }
 /** A agenda do CRM no Google, sem falar com o Google. */

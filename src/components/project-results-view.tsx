@@ -46,6 +46,7 @@ export function ProjectResultsView({
   today,
   service,
   traffic,
+  trafficProblem,
   notice,
   canSeeService,
   canShare,
@@ -59,6 +60,8 @@ export function ProjectResultsView({
   /** Ausente quando o cliente não tem conta no Tintim. */
   service?: ServiceState;
   traffic?: Traffic;
+  /** Por que os anúncios não puderam ser lidos ou atualizados agora. */
+  trafficProblem?: string;
   /** De onde vêm os números, quando não é da conta ligada. */
   notice?: string;
   canSeeService: boolean;
@@ -167,8 +170,9 @@ export function ProjectResultsView({
         {path === "organico" && <Unlinked channels={["Instagram", "Facebook", "TikTok"]} />}
         {path === "trafego" && (
           <>
+            {trafficProblem && <p className="rs-notice" role="status">{trafficProblem}</p>}
             {traffic && <TrafficMonth month={traffic} manageCovers={!!previewResults && canShare} />}
-            <Unlinked channels={traffic ? ["Google Ads"] : ["Meta Ads", "Google Ads"]} />
+            <Unlinked channels={traffic || trafficProblem ? ["Google Ads"] : ["Meta Ads", "Google Ads"]} />
           </>
         )}
         {path === "fisico" && (

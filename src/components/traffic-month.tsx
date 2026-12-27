@@ -16,6 +16,9 @@ const decimal = (value: number) => value.toLocaleString("pt-BR", { maximumFracti
 const money = (cents: number | null) => (cents === null ? "–" : reais(cents));
 const percent = (part: number, whole: number) => `${whole ? Math.round((part / whole) * 100) : 0}%`;
 
+/** O que a fonte não informa some da tela: zero ali seria mentira. */
+const hides = ({ unknown }: Pick<Month, "unknown">, item: NonNullable<Month["unknown"]>[number]) => unknown?.includes(item) ?? false;
+
 type Fact = { label: string; value: string; detail?: string; how?: How };
 /** "R$ 10,00 ÷ 2 = R$ 5,00". Sem divisor não há conta para mostrar. */
 const split = (cents: number, by: number, unit: string, result: number | null) =>
@@ -45,6 +48,7 @@ export function TrafficMonth({
   /** No Relatório vão só os números principais. */ short?: boolean;
 }) {
   const { total, buyers } = month;
+  const [noSales, noFresh, noFollowers] = [hides(month, "compradores"), hides(month, "novos"), hides(month, "seguidores")];
   const known = buyers.people - buyers.fresh;
   const engagement = [
     ["Reações", total.reactions],
@@ -69,7 +73,7 @@ export function TrafficMonth({
     reference("followers"),
     reference("conversations"),
   ];
-  const metrics: Fact[] = [
+  const metrics: (Fact & { hidden?: boolean })[] = [
     {
       label: "Investido",
       value: reais(total.spent),
@@ -95,12 +99,14 @@ export function TrafficMonth({
     },
     {
       label: "Visitas ao perfil",
+      hidden: hides(month, "visitas"),
       value: number(total.visits),
       detail: "Vindas dos anúncios",
       how: { text: "Vezes em que alguém abriu o perfil do Instagram depois de ver um anúncio." },
     },
     {
       label: "Seguidores novos",
+      hidden: noFollowers,
       value: number(total.followers),
       detail: "Vindos dos anúncios",
       how: { text: "Só quem a Meta liga a um anúncio. Quem seguiu por conta própria não entra." },
@@ -110,17 +116,18 @@ export function TrafficMonth({
       value: number(total.conversations),
       detail: "Começadas no WhatsApp",
       how: {
-        text: `Conversas que a Meta conta depois do clique. O Tintim reconheceu ${number(buyers.contacts)} contatos, porque cada um conta de um jeito.`,
+        text: `Conversas que a Meta conta depois do clique.${noSales ? "" : ` O Tintim reconheceu ${number(buyers.contacts)} contatos, porque cada um conta de um jeito.`}`,
       },
     },
     {
       label: "Compradores",
+      hidden: noSales,
       value: number(buyers.people),
-      detail: buyers.people
+      detail: buyers.people && !noFresh
         ? `${number(buyers.fresh)} ${buyers.fresh === 1 ? "novo" : "novos"} e ${number(known)} que já ${known === 1 ? "conhecia" : "conheciam"} a loja`
         : "Vindos de anúncio",
       how: {
-        text: "Pessoas que clicaram em um anúncio e compraram depois do clique, pela leitura da conversa.",
+        text: "Pessoas que clicaram em um anúncio e compraram depois do clique, pela conversa ou pela marca de compra no Tintim.",
         sum: buyers.contacts
           ? `${number(buyers.people)} ÷ ${number(buyers.contacts)} contatos = ${percent(buyers.people, buyers.contacts)} compraram`
           : undefined,
@@ -132,7 +139,7 @@ export function TrafficMonth({
       <h2>{short ? "Tráfego do mês" : month.source}</h2>
       <p className="pc-muted pc-span">{month.days}</p>
       <div className="pc-metrics">
-        {metrics.map((item, i) => (
+        {metrics.map((item, i) => item.hidden ? null : (
           <div key={item.label}>
             <span>
               {item.label}
@@ -164,13 +171,13 @@ export function TrafficMonth({
             <Ages ages={month.ages} />
             <Evolution
               title="Mês a mês"
-              first="followers"
-              points={month.months.map((item) => ({ ...item, short: item.label.slice(0, 3) }))}
+              first={noFollowers ? "conversations" : "followers"}
+              points={month.months.map((item) => ({ ...item, ...(noFollowers && { followers: undefined }), short: item.label.slice(0, 3) }))}
             />
             <Evolution
               title="Dia a dia"
               first="conversations"
-              points={month.daily.map((item) => ({ ...item, label: `Dia ${item.day}`, short: String(item.day) }))}
+              points={month.daily.map((item) => ({ ...item, ...(noFollowers && { followers: undefined }), label: `Dia ${item.day}`, short: String(item.day) }))}
             />
             <Ads month={month} manageCovers={manageCovers} />
           </>
@@ -190,7 +197,8 @@ export function TrafficMonth({
 
 // ---------- Funil ----------
 
-export function FunnelChart({ total, buyers }: import("@/lib/results/types").AdFunnel) {
+export function FunnelChart({ total, buyers, unknown }: import("@/lib/results/types").AdFunnel & Pick<Month, "unknown">) {
+  const [noSales, noFollowers] = [hides({ unknown }, "compradores"), hides({ unknown }, "seguidores")];
   const profile = total.visits > 0 || total.followers > 0;
   const whatsapp = total.conversations > 0 || buyers.contacts > 0 || buyers.people > 0;
   const metric = (amount: number, label: string) => (
@@ -207,14 +215,14 @@ export function FunnelChart({ total, buyers }: import("@/lib/results/types").AdF
           {profile && (
             <div data-path="perfil">
               {metric(total.visits, "Visitas ao perfil")}
-              {metric(total.followers, "Novos seguidores")}
+              {!noFollowers && metric(total.followers, "Novos seguidores")}
             </div>
           )}
           {whatsapp && (
             <div data-path="whatsapp">
               {metric(total.conversations, "Conversas na Meta")}
-              {metric(buyers.contacts, "Contatos no Tintim")}
-              {metric(buyers.people, "Compradores")}
+              {!noSales && metric(buyers.contacts, "Contatos no Tintim")}
+              {!noSales && metric(buyers.people, "Compradores")}
             </div>
           )}
         </div>
@@ -236,15 +244,15 @@ export function FunnelChart({ total, buyers }: import("@/lib/results/types").AdF
   );
 }
 
-function Funnel({ month: { total, buyers, notes } }: { month: Month }) {
+function Funnel({ month: { total, buyers, notes, unknown } }: { month: Month }) {
   if (!total.reach) return null;
   const origin = notes.find((n) => n.includes("antes de clicar"));
   return (
     <article className="pc-wide">
       <h3>O caminho de quem viu o anúncio</h3>
-      <FunnelChart total={total} buyers={buyers} />
+      <FunnelChart total={total} buyers={buyers} unknown={unknown} />
       <p className="pc-when">
-        A largura indica a etapa. A Meta conta conversas e o Tintim identifica contatos.{" "}
+        A largura indica a etapa.{hides({ unknown }, "compradores") ? "" : " A Meta conta conversas e o Tintim identifica contatos."}{" "}
         {notes.find((n) => n.includes("histórico"))} {origin}
       </p>
     </article>
@@ -259,11 +267,15 @@ function Money({ month }: { month: Month }) {
   const top = stageTotals(month, "topo");
   const bottom = stageTotals(month, "fundo");
   if (!total.spent) return null;
+  const [noSales, noFresh, noFollowers] = [hides(month, "compradores"), hides(month, "novos"), hides(month, "seguidores")];
+  // Venda sem valor na conversa: dizer quanto voltou por real daria zero.
+  const noBack = noSales || (buyers.sales > 0 && !buyers.priced);
+  const deep = top.spent > 0 && !noFollowers;
   return (
     <article className="pc-wide">
       <h3>O que cada real trouxe</h3>
-      <div className="tr-back">
-        <div>
+      {(!noBack || deep) && <div className="tr-back">
+        {!noBack && <div>
           <span>
             Venda direta
             <Info
@@ -280,8 +292,8 @@ function Money({ month }: { month: Month }) {
             {plural(buyers.sales, "venda", "vendas")} de quem veio de anúncio
             {buyers.priced < buyers.sales && `, com valor em ${buyers.priced} delas`}.
           </p>
-        </div>
-        {top.spent > 0 && (
+        </div>}
+        {deep && (
           <div>
             <span>O que o topo deixou</span>
             <strong>{number(top.followers)} seguidores</strong>
@@ -291,11 +303,12 @@ function Money({ month }: { month: Month }) {
             </p>
           </div>
         )}
-      </div>
+      </div>}
       <h4>Quanto custa trazer</h4>
       <Facts
-        items={[
+        items={([
           {
+            hidden: noSales,
             label: "Custo por comprador",
             value: money(sum.cac),
             detail: buyers.people
@@ -307,6 +320,7 @@ function Money({ month }: { month: Month }) {
             },
           },
           {
+            hidden: noSales || noFresh,
             label: "CAC estimado",
             value: money(sum.freshCac),
             detail: buyers.fresh
@@ -317,10 +331,10 @@ function Money({ month }: { month: Month }) {
               sum: split(total.spent, buyers.fresh, buyers.fresh === 1 ? "novo" : "novos", sum.freshCac),
             },
           },
-          { label: "Por conversa", value: money(sum.perConversation), detail: "Só a verba de WhatsApp", how: { text: "Verba das campanhas que levam para o WhatsApp, dividida pelas conversas delas.", sum: split(bottom.spent, bottom.conversations, "conversas", sum.perConversation) } },
-          { label: "Por seguidor", value: money(sum.perFollower), detail: "Só a verba de perfil", how: { text: "Verba das campanhas que levam para o perfil, dividida pelos seguidores delas.", sum: split(top.spent, top.followers, "seguidores", sum.perFollower) } },
+          { hidden: !bottom.conversations, label: "Por conversa", value: money(sum.perConversation), detail: "Só a verba de fundo", how: { text: "Verba das campanhas de fundo, dividida pelas conversas delas.", sum: split(bottom.spent, bottom.conversations, "conversas", sum.perConversation) } },
+          { hidden: noFollowers, label: "Por seguidor", value: money(sum.perFollower), detail: "Só a verba de topo", how: { text: "Verba das campanhas de topo, dividida pelos seguidores delas.", sum: split(top.spent, top.followers, "seguidores", sum.perFollower) } },
           { label: "Por mil pessoas", value: money(sum.perThousand), detail: "Alcançadas pelos anúncios", how: { text: "Verba dividida pelas pessoas alcançadas, vezes mil.", sum: sum.perThousand === null ? undefined : `${reais(total.spent)} ÷ ${number(total.reach)} × 1.000 = ${money(sum.perThousand)}` } },
-        ]}
+        ] as (Fact & { hidden?: boolean })[]).filter((item) => !item.hidden)}
       />
       {customers.people > 0 && (
         <>
@@ -452,7 +466,7 @@ function Channels({ month: { channels, total, buyers } }: { month: Month }) {
         </p>
       )}
       <p className="pc-when">
-        O custo por conversa de cada canal usa toda a verba dele, inclusive a de topo, que busca seguidor. A mesma pessoa pode ser
+        O custo por conversa de cada canal usa toda a verba dele, inclusive a de topo. A mesma pessoa pode ser
         alcançada em mais de um canal.
       </p>
     </article>
@@ -460,14 +474,15 @@ function Channels({ month: { channels, total, buyers } }: { month: Month }) {
 }
 
 const STAGES = {
-  topo: { title: "Topo: ser conhecido", about: "Campanhas que levam para o perfil." },
-  fundo: { title: "Fundo: vender", about: "Campanhas que levam para o WhatsApp." },
+  topo: { title: "Topo: ser conhecido", about: "Campanhas que apresentam a marca e levam para o perfil." },
+  fundo: { title: "Fundo: vender", about: "Campanhas que buscam conversa ou venda." },
 };
 function Stage({ month, stage }: { month: Month; stage: "topo" | "fundo" }) {
   const list = month.campaigns.filter((item) => item.stage === stage);
   if (!list.length) return null;
   const sum = stageTotals(month, stage);
-  const main: Fact[] =
+  const [noFollowers, noVisits] = [hides(month, "seguidores"), hides(month, "visitas")];
+  const main: Fact[] = (
     stage === "topo"
       ? [
           { label: "Seguidores", value: number(sum.followers) },
@@ -478,7 +493,8 @@ function Stage({ month, stage }: { month: Month; stage: "topo" | "fundo" }) {
           { label: "Conversas", value: number(sum.conversations) },
           { label: "Vídeos vistos", value: number(sum.views) },
           { label: "Seguidores", value: number(sum.followers) },
-        ];
+        ]
+  ).filter((item) => !(noFollowers && item.label === "Seguidores") && !(noVisits && item.label === "Visitas"));
   return (
     <article>
       <h3>{STAGES[stage].title}</h3>
@@ -494,18 +510,19 @@ function Stage({ month, stage }: { month: Month; stage: "topo" | "fundo" }) {
           ...main,
         ]} />
       <ul className="rv-list tr-campaigns">
-        {list.map((item) => {
-          const [count, one, many] =
-            stage === "topo"
+        {list.map((item, i) => {
+          const [count, one, many] = item.goal && !item.visits && !item.conversations
+            ? ([item.goal.count, item.goal.one, item.goal.many] as const)
+            : stage === "topo" && !noFollowers
               ? ([item.followers, "seguidor", "seguidores"] as const)
               : ([item.conversations, "conversa", "conversas"] as const);
           return (
-            <li key={item.name}>
+            <li key={item.name + i}>
               <span>
                 {item.name}
                 <small>
-                  {item.active ? "Ativa" : "Pausada"} · {plural(count, one, many)} · {money(each(item.spent, count))} cada
-                  {stage === "topo" && ` · ${number(item.visits)} visitas`}
+                  {item.active ? "Ativa" : "Pausada"} · {number(count)} {count === 1 ? one : many} · {money(each(item.spent, count))} cada
+                  {stage === "topo" && !noVisits && ` · ${number(item.visits)} visitas`}
                 </small>
               </span>
               <b>{reais(item.spent)}</b>
@@ -704,11 +721,11 @@ function Table({ title, about, rows, manageCovers }: { manageCovers?: boolean; t
     </article>
   );
 }
-const Ads = ({ month: { ads, profile }, manageCovers }: { month: Month; manageCovers?: boolean }) => (
+const Ads = ({ month: { ads, profile, unknown }, manageCovers }: { month: Month; manageCovers?: boolean }) => (
   <>
     <Table manageCovers={manageCovers}
-      title="Anúncios que levam para o WhatsApp"
-      about="As vendas são de quem clicou no anúncio e comprou depois. “Por conversa” é o gasto dividido pelas conversas."
+      title={ads.some((ad) => ad.conversations) ? "Anúncios que levam para o WhatsApp" : "Anúncios de fundo"}
+      about={`${hides({ unknown }, "vendas por anúncio") ? "" : "As vendas são de quem clicou no anúncio e comprou depois. "}“Por conversa” é o gasto dividido pelas conversas.`}
       rows={ads.map((ad) => ({
         name: ad.name,
         preview: ad.preview,
@@ -716,29 +733,29 @@ const Ads = ({ month: { ads, profile }, manageCovers }: { month: Month; manageCo
           { raw: ad.spent, label: "Gasto", value: reais(ad.spent) },
           { raw: ad.conversations, label: "Conversas", value: number(ad.conversations) },
           { raw: each(ad.spent, ad.conversations), label: "Por conversa", value: money(each(ad.spent, ad.conversations)) },
-          { raw: ad.sales, label: "Vendas", value: number(ad.sales), strong: true },
+          ...(hides({ unknown }, "vendas por anúncio") ? [] : [{ raw: ad.sales, label: "Vendas", value: number(ad.sales), strong: true },
           {
             raw: ad.priced ? ad.cents : null,
             label: "Vendido",
             value: ad.cents ? reais(ad.cents) : "–",
             strong: true,
             detail: ad.sales > ad.priced ? (ad.priced ? `valor em ${ad.priced} de ${ad.sales}` : "valor não aparece") : undefined,
-          },
+          }]),
         ],
       }))}
     />
     <Table manageCovers={manageCovers}
-      title="Anúncios que levam para o perfil"
-      about="Trazem visita e seguidor, sem abrir conversa. “Por visita” e “Por seguidor” são o gasto dividido por cada um."
+      title={hides({ unknown }, "visitas") ? "Anúncios de topo" : "Anúncios que levam para o perfil"}
+      about="Apresentam a marca, sem abrir conversa. Cada custo é o gasto dividido pelo resultado."
       rows={profile.map((ad) => ({
         name: ad.name,
         preview: ad.preview,
         cells: [
           { raw: ad.spent, label: "Gasto", value: reais(ad.spent) },
-          { raw: ad.visits, label: "Visitas", value: number(ad.visits) },
-          { raw: each(ad.spent, ad.visits), label: "Por visita", value: money(each(ad.spent, ad.visits)) },
-          { raw: ad.followers, label: "Seguidores", value: number(ad.followers), strong: true },
-          { raw: each(ad.spent, ad.followers), label: "Por seguidor", value: money(each(ad.spent, ad.followers)) },
+          ...(hides({ unknown }, "visitas") ? [] : [{ raw: ad.visits, label: "Visitas", value: number(ad.visits) },
+          { raw: each(ad.spent, ad.visits), label: "Por visita", value: money(each(ad.spent, ad.visits)) }]),
+          ...(hides({ unknown }, "seguidores") ? [] : [{ raw: ad.followers, label: "Seguidores", value: number(ad.followers), strong: true },
+          { raw: each(ad.spent, ad.followers), label: "Por seguidor", value: money(each(ad.spent, ad.followers)) }]),
         ],
       }))}
     />

@@ -61,8 +61,8 @@ export function sizeLabel(bytes?: number) {
   return `${value.toLocaleString("pt-BR", { maximumFractionDigits: value < 10 && step > 1 ? 1 : 0 })} ${units[step]}`;
 }
 
-/** O drive que tem o nome do projeto já vem sugerido. */
-export function suggestDrive(project: string, drives: DrivePlace[]) {
+/** O drive, ou a conta de anúncios, que tem o nome do projeto já vem sugerido. */
+export function suggestDrive<T extends DrivePlace>(project: string, drives: T[]) {
   const name = plain(project);
   return drives.find((drive) => plain(drive.name) === name) ?? drives.find((drive) => plain(drive.name).includes(name) || name.includes(plain(drive.name)));
 }

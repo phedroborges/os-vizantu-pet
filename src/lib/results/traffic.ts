@@ -2,6 +2,7 @@
 // leitura das conversas de quem clicou no anúncio.
 
 import type { AdSource } from "./ad-media";
+import type { ServiceReport } from "../service/analysis";
 
 export type AdResult = AdSource & {
   name: string; spent: number; conversations: number;
@@ -10,11 +11,13 @@ export type AdResult = AdSource & {
 export type TrafficNumbers = { spent: number; reach: number; views: number; followers: number; conversations: number; reactions: number };
 export type TrafficMonth = {
   source: string; days: string;
+  /** O que a fonte não informa. O número fica zerado aqui, e a tela esconde em vez de afirmar zero. */
+  unknown?: ("seguidores" | "visitas" | "compradores" | "novos" | "vendas por anúncio")[];
   /** Totais do mês na conta. `views`: vídeo visto por 3 segundos. `finished`: visto até o fim ou por 15 segundos. */
   total: TrafficNumbers & { impressions: number; clicks: number; finished: number; visits: number; comments: number; shares: number; saves: number; engagement: number };
   /** `sales`: só as vendas em que dá para saber o canal. As outras de `buyers` ficam numa frase embaixo. */
   channels: (TrafficNumbers & { id: "instagram" | "facebook" | "whatsapp"; name: string; sales?: { count: number; priced: number; cents: number } })[];
-  campaigns: { name: string; active: boolean; /** topo leva para o perfil, fundo leva para o WhatsApp. */ stage: "topo" | "fundo"; spent: number; reach: number; views: number; visits: number; followers: number; conversations: number }[];
+  campaigns: { name: string; active: boolean; /** topo leva para o perfil, fundo leva para o WhatsApp. */ stage: "topo" | "fundo"; spent: number; reach: number; views: number; visits: number; followers: number; conversations: number; /** O que ela buscava, quando não é conversa nem perfil. */ goal?: { count: number; one: string; many: string } }[];
   /** Anúncios que levam para o WhatsApp. */
   ads: AdResult[];
   /** Anúncios que levam para o perfil: trazem seguidor, não conversa. */
@@ -30,6 +33,21 @@ export type TrafficMonth = {
   customers: { people: number; again: number; sales: number; priced: number; cents: number; valued: number; since: string };
   notes: string[];
 };
+
+/** Quem veio de anúncio e comprou, pelas conversas novas do mês no Tintim. */
+export function withBuyers(month: TrafficMonth, report: Pick<ServiceReport, "flows" | "reading"> | undefined): TrafficMonth {
+  // Conversa ainda sem ler daria comprador a menos.
+  if (!report || report.reading) return month;
+  const flows = report.flows.filter((flow) => flow.channel === "meta_ads");
+  const won = flows.filter((flow) => flow.status === "ganho");
+  const people = add(won, (flow) => flow.count);
+  return {
+    ...month,
+    unknown: month.unknown?.filter((item) => item !== "compradores"),
+    buyers: { contacts: add(flows, (flow) => flow.count), people, fresh: 0, sales: people, priced: add(won, (flow) => flow.priced), cents: add(won, (flow) => flow.cents) },
+    notes: [...month.notes, "Os contatos e os compradores vêm do Tintim: são as conversas que começaram no mês, vindas de anúncio da Meta. Quem viu o anúncio e foi direto ao balcão não aparece aqui."],
+  };
+}
 
 export const each = (spent: number, results: number) => (results ? Math.round(spent / results) : null);
 
