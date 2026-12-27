@@ -9,7 +9,7 @@ import { useEffect, useState, useTransition } from "react";
 import { ProjectResultsPanel } from "@/components/project-results-panel";
 import { ProjectServicePanel } from "@/components/project-service-panel";
 import { ServiceMonth } from "@/components/service-review";
-import { monthlyBrief, takeaways } from "@/lib/results/monthly-brief";
+import { monthlyBrief } from "@/lib/results/monthly-brief";
 import { TrafficMonth } from "@/components/traffic-month";
 import { VzLoading } from "@/components/vz/loading";
 import { responseError } from "@/lib/request-error";
@@ -213,7 +213,7 @@ export function ProjectResultsView({
               (service ? (
                 <>
                   <ProjectServicePanel {...service} projectId={projectId} previewHours={previewHours} />
-                  {service.report && service.review && <ServiceMonth key={month} report={service.report} review={service.review} proofs={proofs} />}
+                  {service.report && !service.reviewAway && <ServiceMonth key={month} report={service.report} review={service.review} proofs={proofs} />}
                   {service.reviewAway && <p className="pc-muted">Vendas em reais, notas da equipe e motivos das vendas perdidas são do mês inteiro. Para ver, escolha “Este mês” ou o mês na linha do tempo.</p>}
                   {send}
                 </>
@@ -227,27 +227,17 @@ export function ProjectResultsView({
         )}
         {path === "relatorio" && (
           <>
-            {traffic && review && (
+            {brief && (
               <div className="ev-brief">
-                {brief && (
-                  <ProjectResultsPanel
-                    key={brief.id}
-                    actionsOnly
-                    preview
-                    canShare={canShare && !!previewResults}
-                    projectId={projectId}
-                    projectName={projectName}
-                    results={[brief]}
-                  />
-                )}
-                <div className="ev-takeaways">
-                  {takeaways(review, traffic, "tudo").map((item) => (
-                    <div key={item.title}>
-                      <b>{item.title}</b>
-                      <p>{item.text}</p>
-                    </div>
-                  ))}
-                </div>
+                <ProjectResultsPanel
+                  key={brief.id}
+                  actionsOnly
+                  preview
+                  canShare={canShare && !!previewResults}
+                  projectId={projectId}
+                  projectName={projectName}
+                  results={[brief]}
+                />
               </div>
             )}
             {canSeeService && service?.report && (

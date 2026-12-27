@@ -1015,33 +1015,6 @@
 .ev-brief .pc-report > header {
   margin-bottom: 10px;
 }
-.ev-takeaways {
-  display: flex;
-  gap: 16px;
-  flex-wrap: wrap;
-  background: var(--vz-panel);
-  border: 1px solid var(--rule);
-  padding: 18px 22px;
-  border-radius: 16px;
-}
-.ev-takeaways div {
-  flex: 1;
-  min-width: min(245px, 100%);
-}
-.ev-takeaways div + div {
-  padding-inline-start: 18px;
-  border-left: 1px solid var(--rule);
-}
-.ev-takeaways b {
-  color: var(--accent);
-  font-size: 14px;
-  font-weight: 600;
-}
-.ev-takeaways p {
-  margin: 5px 0 0;
-  font-size: 13px;
-  line-height: 1.6;
-}
 .rs-detail {
   display: flex;
   align-items: center;

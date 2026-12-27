@@ -63,6 +63,22 @@ export function ServiceMonth({
   /** No Relatório vão só os números principais. O detalhe fica no Físico. */
   short?: boolean;
 }) {
+  // O que depende da leitura fica só no Físico. O Relatório traz os números que já existem.
+  if (!short && !review)
+    return (
+      <section className="pc-report pc-service rv-month">
+        <article className="rv-waiting">
+          <Sparkles size={22} />
+          <div>
+            <h3>As conversas deste mês ainda não foram lidas</h3>
+            <p>
+              Depois da leitura, aparecem aqui o valor vendido, a nota de cada pessoa da equipe, por que as vendas não saíram
+              e os produtos que faltaram.
+            </p>
+          </div>
+        </article>
+      </section>
+    );
   const { summary, flows } = report;
   const fresh = rates(flows);
   const sales = review?.sales;
@@ -116,7 +132,7 @@ export function ServiceMonth({
         },
       ]
     : [
-        { label: "Vendas no WhatsApp", value: number(summary.sold), detail: "O valor aparece depois da leitura das conversas" },
+        { label: "Vendas no WhatsApp", value: number(summary.sold), detail: "Fechadas no período" },
         { label: "Conversas novas", value: number(fresh.arrived), detail: `${number(report.total.ads)} de anúncio` },
         {
           label: "Conversão",
@@ -157,7 +173,7 @@ export function ServiceMonth({
           </div>
         ))}
       </div>
-      {short && review ? null : review ? (
+      {!short && review ? (
         <EvidenceProvider summary={review.evidence} source={proofs}>
           {review.evidence && (
             <>
@@ -198,18 +214,7 @@ export function ServiceMonth({
           )}
           <Findings review={review} />
         </EvidenceProvider>
-      ) : (
-        <article className="rv-waiting">
-          <Sparkles size={22} />
-          <div>
-            <h3>As conversas deste mês ainda não foram lidas</h3>
-            <p>
-              Depois da leitura, aparecem aqui o valor vendido, a nota de cada pessoa da equipe, por que as vendas não saíram
-              e os produtos que faltaram.
-            </p>
-          </div>
-        </article>
-      )}
+      ) : null}
     </section>
   );
 }

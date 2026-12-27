@@ -32,6 +32,10 @@ const empty: ServiceReview = {
 };
 it("sem leitura avisa, e sem dado não sobra cartão vazio", () => {
   expect(page()).toContain("As conversas deste mês ainda não foram lidas");
+  // O Relatório é o resumo: o aviso e os achados da leitura ficam só no Físico.
+  const summary = renderToStaticMarkup(createElement(ServiceMonth, { report, short: true }));
+  expect(summary).toContain("Vendas no WhatsApp");
+  expect(summary).not.toContain("lidas</h3>");
   expect(page(empty)).not.toContain("<article");
 });
 it("mostra o feito e o não feito, e ninguém precisa confirmar venda", () => {
