@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const image = (size = 30, type = "image/jpeg") => new Response(new Uint8Array(size), { headers: { "content-type": type } });
@@ -45,6 +46,11 @@ describe("Capa buscada na Meta", () => {
     fetchMock.mockResolvedValueOnce(thumb()).mockResolvedValueOnce(image(200_000)).mockResolvedValueOnce(thumb()).mockResolvedValueOnce(image());
     expect((await metaCovers(["creative:1"])).size).toBe(1);
     expect(fetchMock.mock.calls[2][0]).toContain("thumbnail_width=360");
+  });
+  it("capa em PNG vira JPEG", async () => {
+    const png = await sharp({ create: { width: 54, height: 96, channels: 3, background: "#7033e6" } }).png().toBuffer();
+    fetchMock.mockResolvedValueOnce(thumb()).mockResolvedValueOnce(new Response(new Uint8Array(png), { headers: { "content-type": "image/png" } }));
+    expect((await metaCovers(["creative:3"])).get("creative:3")).toMatch(/^data:image\/jpeg;base64,\/9j\//);
   });
   it("recusa outro endereço e outro formato, e não insiste na mesma hora", async () => {
     fetchMock.mockResolvedValueOnce(thumb("https://exemplo.com/capa.jpg"));

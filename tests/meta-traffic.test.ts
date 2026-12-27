@@ -103,15 +103,22 @@ it("a leitura só consulta, com a chave no cabeçalho, e segue sem os seguidores
   await expect(readTraffic("1", "2026-12")).rejects.toThrow("USD");
 });
 it("o mês guardado abre na hora, e a atualização fica para depois", async () => {
-  const kept = { accountId: "1", rules: 1, readAt: "2026-12-26T14:30:00Z", data: build() };
+  const kept = { accountId: "1", rules: 1, readAt: "2026-12-26T14:55:00Z", data: build() };
   db.kept = kept;
   expect((await getTraffic("p", "2026-12"))?.month?.total.spent).toBe(100050);
   expect([fetchMock.mock.calls.length, db.later.length]).toEqual([0, 0]);
-  db.kept = { ...kept, readAt: "2026-12-26T10:00:00Z" };
+  db.kept = { ...kept, readAt: "2026-12-26T14:30:00Z" };
   await getTraffic("p", "2026-12");
   expect([fetchMock.mock.calls.length, db.later.length]).toEqual([0, 1]);
   await db.later[0]();
   expect(db.saved).toHaveLength(1);
+  // Mais de uma hora: espera a leitura nova, e se a Meta falhar fica a guardada, com aviso.
+  db.kept = { ...kept, readAt: "2026-12-26T10:00:00Z" };
+  expect((await getTraffic("p", "2026-12"))?.month?.readAt).toBe("2026-12-26T15:00:00.000Z");
+  expect([db.saved.length, db.later.length]).toEqual([2, 1]);
+  fetchMock.mockImplementationOnce(async () => refuse(190));
+  const old = await getTraffic("p", "2026-12");
+  expect(old).toMatchObject({ month: { readAt: "2026-12-26T10:00:00Z" }, problem: expect.stringContaining("caiu") });
   // Mês fechado e assentado nunca mais é lido.
   db.kept = { ...kept, readAt: "2026-12-05T10:00:00Z" };
   await getTraffic("p", "2026-11");
@@ -119,7 +126,7 @@ it("o mês guardado abre na hora, e a atualização fica para depois", async () 
   // Trocar a conta do projeto invalida o que estava guardado.
   db.kept = { ...kept, accountId: "2" };
   await getTraffic("p", "2026-12");
-  expect(db.saved).toHaveLength(2);
+  expect(db.saved).toHaveLength(3);
 });
 it("sem conta não aparece, e a falha é dita em português", async () => {
   db.expiresAt = "2026-12-29T00:00:00Z";

@@ -9,6 +9,7 @@ import type { AdPreview } from "@/lib/results/types";
 import { Info, type How } from "@/components/info";
 import { ChannelMark } from "@/components/crm-icons";
 import { plural, reais } from "@/components/finance-month";
+import { formatDateTime } from "@/lib/dates";
 import { chartStep, each, stageTotals, trafficMoney, type TrafficMonth as Month } from "@/lib/results/traffic";
 
 const number = (value: number) => value.toLocaleString("pt-BR");
@@ -137,7 +138,7 @@ export function TrafficMonth({
   return (
     <section className="pc-report pc-service tr-month">
       <h2>{short ? "Tráfego do mês" : month.source}</h2>
-      <p className="pc-muted pc-span">{month.days}</p>
+      <p className="pc-muted pc-span">{month.days}{month.readAt ? ` · Atualizado em ${formatDateTime(month.readAt)}` : ""}</p>
       <div className="pc-metrics">
         {metrics.map((item, i) => item.hidden ? null : (
           <div key={item.label}>

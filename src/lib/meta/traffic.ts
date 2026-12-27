@@ -12,7 +12,9 @@ import { getProjectAdAccount, readStoredTraffic, storeTraffic } from "./store";
 
 /** Mudou a conta em insights.ts? Aumente: os meses guardados são lidos de novo. */
 const RULES = 1;
-const EVERY = 60 * 60_000;
+const EVERY = 10 * 60_000;
+/** Passou disto, a tela espera a leitura nova em vez de mostrar a guardada. */
+const OLD = 60 * 60_000;
 /** Depois disto a Meta não mexe mais no mês, e ele nunca mais é lido. */
 const SETTLES = 4;
 
@@ -34,9 +36,10 @@ function refresh(projectId: string, accountId: string, month: string): Promise<T
   const going = state().running.get(key);
   if (going) return going;
   const job = (async () => {
-    const data = await readTraffic(accountId, month);
+    const readAt = new Date().toISOString();
+    const data = { ...(await readTraffic(accountId, month)), readAt };
     // Se não guardar, a leitura ainda aparece agora e é feita de novo na próxima vez.
-    await storeTraffic(projectId, month, { accountId, rules: RULES, readAt: new Date().toISOString(), data }).catch((error) => console.error("[meta] não guardou a leitura:", error instanceof Error ? error.message : "erro"));
+    await storeTraffic(projectId, month, { accountId, rules: RULES, readAt, data }).catch((error) => console.error("[meta] não guardou a leitura:", error instanceof Error ? error.message : "erro"));
     state().problems.delete(projectId);
     return data;
   })().catch((error) => {
@@ -63,10 +66,13 @@ export async function getTraffic(projectId: string, month: string): Promise<Traf
     const ending = left > 0 && left <= WARN_DAYS ? `A conexão com a Meta vence em ${left === 1 ? "1 dia" : `${left} dias`}. O dono da conta precisa conectar de novo em Configurações, na aba Integrações.` : undefined;
     const valid = kept && kept.accountId === account.id && kept.rules === RULES;
     if (!valid) return { month: await withPreviews(projectId, await refresh(projectId, account.id, month)), problem: ending };
-    const due = !settled(month, kept.readAt) && Date.now() - Date.parse(kept.readAt) > EVERY;
+    const age = settled(month, kept.readAt) ? 0 : Date.now() - Date.parse(kept.readAt);
+    // Se a Meta falhar, vale o que já estava guardado, com o aviso.
+    const fresh = age > OLD ? await refresh(projectId, account.id, month).catch(() => undefined) : undefined;
+    if (fresh) return { month: await withPreviews(projectId, fresh), problem: ending };
     // Mostra o que já tem e atualiza depois de responder.
-    if (due) after(() => refresh(projectId, account.id, month).catch(() => undefined));
-    return { month: await withPreviews(projectId, kept.data), problem: (due ? state().problems.get(projectId) : undefined) ?? ending };
+    if (age > EVERY && age <= OLD) after(() => refresh(projectId, account.id, month).catch(() => undefined));
+    return { month: await withPreviews(projectId, { ...kept.data, readAt: kept.readAt }), problem: (age > EVERY ? state().problems.get(projectId) : undefined) ?? ending };
   } catch (error) {
     return { problem: explain(error) };
   }

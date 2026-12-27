@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { graph } from "../meta/oauth";
 import { metaToken } from "../meta/connection";
 import { MAX_POSTER } from "./cover-input";
@@ -24,8 +25,12 @@ async function fetchCover(key: string, token: string) {
     if (typeof url !== "string" || !/^https:\/\/[a-z0-9.-]+\.(?:fbcdn\.net|cdninstagram\.com)\//i.test(url))
       return null;
     const image = await fetch(url, { signal: AbortSignal.timeout(WAIT) });
-    if (!image.ok || !image.headers.get("content-type")?.startsWith("image/jpeg")) return null;
-    const poster = "data:image/jpeg;base64," + Buffer.from(await image.arrayBuffer()).toString("base64");
+    const type = image.headers.get("content-type") ?? "";
+    if (!image.ok || !/^image\/(jpeg|png|webp|avif)/.test(type)) return null;
+    const file = Buffer.from(await image.arrayBuffer());
+    // A Meta entrega parte das capas em PNG, e a tabela só guarda JPEG.
+    const jpeg = type.startsWith("image/jpeg") ? file : await sharp(file).jpeg({ quality: 82 }).toBuffer();
+    const poster = "data:image/jpeg;base64," + jpeg.toString("base64");
     if (poster.length <= MAX_POSTER) return poster;
   }
   return null;

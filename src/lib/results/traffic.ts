@@ -11,6 +11,8 @@ export type AdResult = AdSource & {
 export type TrafficNumbers = { spent: number; reach: number; views: number; followers: number; conversations: number; reactions: number };
 export type TrafficMonth = {
   source: string; days: string;
+  /** Quando o sistema leu a Meta. Ausente nos meses que não vêm dela ao vivo. */
+  readAt?: string;
   /** O que a fonte não informa. O número fica zerado aqui, e a tela esconde em vez de afirmar zero. */
   unknown?: ("seguidores" | "visitas" | "compradores" | "novos" | "vendas por anúncio")[];
   /** Totais do mês na conta. `views`: vídeo visto por 3 segundos. `finished`: visto até o fim ou por 15 segundos. */
