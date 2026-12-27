@@ -69,7 +69,7 @@ export function ServiceMonth({
             <h3>As conversas deste mês ainda não foram lidas</h3>
             <p>
               Depois da leitura, aparecem aqui o valor vendido, a nota de cada pessoa da equipe, por que as vendas não saíram
-              e os produtos que faltaram.
+              e o que o cliente pediu e não tinha.
             </p>
           </div>
         </article>
@@ -91,7 +91,7 @@ export function ServiceMonth({
       value: number(sales.count),
       detail: `Para ${plural(sales.buyers, "cliente", "clientes")}`,
       how: {
-        text: "Atendimentos em que a loja separou ou mandou o pedido, agradeceu a preferência ou enviou a forma de pagamento sem o cliente desistir. Pagamento de conta antiga não conta.",
+        text: "Atendimentos em que o cliente fechou pela conversa: pedido separado ou mandado, pagamento combinado ou contratação confirmada. Pagamento de conta antiga não conta.",
       },
     },
     {
@@ -181,7 +181,7 @@ export function ServiceMonth({
               <p className="ev-note">
                 Todas as conversas foram lidas, não só as que venderam. Nas que não venderam, a leitura achou{" "}
                 {number(review.lost.reduce((sum, item) => sum + item.count, 0))} motivos de venda perdida,{" "}
-                {number(review.missing.reduce((sum, item) => sum + item.count, 0))} pedidos de produto em falta,{" "}
+                {number(review.missing.reduce((sum, item) => sum + item.count, 0))} pedidos do que não tinha,{" "}
                 {number(review.care.unanswered)} clientes sem resposta
                 {review.pet ? ` e ${number(review.pet.consults)} consultas feitas pelo WhatsApp` : ""}. Pedido combinado pelo WhatsApp conta como venda na análise. A confirmação do caixa é separada. Só somamos os
                 valores que apareceram nas mensagens.
@@ -376,7 +376,7 @@ function Findings({ review }: { review: ServiceReview }) {
             <header className="pc-line">
               <h3 className="rv-title">
                 <PackageX size={18} />
-                Produtos que o cliente pediu e não tinha
+                O que o cliente pediu e não tinha
               </h3>
               <ProofLink topic="missing" />
             </header>
@@ -384,12 +384,12 @@ function Findings({ review }: { review: ServiceReview }) {
             {missing.length > FIRST && (
               <details className="rv-more">
                 <summary>
-                  Ver {missing.length === FIRST + 1 ? "mais 1 produto" : `os outros ${missing.length - FIRST} produtos`}
+                  Ver {missing.length === FIRST + 1 ? "mais 1" : `os outros ${missing.length - FIRST}`}
                 </summary>
                 <Products items={missing.slice(FIRST)} />
               </details>
             )}
-            <small className="pc-when">Produto em falta não tira estrela de quem atendeu.</small>
+            <small className="pc-when">O que não tinha não tira estrela de quem atendeu.</small>
           </article>
         )}
         {pet && pet.consults > 0 && (
@@ -421,7 +421,7 @@ function Findings({ review }: { review: ServiceReview }) {
                     <ul>
                       {talk.lines.map((line, index) => (
                         <li key={index} data-from={line.from}>
-                          <small>{line.from === "loja" ? "Loja" : "Cliente"}</small>
+                          <small>{line.from === "loja" ? "Equipe" : "Cliente"}</small>
                           {line.text}
                         </li>
                       ))}
@@ -495,7 +495,7 @@ function Team({ review }: { review: ServiceReview }) {
           <li>Cada conversa é conferida nos {review.criteria.length} pontos do quadro “O que foi feito e o que não foi”.</li>
           <li>Só conta o ponto que cabia. Quem não teve um “não” do cliente, por exemplo, não perde por não contornar.</li>
           <li>A nota é a parte que a pessoa fez: tudo dá 5 estrelas, metade dá 2,5. Todos os pontos valem igual.</li>
-          <li>Não tiram estrela: produto em falta, loja fechada e dizer o nome, porque quem aparece aqui já disse.</li>
+          <li>Não tiram estrela: o que não tinha para vender, chamar fora do horário e dizer o nome.</li>
           <li>O melhor do mês é a maior nota entre quem tem {least} conversas avaliadas ou mais.</li>
         </ol>
       </div>

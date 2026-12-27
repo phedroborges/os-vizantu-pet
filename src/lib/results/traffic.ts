@@ -84,7 +84,7 @@ export function withBuyers(month: TrafficMonth, report: Pick<ServiceReport, "flo
     ...month,
     unknown: month.unknown?.filter((item) => item !== "compradores"),
     buyers: { contacts: add(flows, (flow) => flow.count), people, fresh: 0, sales: people, priced: add(won, (flow) => flow.priced), cents: add(won, (flow) => flow.cents) },
-    notes: [...month.notes, "Os contatos e os compradores vêm do Tintim: são as conversas que começaram no mês, vindas de anúncio da Meta. Quem viu o anúncio e foi direto ao balcão não aparece aqui."],
+    notes: [...month.notes, "Os contatos e os compradores vêm do Tintim: são as conversas que começaram no mês, vindas de anúncio da Meta. Quem viu o anúncio e comprou por outro caminho não aparece aqui."],
   };
 }
 

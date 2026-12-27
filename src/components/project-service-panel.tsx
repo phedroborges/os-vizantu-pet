@@ -45,8 +45,6 @@ export function ProjectServicePanel({ projectId, report, period, updatedAt, prob
     );
   const { summary, flows, clients, sale } = report;
   const slowest = Math.max(...summary.speed.map((step) => step.typical ?? 0), 0.01);
-  const named = summary.sellers.filter((seller) => seller.name);
-  const unnamed = summary.sellers.find((seller) => !seller.name);
   async function saveHours(hours: OpeningHours) {
     if (previewHours) return void previewHours(hours);
     try {
@@ -60,10 +58,10 @@ export function ProjectServicePanel({ projectId, report, period, updatedAt, prob
   const known = clients.active + clients.quiet;
   const read = `${report.period} · ${plural(report.conversations, "conversa incluída", "conversas incluídas")}`;
   const metrics = [
-    { label: "1ª resposta", value: formatWait(summary.firstReply), detail: `Mais lenta: ${formatWait(summary.speed[0].slowest)}`, how: { text: "Espera do cliente até a primeira resposta, só com a loja aberta. É o valor do meio: metade esperou menos e metade esperou mais." } },
+    { label: "1ª resposta", value: formatWait(summary.firstReply), detail: `Mais lenta: ${formatWait(summary.speed[0].slowest)}`, how: { text: "Espera do cliente até a primeira resposta, só no horário de atendimento. É o valor do meio: metade esperou menos e metade esperou mais." } },
     { label: "Mensagens", value: number(summary.messages), detail: `${number(summary.clientMessages)} do cliente, ${number(summary.messages - summary.clientMessages)} da equipe`, how: { text: "Todas as mensagens dos atendimentos do período. A resposta automática fica fora.", sum: `${number(summary.clientMessages)} + ${number(summary.messages - summary.clientMessages)} = ${number(summary.messages)}` } },
     { label: "Atendimentos", value: number(summary.attendances), detail: `${summary.introduced} com o vendedor se apresentando`, how: { text: "Cada vez que o cliente chama conta um atendimento. Se ele volta outro dia, conta de novo.", sum: `${number(summary.introduced)} ÷ ${number(summary.attendances)} = ${percent(summary.introduced, summary.attendances)} com nome` } },
-    { label: sale === "conversa" ? "Vendas na conversa" : "Compras marcadas", value: number(summary.sold), detail: `${percent(summary.sold, summary.attendances)} dos atendimentos`, how: { text: sale === "conversa" ? "Atendimentos em que a loja separou ou mandou o pedido, agradeceu a preferência ou enviou a forma de pagamento sem o cliente desistir." : "Contatos marcados como compra no Tintim. Venda que ninguém marcou não aparece.", sum: `${number(summary.sold)} ÷ ${number(summary.attendances)} = ${percent(summary.sold, summary.attendances)}` } },
+    { label: sale === "conversa" ? "Vendas na conversa" : "Compras marcadas", value: number(summary.sold), detail: `${percent(summary.sold, summary.attendances)} dos atendimentos`, how: { text: sale === "conversa" ? "Atendimentos em que o cliente fechou pela conversa: pedido separado ou mandado, pagamento combinado ou contratação confirmada." : "Contatos marcados como compra no Tintim. Venda que ninguém marcou não aparece.", sum: `${number(summary.sold)} ÷ ${number(summary.attendances)} = ${percent(summary.sold, summary.attendances)}` } },
   ];
   const pending = [
     summary.unanswered && `${plural(summary.unanswered, "cliente falou por último e pode ter ficado", "clientes falaram por último e podem ter ficado")} sem resposta`,
@@ -130,10 +128,10 @@ export function ProjectServicePanel({ projectId, report, period, updatedAt, prob
         </article>
         <article className="pc-wide">
           <h3>Vendedores</h3>
-          {unnamed && (
+          {summary.attendances > summary.introduced && (
             <div className="pc-named">
-              <p><b data-good={summary.introduced * 2 >= summary.attendances}>{percent(unnamed.attendances, summary.attendances)} dos atendimentos sem apresentação.</b> {named.length ? `${named.map((seller) => seller.name).join(", ").replace(/, ([^,]*)$/, " e $1")} ${named.length === 1 ? "se apresenta" : "se apresentam"}. O resto não diz o nome para o cliente.` : "Ninguém da equipe diz o nome para o cliente."}</p>
-              <div className="pc-split" role="img" aria-label={`${summary.introduced} com apresentação, ${unnamed.attendances} sem`}><i data-good="true" style={{ flexGrow: summary.introduced }} /><i data-good="false" style={{ flexGrow: unnamed.attendances }} /></div>
+              <p><b data-good={summary.introduced * 2 >= summary.attendances}>{percent(summary.attendances - summary.introduced, summary.attendances)} dos atendimentos sem apresentação.</b> {summary.introduced ? `Em ${plural(summary.introduced, "atendimento", "atendimentos")} a pessoa disse o próprio nome. Nos outros, o cliente não soube com quem falou.` : "Ninguém da equipe diz o nome para o cliente."}</p>
+              <div className="pc-split" role="img" aria-label={`${summary.introduced} com apresentação, ${summary.attendances - summary.introduced} sem`}><i data-good="true" style={{ flexGrow: summary.introduced }} /><i data-good="false" style={{ flexGrow: summary.attendances - summary.introduced }} /></div>
             </div>
           )}
           {!summary.attendances && <p>Nenhum atendimento no período.</p>}
@@ -164,9 +162,9 @@ export function ProjectServicePanel({ projectId, report, period, updatedAt, prob
       </div>
       <details>
         <summary>Como a conta é feita</summary>
-        <p>O tempo conta só no horário de atendimento ({describeHours(report.hours)}) e mostra o valor do meio, para um caso isolado não distorcer. Fica fora o que a equipe respondeu com a loja fechada, e também a resposta automática.</p>
-        <p>O vendedor é quem escreve o próprio nome na conversa (“Meu nome é…”). Sem isso, o atendimento cai em “Sem apresentação”.</p>
-        <p>“Puxou a venda” é quem ofereceu outra opção ou perguntou de entrega, retirada ou pagamento. {sale === "conversa" ? "“Vendeu” é o atendimento em que a equipe separou ou mandou o pedido, agradeceu a preferência ou enviou a forma de pagamento sem o cliente desistir." : "“Vendeu” é o contato marcado como compra no Tintim. Venda que ninguém marcou não aparece."}</p>
+        <p>O tempo conta só no horário de atendimento ({describeHours(report.hours)}) e mostra o valor do meio, para um caso isolado não distorcer. Fica fora o que a equipe respondeu fora do horário, e também a resposta automática.</p>
+        <p>O vendedor é quem escreve o próprio nome na conversa (“Meu nome é…”) ou quem a leitura reconheceu. Sem isso, o atendimento cai em “Sem apresentação”.</p>
+        <p>“Puxou a venda” é quem ofereceu outra opção ou perguntou de entrega, retirada ou pagamento. {sale === "conversa" ? "“Vendeu” é o atendimento em que o cliente fechou pela conversa: pedido separado ou mandado, pagamento combinado ou contratação confirmada." : "“Vendeu” é o contato marcado como compra no Tintim. Venda que ninguém marcou não aparece."}</p>
         <p>A conversão e o ticket médio olham só as conversas novas do período. No mapa de canais, comprou quem está marcado como compra no Tintim{sale === "conversa" ? " ou fechou na conversa" : ""}. “Em conversa” é quem foi atendido e ainda não comprou.</p>
         <p>Ficam fora dos atendimentos: {report.others > 0 && <>{plural(report.others, "contato que não é cliente", "contatos que não são clientes")} (entregador, fornecedor, golpe), </>}{plural(summary.reactions, "reação a status", "reações a status")} e {plural(summary.outbound, "conversa que a equipe puxou", "conversas que a equipe puxou")}. Áudio e foto contam no tempo, mas o conteúdo não é lido.</p>
       </details>

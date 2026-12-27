@@ -123,7 +123,7 @@ export function TrafficMonth({
       hidden: noSales,
       value: number(buyers.people),
       detail: buyers.people && !noFresh
-        ? `${number(buyers.fresh)} ${buyers.fresh === 1 ? "novo" : "novos"} e ${number(known)} que já ${known === 1 ? "conhecia" : "conheciam"} a loja`
+        ? `${number(buyers.fresh)} ${buyers.fresh === 1 ? "novo" : "novos"} e ${number(known)} que já ${known === 1 ? "conhecia" : "conheciam"} a marca`
         : "Vindos de anúncio",
       how: {
         text: "Pessoas que clicaram em um anúncio e compraram depois do clique, pela conversa ou pela marca de compra no Tintim.",
@@ -293,7 +293,7 @@ function Money({ month }: { month: Month }) {
             <span>O que o topo deixou</span>
             <strong>{number(top.followers)} seguidores</strong>
             <p>
-              e {number(top.visits)} visitas ao perfil, com {reais(top.spent)} da verba. São pessoas que continuam vendo a loja e
+              e {number(top.visits)} visitas ao perfil, com {reais(top.spent)} da verba. São pessoas que continuam vendo a marca e
               ainda não entram na conta da venda direta.
             </p>
           </div>
@@ -382,7 +382,7 @@ function Money({ month }: { month: Month }) {
           />
           <p className="pc-when">
             A média considera todos que compraram pelo WhatsApp, de anúncio ou não, e só o que foi visto {customers.since}. Ele
-            cresce conforme o cliente volta. Nenhum destes números desconta o custo dos produtos.
+            cresce conforme o cliente volta. Nenhum destes números desconta o custo do que foi vendido.
           </p>
         </>
       )}

@@ -1,4 +1,4 @@
-// Lê as conversas de WhatsApp de um cliente e mede o atendimento da loja dele.
+// Lê as conversas de WhatsApp de um cliente e mede o atendimento da equipe dele.
 // Função pura: recebe as mensagens, devolve os números. Quem busca as mensagens
 // (Tintim) fica de fora, para a conta poder ser testada sozinha.
 
@@ -31,6 +31,10 @@ export type Attendance = {
   unanswered: boolean;
   messages: number;
   clientMessages: number;
+  /** Quem atendeu saiu da leitura da conversa: a pessoa não disse o próprio nome. */
+  found?: boolean;
+  /** A IA leu esta conversa: a venda que ela achou vale no lugar da marca do Tintim. */
+  read?: boolean;
 };
 /** O que se guarda da conversa: as horas, sem o horário da loja. Mudou o horário, a conta sai na hora. */
 export type StoredAttendance = Omit<Attendance, "waits" | "duration" | "unanswered"> & {
@@ -239,7 +243,7 @@ export function summarize(items: Attendance[]): ServiceSummary {
     outbound: items.filter((item) => item.kind === "ativo").length,
     messages: items.reduce((total, item) => total + item.messages, 0),
     clientMessages: items.reduce((total, item) => total + item.clientMessages, 0),
-    introduced: asked.filter((item) => item.seller).length,
+    introduced: asked.filter((item) => item.seller && !item.found).length,
     sold: count(asked, "sold"),
     unmarkedSales: count(asked, "unmarkedSale"),
     unanswered: count(asked, "unanswered"),

@@ -207,10 +207,10 @@ export async function readService(projectId: string, period?: DashboardPeriod): 
   const hours = await readHours(projectId).catch(() => client.hours);
   const today = todayIso();
   const reading = await readReading(projectId, (period?.range?.to ?? today).slice(0, 7)).catch(() => undefined);
-  const contacts = reading ? applyReading(snapshot.contacts, reading) : snapshot.contacts;
+  const contacts = reading ? applyReading(snapshot.contacts, reading, client.sale) : snapshot.contacts;
   const whole = !!reading && coversMonth(period, reading.month, today);
   return {
-    period, report: buildReport(contacts, { ...client, hours }, Date.parse(snapshot.updatedAt), period), updatedAt: snapshot.updatedAt,
+    period, report: buildReport(contacts, { ...client, hours, ignore: [...(client.ignore ?? []), ...(reading?.ignore ?? [])] }, Date.parse(snapshot.updatedAt), period), updatedAt: snapshot.updatedAt,
     ...(reading && (whole ? { review: reading.review } : { reviewAway: true })),
   };
 }

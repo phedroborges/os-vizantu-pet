@@ -37,7 +37,7 @@ const percent = (part: number, whole: number) => (whole ? Math.round((part / who
 const ENOUGH = 20;
 const TOP = 3;
 
-export const ORGANIC = "Posts e stories que mantêm a loja na cabeça de quem já segue, sem pagar por isso.";
+export const ORGANIC = "Posts e stories que mantêm a marca na cabeça de quem já segue, sem pagar por isso.";
 
 function trafficPart(t: TrafficMonth): NonNullable<MonthSummary["traffic"]> {
   const { total, buyers } = t;
@@ -47,16 +47,16 @@ function trafficPart(t: TrafficMonth): NonNullable<MonthSummary["traffic"]> {
     { label: "Investido", value: reais(total.spent), detail: "O que foi pago à Meta pelos anúncios" },
     { label: "Pessoas alcançadas", value: number(total.reach), detail: "Viram pelo menos um anúncio" },
   ];
-  if (knows("seguidores") && total.followers) numbers.push({ label: "Seguidores novos", value: number(total.followers), detail: "Passaram a seguir a loja pelos anúncios" });
+  if (knows("seguidores") && total.followers) numbers.push({ label: "Seguidores novos", value: number(total.followers), detail: "Passaram a seguir o perfil pelos anúncios" });
   numbers.push({ label: "Conversas", value: number(total.conversations), detail: cost.perConversation === null ? "Começaram no WhatsApp pelos anúncios" : `Começaram no WhatsApp, a ${reais(cost.perConversation)} cada` });
   if (knows("compradores")) {
     const old = buyers.people - buyers.fresh;
-    numbers.push({ label: "Compradores", value: number(buyers.people), detail: knows("novos") && buyers.people ? `${plural(buyers.fresh, "cliente novo", "clientes novos")} e ${number(old)} que já ${old === 1 ? "conhecia" : "conheciam"} a loja` : "Vieram de um anúncio e compraram" });
+    numbers.push({ label: "Compradores", value: number(buyers.people), detail: knows("novos") && buyers.people ? `${plural(buyers.fresh, "cliente novo", "clientes novos")} e ${number(old)} que já ${old === 1 ? "conhecia" : "conheciam"} a marca` : "Vieram de um anúncio e compraram" });
     if (buyers.cents && cost.back !== null) numbers.push({ label: "Vendido pelos anúncios", value: reais(buyers.cents), detail: `${reais(Math.round(cost.back * 100))} para cada R$ 1 investido${buyers.priced < buyers.sales ? `, com valor em ${buyers.priced} de ${buyers.sales} vendas` : ""}` });
   }
   const sells = knows("vendas por anúncio") && t.ads.some((ad) => ad.sales);
   return {
-    about: "Anúncios pagos que apresentam a loja para gente nova e levam ao perfil e ao WhatsApp.",
+    about: "Anúncios pagos que apresentam a marca para gente nova e levam ao perfil e ao WhatsApp.",
     numbers,
     channels: [...t.channels].sort((a, b) => b.conversations - a.conversations).map(({ id, name, conversations, sales }) => ({
       id, name, conversations, share: percent(conversations, total.conversations),
@@ -76,7 +76,7 @@ function storePart({ summary, conversations, total, sale }: ServiceReport, revie
   const served = [
     { label: "Conversas", value: number(conversations), detail: `${number(total.conversations)} ${total.conversations === 1 ? "começou" : "começaram"} no período` },
     { label: "Atendimentos", value: number(summary.attendances), detail: `${number(summary.messages)} mensagens trocadas` },
-    { label: "1ª resposta", value: formatWait(summary.firstReply), detail: "Espera típica do cliente, com a loja aberta" },
+    { label: "1ª resposta", value: formatWait(summary.firstReply), detail: "Espera típica do cliente, no horário de atendimento" },
   ];
   const sales = review?.sales;
   return {
@@ -105,7 +105,7 @@ function teamPart(review: ServiceReview): MonthSummary["team"] {
     }));
   const nobody = review.sellers.find((seller) => !seller.name);
   if (!people.length && !nobody) return undefined;
-  return { people, ...(nobody?.sales && { unnamed: `${number(nobody.sales)} das ${plural(review.sales.count, "venda", "vendas")} saíram de conversas em que ninguém disse o nome. Quando a equipe se apresenta, dá para reconhecer quem atendeu bem.` }) };
+  return { people, ...(nobody?.sales && { unnamed: `${number(nobody.sales)} das ${plural(review.sales.count, "venda", "vendas")} saíram de conversas em que não deu para saber quem atendeu. Quando a equipe diz o nome, dá para reconhecer quem atendeu bem.` }) };
 }
 
 function qualityPart(review: ServiceReview): MonthSummary["quality"] {
@@ -132,7 +132,7 @@ export function monthSummary({ month, report, review, traffic }: { month: string
   if (!report && !traffic) return null;
   const sales = review?.sales;
   const sold = report && (sales
-    ? `Pelo WhatsApp, a loja fechou ${plural(sales.count, "venda", "vendas")}${sales.cents ? ` e pelo menos ${reais(sales.cents)}` : ""}, somando quem veio de anúncio e quem já era cliente.`
+    ? `Pelo WhatsApp, a equipe fechou ${plural(sales.count, "venda", "vendas")}${sales.cents ? ` e pelo menos ${reais(sales.cents)}` : ""}, somando quem veio de anúncio e quem já era cliente.`
     : `Pelo WhatsApp, a equipe fez ${plural(report.summary.attendances, "atendimento", "atendimentos")}.`);
   const seen = traffic && `Os anúncios alcançaram ${plural(traffic.total.reach, "pessoa", "pessoas")} e trouxeram ${plural(traffic.total.conversations, "conversa", "conversas")}.`;
   return {
@@ -140,7 +140,7 @@ export function monthSummary({ month, report, review, traffic }: { month: string
     period: `${report?.period ?? traffic!.days} de ${month.slice(0, 4)}`,
     headline: [seen, sold].filter(Boolean).join(" "),
     path: [
-      { id: "organico", name: "Orgânico", role: "Quem já segue lembra da loja", label: "Contas ainda não ligadas ao relatório" },
+      { id: "organico", name: "Orgânico", role: "Quem já segue lembra da marca", label: "Contas ainda não ligadas ao relatório" },
       { id: "trafego", name: "Tráfego", role: "Gente nova conhece e chama", ...(traffic ? { value: number(traffic.total.reach), label: "pessoas alcançadas" } : { label: "Sem anúncios neste relatório" }) },
       { id: "fisico", name: "Físico", role: "A equipe atende e vende", ...(report ? (sales ? { value: number(sales.count), label: "vendas no WhatsApp" } : { value: number(report.summary.attendances), label: "atendimentos no WhatsApp" }) : { label: "WhatsApp ainda não ligado ao relatório" }) },
     ],
@@ -152,7 +152,7 @@ export function monthSummary({ month, report, review, traffic }: { month: string
     notes: [
       ...(report?.reading ? [`Ainda faltam ler ${plural(report.reading, "conversa", "conversas")} deste período. Os números do atendimento vão aumentar.`] : []),
       ...(review ? [`As vendas, os valores e as notas vêm da leitura de ${plural(review.read, "conversa", "conversas")}${review.evidence ? `, feita em ${formatDateTime(review.evidence.readAt)}` : ""}. Pedido combinado pelo WhatsApp conta como venda, e só entra na soma o valor que apareceu na conversa.`] : []),
-      ...(traffic ? ["Os números dos anúncios vêm da Meta. Quem viu um anúncio e foi direto à loja não aparece aqui."] : []),
+      ...(traffic ? ["Os números dos anúncios vêm da Meta. Quem viu um anúncio e comprou por outro caminho não aparece aqui."] : []),
     ],
   };
 }
@@ -178,7 +178,7 @@ export function summaryReport(projectId: string, s: MonthSummary, createdAt: str
     highlightsTitle: "Por que a venda não saiu",
     highlights: [
       ...s.quality.lost.map((item) => `${item.label}: ${plural(item.count, "atendimento", "atendimentos")}, ${item.share}% das vendas perdidas.`),
-      ...(s.quality.missing.length ? [`Produtos mais pedidos que não tinha: ${s.quality.missing.join(", ")}.`] : []),
+      ...(s.quality.missing.length ? [`O que mais pediram e não tinha: ${s.quality.missing.join(", ")}.`] : []),
     ],
   });
   if (s.team) sections.push({

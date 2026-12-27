@@ -4,7 +4,7 @@ import { withReadSales, type TrafficMonth, type TrafficSales } from "../src/lib/
 import type { StoredAttendance } from "../src/lib/service/analysis";
 import { exportEvidence, listEvidence } from "../src/lib/service/evidence-route";
 import { applyReading, checkReading, coversMonth, type ReadingFile } from "../src/lib/service/reading";
-import type { ServiceContact } from "../src/lib/service/report";
+import { buildReport, type ServiceContact } from "../src/lib/service/report";
 
 const files = new Map<string, string>();
 vi.mock("../src/lib/supabase-client", () => ({
@@ -44,6 +44,19 @@ describe("leitura das conversas do mês", () => {
     const [one] = applyReading([contact("1", [item("2026-12-10T12:00:00.000Z", { messages: 9 })])], reading());
     expect(one.items).toMatchObject([{ messages: 9, sold: true, seller: "Lia", conversationId: "1" }]);
   });
+  it("onde a venda vem do Tintim, vale a que a leitura achou e o nome lido não conta como apresentação", () => {
+    const read = reading();
+    read.contacts[0].items[0].found = true;
+    const live = [
+      // A frase da equipe não vira venda sozinha, nem em conversa lida que continuou.
+      contact("1", [item("2026-12-10T12:00:00Z")]), contact("2", [item("2026-12-21T12:00:00Z", { sold: true })]), contact("3", [item("2026-12-11T12:00:00Z")]),
+    ];
+    const contacts = applyReading(live, { ...read, contacts: [...read.contacts, contact("3", [item("2026-12-11T12:00:00Z")])] }, "tintim");
+    const client = { account: "x", hours: { 1: [0, 1440] as [number, number] }, sale: "tintim" as const, ignore: ["3"] };
+    const report = buildReport(contacts, client, Date.parse("2026-12-27T12:00:00Z"), resolveDashboardPeriod({ periodo: "mes" }, "2026-12-27"));
+    expect(report).toMatchObject({ sale: "conversa", others: 1, summary: { attendances: 2, sold: 1, unmarkedSales: 1, introduced: 0 } });
+    expect(report.summary.sellers.map((seller) => seller.name)).toEqual(["Lia", null]);
+  });
   it("só mostra a nota com o mês inteiro", () => {
     const covers = (query: Parameters<typeof resolveDashboardPeriod>[0], today = "2026-12-27") => coversMonth(resolveDashboardPeriod(query, today), "2026-12", today);
     expect(covers({ periodo: "mes" })).toBe(true);
@@ -54,6 +67,7 @@ describe("leitura das conversas do mês", () => {
     expect(checkReading(reading(), PROJECT)).not.toBeNull();
     expect(checkReading(reading(), "outro")).toBeNull();
     expect(checkReading({ ...reading(), month: "../2026" }, PROJECT)).toBeNull();
+    expect(checkReading({ ...reading(), ignore: [7] }, PROJECT)).toBeNull();
     expect(checkReading({ ...reading(), readAt: "2026-12-21T17:00:00.000Z" }, PROJECT)).toBeNull();
     for (const value of [null, "texto", {}, { projectId: PROJECT }]) expect(checkReading(value, PROJECT)).toBeNull();
   });

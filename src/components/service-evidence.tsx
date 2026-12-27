@@ -12,7 +12,7 @@ const titles = {
   criteria: "O que foi feito e o que não foi",
   loss: "Por que a venda não saiu",
   issues: "Atenção com a equipe",
-  missing: "Produtos em falta",
+  missing: "O que o cliente pediu e não tinha",
   consult: "Consultas pelo WhatsApp",
   category: "Procura por categoria",
   sales: "Conferência de vendas",
@@ -131,7 +131,7 @@ function Messages({ url, category, payment }: { url: string; category?: string; 
       {data.map((line, i) => (
         <li key={i} data-signal={i === focus} data-store={line.store}>
           <small>
-            {line.store ? "Loja" : "Cliente"} · {date(line.at)}
+            {line.store ? "Equipe" : "Cliente"} · {date(line.at)}
           </small>
           <div>{line.text}</div>
         </li>
@@ -451,7 +451,7 @@ export function EvidenceOverview({ summary: s }: { summary: EvidenceSummary }) {
         ))}
         <small>
           A compra é do mesmo atendimento em que o tema apareceu, e quem levou de duas categorias conta nas duas.
-          Indícios no texto do cliente e consultas sinalizadas na avaliação. Áudios e fotos sem transcrição ficam fora.{" "}
+          São indícios da conversa. Áudios e fotos sem transcrição ficam fora.{" "}
           {s.conversations - s.identified} sem tema reconhecido.
         </small>
       </article>

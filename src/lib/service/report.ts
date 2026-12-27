@@ -106,7 +106,7 @@ function withSales(contact: ServiceContact, client: ServiceClient, now: number):
   if (client.sale === "conversa") return items.map((item) => ({ ...item, unmarkedSale: item.sold && !contact.bought }));
   const changed = contact.bought && contact.changed ? Date.parse(contact.changed) : -Infinity;
   const buying = items.findLast((item) => item.kind === "pedido" && Date.parse(item.startedAt) <= changed);
-  return items.map((item) => ({ ...item, sold: item === buying, unmarkedSale: false }));
+  return items.map((item) => (item.read ? { ...item, unmarkedSale: item.sold && !contact.bought } : { ...item, sold: item === buying, unmarkedSale: false }));
 }
 
 export function buildReport(all: ServiceContact[], client: ServiceClient, now: number, period: DashboardPeriod = resolveDashboardPeriod({}, dayOf(now))): ServiceReport {
@@ -169,7 +169,7 @@ export function buildReport(all: ServiceContact[], client: ServiceClient, now: n
     conversations: talks.size,
     reading: unread(start, end),
     hours: client.hours,
-    sale: client.sale,
+    sale: items.some((item) => item.read) ? "conversa" : client.sale,
     others: all.length - contacts.length,
     summary: summarize(items),
     every: sizes[0],
