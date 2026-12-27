@@ -670,12 +670,14 @@
 }
 .ev-category {
   display: grid;
-  grid-template-columns: 158px 1fr 104px;
+  grid-template-columns: minmax(0, 190px) 1fr 104px;
   align-items: center;
   gap: 10px;
   margin: 8px 0;
 }
 .ev-category .ev-open {
+  white-space: normal;
+  text-align: left;
   background: none;
   padding: 2px 0;
   color: var(--vz-text);
