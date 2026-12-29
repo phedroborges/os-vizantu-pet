@@ -1,8 +1,7 @@
 "use client";
 
 import { ProjectChoice, MemberChoice, StatusChoice } from "./task-options";
-import { Megaphone, Radio, Shapes } from "lucide-react";
-import { AD_HINT } from "@/lib/piece-types";
+import { Radio, Shapes } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
@@ -68,7 +67,6 @@ export function QuickTaskModal({
   const [dueDate, setDueDate] = useState(initialDueDate ?? (plan ? "" : todayIso()));
   const [formatTagIds, setFormatTagIds] = useState<string[]>([]);
   const [channelTagIds, setChannelTagIds] = useState<string[]>([]);
-  const [isAd, setIsAd] = useState(plan?.track === "paid");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
   const nameRef = useRef<HTMLTextAreaElement>(null);
@@ -97,7 +95,6 @@ export function QuickTaskModal({
       status,
       dueDate: dueDate || undefined,
       formatTagIds,
-      isAd,
       channelTagIds,
     };
     const blocked = approvalBlock({ ...payload, planKind: plan?.kind });
@@ -259,11 +256,6 @@ export function QuickTaskModal({
               </>
             }
           />
-
-          <button type="button" className={`qt-chip ${isAd ? "filled" : ""}`} aria-pressed={isAd} title={AD_HINT} onClick={() => setIsAd(!isAd)}>
-            <Megaphone size={12} />
-            {isAd ? "É anúncio" : "Anúncio"}
-          </button>
 
           {/* Canal */}
           <TagPickerPopover

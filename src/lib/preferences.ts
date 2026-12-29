@@ -27,8 +27,6 @@ export type SavedTaskFilters = {
   formatIds: string[];
 };
 export const NO_FORMAT_FILTER = "sem_formato";
-/** Mora no mesmo filtro, mas soma: "Reels" e "É anúncio" mostra os Reels que são anúncio. */
-export const AD_FILTER = "anuncio";
 export type CalendarCardField = "formato" | "etapa" | "responsavel" | "canal" | "link" | "comentarios";
 
 export type MemberPreferences = {

@@ -54,7 +54,6 @@ describe("restaurar pelo histórico", () => {
     expect(restorePayload(event("s", "status", 1, "em_criacao", "finalizado"))).toEqual({ status: "em_criacao" });
     expect(restorePayload(event("t", "formatTagIds", 1, ["a", "b"], []))).toEqual({ formatTagIds: ["a", "b"] });
     expect(restorePayload(event("f", "seasonal", 1, false, true))).toEqual({ seasonal: false });
-    expect(restorePayload(event("a", "isAd", 1, true, false))).toEqual({ isAd: true });
     // Tipo que saiu da lista fica só no histórico, pelo nome.
     expect(restorePayload(event("t", "formatTagIds", 1, ["Capa do Facebook"], ["Estático"]))).toBeNull();
     expect(restorePayload(event("t", "formatTagIds", 1, ["PDF"], ["Impresso"]))).toBeNull();

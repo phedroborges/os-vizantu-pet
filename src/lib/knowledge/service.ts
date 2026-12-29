@@ -102,7 +102,6 @@ function toTaskSummary(task: Task, projectNames: Map<string, string>, memberName
     assigneeName: task.assigneeId ? memberNames.get(task.assigneeId) : undefined,
     planId: task.planId,
     formats: (task.formatTagIds ?? []).map((id) => tagNames.get(id)).filter((item): item is string => Boolean(item)),
-    isAd: task.isAd,
     overdue: isOverdue(task.dueDate, task.status),
   };
 }
@@ -389,7 +388,6 @@ export async function memberMcpAccess(member: Member, options: MemberMcpOptions)
         planTitle: plan?.title,
         packageLabel: packages.find((pack) => pack.id === existing.captacaoId)?.label,
         references: referenceLinks(parseDescription(existing.description).referencia),
-        isAd: existing.isAd,
         formats: (existing.formatTagIds ?? []).map((id) => tagNames.get(id)).filter((item): item is string => Boolean(item)),
         channels: (existing.channelTagIds ?? []).map((id) => tagNames.get(id)).filter((item): item is string => Boolean(item)),
         categories: (existing.categoryTagIds ?? []).map((id) => tagNames.get(id)).filter((item): item is string => Boolean(item)),
@@ -441,7 +439,6 @@ export async function memberMcpAccess(member: Member, options: MemberMcpOptions)
           dueDate: input.dueDate,
           assigneeId,
           formatTagIds: formatId ? [formatId] : undefined,
-          isAd: input.isAd,
           channelTagIds: channelId ? [channelId] : undefined,
           planId,
           captacaoId,
@@ -507,7 +504,6 @@ export async function memberMcpAccess(member: Member, options: MemberMcpOptions)
             dueDate: input.dueDate === null ? "" : input.dueDate,
             assigneeId: assigneeId === null ? "" : assigneeId,
             formatTagIds,
-            isAd: input.isAd,
             channelTagIds,
             planId: planId === null ? "" : planId,
             driveLink: input.driveLink === null ? "" : input.driveLink,

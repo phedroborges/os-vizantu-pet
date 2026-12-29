@@ -378,7 +378,6 @@ export type TaskInput = {
   captacaoId?: string;
   sequenceOrder?: number;
   seasonal?: boolean;
-  isAd?: boolean;
 };
 
 type TaskRow = {
@@ -403,7 +402,6 @@ type TaskRow = {
   captacao_id: string | null;
   sequence_order: number | null;
   seasonal: boolean | null;
-  is_ad: boolean | null;
   paid_as: Task["paidAs"] | null;
   created_at: string;
   updated_at: string;
@@ -434,7 +432,6 @@ function mapTask(row: TaskRow): Task {
     captacaoId: row.captacao_id ?? undefined,
     sequenceOrder: row.sequence_order ?? undefined,
     seasonal: row.seasonal ?? false,
-    isAd: row.is_ad ?? false,
     paidAs: row.paid_as ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -523,7 +520,7 @@ export async function listPlanProgressItems(scope: TaskQueryScope) {
   }
 }
 
-const TASK_LIST_COLUMNS = "id,project_id,name,kind,due_date,assignee_id,assignee_source,drive_link,format_tag_ids,channel_tag_ids,category_tag_ids,lists,status,plan_id,captacao_id,sequence_order,seasonal,is_ad,created_at,updated_at";
+const TASK_LIST_COLUMNS = "id,project_id,name,kind,due_date,assignee_id,assignee_source,drive_link,format_tag_ids,channel_tag_ids,category_tag_ids,lists,status,plan_id,captacao_id,sequence_order,seasonal,created_at,updated_at";
 // O Dashboard mede quem mexeu e quando, não o que foi escrito. O histórico chega
 // enxuto do banco (ver a migração do dashboard_comments), sem textos nem imagens.
 const TASK_METRIC_COLUMNS = TASK_LIST_COLUMNS + ",status_history";
@@ -770,7 +767,6 @@ export async function createTask(input: TaskInput): Promise<Task> {
         captacao_id: input.captacaoId || null,
         sequence_order: input.sequenceOrder ?? null,
         seasonal: input.seasonal ?? false,
-        is_ad: input.isAd ?? false,
         created_at: now,
         updated_at: now,
       })
@@ -808,7 +804,6 @@ export async function duplicateTask(id: string, createdBy?: string): Promise<Tas
     captacaoId: current.captacaoId,
     sequenceOrder: current.sequenceOrder,
     seasonal: current.seasonal,
-    isAd: current.isAd,
   });
 }
 
@@ -887,7 +882,6 @@ export async function updateTask(
   }
   if (patch.sequenceOrder !== undefined) update.sequence_order = patch.sequenceOrder;
   if (patch.seasonal !== undefined) update.seasonal = patch.seasonal;
-  if (patch.isAd !== undefined) update.is_ad = patch.isAd;
 
   // Só a escolha de plano/cliente transfere a tarefa; mudar prazo não transfere.
   if (patch.planId !== undefined || patch.projectId !== undefined) {
@@ -918,7 +912,7 @@ export async function updateTask(
   if (updated.status === "pronto_para_criacao" && current.status !== updated.status) updated = await keepCaptureEditor(updated, patch.assigneeId);
   const tracked: [string, unknown, unknown][] = [
     ["name", current.name, updated.name], ["projectId", current.projectId, updated.projectId], ["assigneeId", current.assigneeId ?? null, updated.assigneeId ?? null],
-    ["status", current.status, updated.status], ["dueDate", current.dueDate ?? null, updated.dueDate ?? null], ["seasonal", current.seasonal, updated.seasonal], ["isAd", current.isAd, updated.isAd],
+    ["status", current.status, updated.status], ["dueDate", current.dueDate ?? null, updated.dueDate ?? null], ["seasonal", current.seasonal, updated.seasonal],
     ["kind", current.kind, updated.kind], ["description", current.description ?? null, updated.description ?? null], ["driveLink", current.driveLink ?? null, updated.driveLink ?? null],
     ["formatTagIds", current.formatTagIds, updated.formatTagIds], ["channelTagIds", current.channelTagIds, updated.channelTagIds], ["categoryTagIds", current.categoryTagIds, updated.categoryTagIds],
     ["planId", current.planId ?? null, updated.planId ?? null], ["captacaoId", current.captacaoId ?? null, updated.captacaoId ?? null], ["sequenceOrder", current.sequenceOrder ?? null, updated.sequenceOrder ?? null],

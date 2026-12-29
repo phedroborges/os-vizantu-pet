@@ -9,7 +9,7 @@
 // e as versões anteriores usadas por Claude Desktop, Claude Code, Claude Web,
 // ChatGPT e Gemini CLI (2025-11-25, 2025-06-18, 2025-03-26).
 
-import { AD_HINT, PIECE_TYPES } from "../piece-types";
+import { PIECE_TYPES } from "../piece-types";
 import { podeApagarTarefa, podePlanejar } from "../permissions";
 import { asLink, CONTENT_FIELD_RULES, EASY_LANGUAGE_RULE, hardPunctuation, PLAIN_TEXT_RULE, plainScript, plainText, referenceLeftover, referenceLinks, scriptIntruders } from "../content-fields";
 import { DESCRIPTION_SECTIONS, parseDescription, type DescriptionSections } from "../description-sections";
@@ -68,7 +68,6 @@ export type McpTaskSummary = {
   assigneeName?: string;
   planId?: string;
   formats: string[];
-  isAd?: boolean;
   overdue?: boolean;
 };
 export type McpTaskDetail = McpTaskSummary & {
@@ -90,7 +89,6 @@ export type McpCreateTaskInput = {
   sections?: Partial<DescriptionSections>;
   package?: string;
   format?: string;
-  isAd?: boolean;
   channel?: string;
   status?: TaskStatus;
   dueDate?: string;
@@ -104,7 +102,6 @@ export type McpUpdateTaskInput = {
   sections?: Partial<DescriptionSections>;
   package?: string | null;
   format?: string;
-  isAd?: boolean;
   channel?: string;
   status?: TaskStatus;
   dueDate?: string | null;
@@ -295,7 +292,7 @@ export const MCP_TOOLS: McpToolSpec[] = [
     name: "ver_tarefa",
     title: "Ver detalhes da tarefa",
     group: "operacao",
-    description: "Abre todos os detalhes de uma demanda: código, título, texto/roteiro/legenda completo, tipo de peça, se é anúncio, canal, responsável, prazo, link do Drive, comentários e retornos de aprovação do cliente.",
+    description: "Abre todos os detalhes de uma demanda: código, título, texto/roteiro/legenda completo, tipo de peça, canal, responsável, prazo, link do Drive, comentários e retornos de aprovação do cliente.",
     roles: "all",
     inputSchema: {
       type: "object",
@@ -320,8 +317,7 @@ export const MCP_TOOLS: McpToolSpec[] = [
         cliente: text("Nome ou ID do cliente dono do material."),
         titulo: text("Título descritivo da demanda, sem código/número (o banco gera SIGLA + número) e sem o nome do cliente no final, que já está no projeto."),
         formato: { type: "string", enum: PIECE_LABELS, description: PIECE_RULE },
-        anuncio: { type: "boolean", description: AD_HINT },
-        canal: text("Opcional: canal de publicação (ex.: Instagram, TikTok, WhatsApp)."),
+        canal: text("Opcional: canal de publicação (ex.: Instagram, TikTok, WhatsApp). Anúncio pago vai no canal Meta."),
         direcionamento: text(FIELD_HELP.Direcionamento),
         roteiro: text(FIELD_HELP.Roteiro),
         legenda: text(FIELD_HELP.Legenda),
@@ -358,7 +354,6 @@ export const MCP_TOOLS: McpToolSpec[] = [
         prazo: text("Opcional: nova data YYYY-MM-DD (ou vazio para remover)."),
         responsavel: text("Opcional: nome/ID do responsável (ou vazio para remover)."),
         formato: { type: "string", enum: PIECE_LABELS, description: `Opcional: novo tipo de peça. ${PIECE_RULE}` },
-        anuncio: { type: "boolean", description: `Opcional. ${AD_HINT}` },
         canal: text("Opcional: novo canal."),
         plano: text("Opcional: ID ou mês YYYY-MM do plano."),
         pacote: text("Opcional: ID ou nome de um pacote do plano da tarefa (ou vazio para tirar do pacote)."),
@@ -592,7 +587,7 @@ function buildInstructions(access: McpAccess): string {
     `8. Cada parte do conteúdo vai no seu campo. ${CONTENT_FIELD_RULES.map((item) => `${item.field}: ${item.rule}`).join(" ")} ${PLAIN_TEXT_RULE} ${EASY_LANGUAGE_RULE} O sistema recusa roteiro com instrução de gravação, roteiro ou legenda com travessão, dois-pontos ou ponto e vírgula, e referência que não seja link.`,
     "9. Pacotes: organize os conteúdos do plano com criar_pacote e editar_pacote. Antes, veja com listar_planos os que já existem, para não repetir.",
     "10. Demanda com status problema é descartada: não conta em total, progresso, atraso nem pendência.",
-    `11. Tipo de peça (campo formato): a lista é fixa e cada demanda tem um só. ${PIECE_RULE} Anúncio não é tipo de peça: use o campo anuncio. ${AD_HINT}`,
+    `11. Tipo de peça (campo formato): a lista é fixa e cada demanda tem um só. ${PIECE_RULE} Anúncio não é tipo de peça: escolha o que ela é, por exemplo Reels ou Estático, e use o canal Meta.`,
   ];
   if (access.member) {
     lines.push(`Conexão autenticada como ${access.member.name} (${ROLE_LABELS.get(access.member.role) ?? access.member.role}).`);
@@ -625,7 +620,6 @@ function formatTaskLine(task: McpTaskSummary): string {
     task.projectName,
     STATUS_LABELS.get(task.status) ?? task.status,
     task.formats.length ? task.formats.join("/") : "",
-    task.isAd ? "anúncio" : "",
     task.assigneeName || "sem responsável",
     task.dueDate ? `prazo ${task.dueDate}${task.overdue ? " (ATRASADA)" : ""}` : "sem prazo",
   ];
@@ -843,7 +837,7 @@ async function callTool(name: string, args: Record<string, unknown>, access: Mcp
       `ID: ${task.id}`,
       `Cliente: ${task.projectName} (${task.projectId})`,
       `Status: ${STATUS_LABELS.get(task.status) ?? task.status} (${task.status})`,
-      `Tipo de peça: ${task.formats.join(", ") || "não definido"}${task.isAd ? " | É anúncio" : ""}${task.channels.length ? ` | Canal: ${task.channels.join(", ")}` : ""}`,
+      `Tipo de peça: ${task.formats.join(", ") || "não definido"}${task.channels.length ? ` | Canal: ${task.channels.join(", ")}` : ""}`,
       `Responsável: ${task.assigneeName || "sem responsável"} | Prazo: ${task.dueDate || "sem prazo"}${task.overdue ? " (ATRASADA)" : ""}`,
       task.planTitle ? `Plano: ${task.planTitle} (${task.planId})` : "",
       `Pacote: ${task.packageLabel || "sem pacote"}`,
@@ -890,7 +884,6 @@ async function callTool(name: string, args: Record<string, unknown>, access: Mcp
       projectId: client.id,
       title,
       format: read("formato", 60) || undefined,
-      isAd: typeof args.anuncio === "boolean" ? args.anuncio : undefined,
       channel: read("canal", 60) || undefined,
       sections: written.sections,
       package: pack,
@@ -909,7 +902,7 @@ async function callTool(name: string, args: Record<string, unknown>, access: Mcp
         `- ID: ${result.task.id}`,
         `- Projeto salvo: ${result.task.projectName}`,
         `- Status: ${STATUS_LABELS.get(result.task.status) ?? result.task.status}`,
-        `- Tipo de peça: ${result.task.formats.join(", ") || "não informado (T)"}${result.task.isAd ? " | É anúncio" : ""}`,
+        `- Tipo de peça: ${result.task.formats.join(", ") || "não informado (T)"}`,
         `- Responsável: ${result.task.assigneeName || "sem responsável"}`,
         `- Prazo: ${result.task.dueDate || "sem prazo"}`,
       ].join("\n"),
@@ -934,7 +927,6 @@ async function callTool(name: string, args: Record<string, unknown>, access: Mcp
       dueDate,
       assignee: args.responsavel === "" ? null : readOptional("responsavel", 80),
       format: readOptional("formato", 60),
-      isAd: typeof args.anuncio === "boolean" ? args.anuncio : undefined,
       channel: readOptional("canal", 60),
       plan: args.plano === "" ? null : readOptional("plano", 80),
       driveLink: args.drive_link === "" ? null : readOptional("drive_link", 500),
@@ -948,7 +940,7 @@ async function callTool(name: string, args: Record<string, unknown>, access: Mcp
         `- ID: ${result.task.id}`,
         `- Projeto: ${result.task.projectName}`,
         `- Status: ${STATUS_LABELS.get(result.task.status) ?? result.task.status}`,
-        `- Tipo de peça: ${result.task.formats.join(", ") || "sem tipo"}${result.task.isAd ? " | É anúncio" : ""}`,
+        `- Tipo de peça: ${result.task.formats.join(", ") || "sem tipo"}`,
         `- Responsável: ${result.task.assigneeName || "sem responsável"}`,
         `- Prazo: ${result.task.dueDate || "sem prazo"}`,
       ].join("\n"),

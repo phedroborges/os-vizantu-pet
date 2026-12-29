@@ -23,10 +23,7 @@ import {
   TriangleAlert,
   User,
   X,
-  Megaphone,
 } from "lucide-react";
-import { Hint } from "@/components/piece-hint";
-import { AD_HINT } from "@/lib/piece-types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useTaskPanel } from "@/lib/use-task-panel";
@@ -87,7 +84,6 @@ type Draft = {
   captacaoId: string;
   description: string;
   seasonal: boolean;
-  isAd: boolean;
   images: string[];
   driveLink: string;
   formatTagIds: string[];
@@ -101,7 +97,7 @@ const NO_CAPTACAO = "none";
 const NO_PROJECT = "none";
 const AUTOSAVE_DEBOUNCE_MS = 700;
 /** O que dá para mudar pela lista, sem abrir a tarefa. */
-const LIST_FIELDS = ["projectId", "name", "dueDate", "assigneeId", "assigneeSource", "driveLink", "formatTagIds", "isAd", "channelTagIds", "status"] as const;
+const LIST_FIELDS = ["projectId", "name", "dueDate", "assigneeId", "assigneeSource", "driveLink", "formatTagIds", "channelTagIds", "status"] as const;
 const ACTIVITY_LABELS: Record<string, string> = {
   created: "Criação",
   name: "Título",
@@ -110,7 +106,6 @@ const ACTIVITY_LABELS: Record<string, string> = {
   status: "Status",
   dueDate: "Entrega",
   seasonal: "Data fixa",
-  isAd: "Anúncio",
   kind: "Tipo",
   description: "Descrição",
   driveLink: "Link do Drive",
@@ -143,7 +138,6 @@ function draftFromTask(task: Task | null, defaultProjectId: string, currentUserI
     captacaoId: task?.captacaoId || NO_CAPTACAO,
     description: task?.description || "",
     seasonal: task?.seasonal || false,
-    isAd: task?.isAd || false,
     images: task?.images || [],
     driveLink: task?.driveLink || "",
     formatTagIds: task?.formatTagIds || [],
@@ -164,7 +158,6 @@ function buildPayload(draft: Draft) {
     captacaoId: draft.captacaoId === NO_CAPTACAO ? null : draft.captacaoId,
     description: draft.description,
     seasonal: draft.seasonal,
-    isAd: draft.isAd,
     images: draft.images,
     driveLink: draft.driveLink,
     formatTagIds: draft.formatTagIds,
@@ -676,7 +669,6 @@ export function TaskModal({
     if (field === "status") return TASK_STATUSES.find((status) => status.value === value)?.label || String(value);
     if (field === "kind") return TASK_KINDS.find((kind) => kind.value === value)?.label || String(value);
     if (field === "seasonal") return value ? "Data fixa" : "Pode remanejar";
-    if (field === "isAd") return value ? "É anúncio" : "Não é anúncio";
     if (field.endsWith("TagIds") && Array.isArray(value))
       return value.map((id) => tagLabels.get(String(id)) || (/^[0-9a-f-]{36}$/i.test(String(id)) ? "Etiqueta removida" : String(id))).join(", ") || "Vazio";
     if (field === "images" && typeof value === "number") return `${value} ${value === 1 ? "imagem" : "imagens"}`;
@@ -874,12 +866,6 @@ export function TaskModal({
                   onChange={(ids) => updateField("formatTagIds", ids, { immediate: true })}
                   onCatalogUpdate={onTagCreated}
                 />
-                <MetaRow icon={<Megaphone size={13} />} label="Anúncio" hint={<Hint about="a marcação de anúncio"><p>{AD_HINT}</p></Hint>}>
-                  <label className="vz-switch piece-ad">
-                    <input type="checkbox" role="switch" aria-label="É anúncio" checked={draft.isAd} disabled={!canEdit} onChange={(event) => updateField("isAd", event.target.checked, { immediate: true })} />
-                    {draft.isAd ? "Sim" : "Não"}
-                  </label>
-                </MetaRow>
                 <TagPicker
                   readOnlyCatalog={preview}
                   kind="canal"

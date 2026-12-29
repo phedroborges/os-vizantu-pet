@@ -13,7 +13,6 @@ import {
   CalendarOff,
   Send,
   CalendarCheck2,
-  Megaphone,
 } from "lucide-react";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { isOverdue, overdueDays, todayIso } from "@/lib/dates";
@@ -35,7 +34,7 @@ import { useTaskPanel } from "@/lib/use-task-panel";
 import { useScreenRefresh } from "@/lib/use-live-refresh";
 import { mergeFreshTasks } from "@/lib/merge-fresh-tasks";
 import { migrateLocalPreferences } from "@/lib/migrate-local-preferences";
-import { AD_FILTER, NO_FORMAT_FILTER, toggleColumn as toggleColumnKey, type MemberPreferences } from "@/lib/preferences";
+import { NO_FORMAT_FILTER, toggleColumn as toggleColumnKey, type MemberPreferences } from "@/lib/preferences";
 import type { DateFormatKey } from "@/lib/date-format";
 import { StatusTag } from "@/components/status-tag";
 import { TaskPlay } from "@/components/task-play";
@@ -299,7 +298,7 @@ export function TarefasView({
   } = taskFilters;
   // Um filtro guardado com um tipo que saiu da lista esconderia tudo sem explicar.
   const formatFilters = useMemo(
-    () => savedFormats.filter((id) => id === NO_FORMAT_FILTER || id === AD_FILTER || formatTags.some((tag) => tag.id === id)),
+    () => savedFormats.filter((id) => id === NO_FORMAT_FILTER || formatTags.some((tag) => tag.id === id)),
     [savedFormats, formatTags],
   );
   const needsCounts =
@@ -390,11 +389,9 @@ export function TarefasView({
       )
         return false;
       if (listFilters.length && !task.lists.some((list) => listFilters.includes(list))) return false;
-      if (formatFilters.includes(AD_FILTER) && !task.isAd) return false;
-      const wanted = formatFilters.filter((id) => id !== AD_FILTER);
       if (
-        wanted.length &&
-        !wanted.some((id) =>
+        formatFilters.length &&
+        !formatFilters.some((id) =>
           id === NO_FORMAT_FILTER ? !task.formatTagIds.length : task.formatTagIds.includes(id),
         )
       )
@@ -671,7 +668,7 @@ export function TarefasView({
 
   // Uma etiqueta por linha, com ícone e nome na mesma coluna: uma ou várias, o
   // começo é sempre o mesmo.
-  function renderTags(kind: "formato" | "canal", ids: string[], ad = false) {
+  function renderTags(kind: "formato" | "canal", ids: string[]) {
     const labels = kind === "formato" ? formatTagById : channelTagById;
     return (
       <span className="task-tags">
@@ -684,7 +681,6 @@ export function TarefasView({
             </span>
           );
         })}
-        {ad ? <Megaphone className="piece-ad-mark" size={14} role="img" aria-label="É anúncio" /> : null}
       </span>
     );
   }
@@ -692,7 +688,7 @@ export function TarefasView({
   function renderColumn(key: TaskColumnKey, task: Task) {
     switch (key) {
       case "formatTags":
-        return task.formatTagIds.length || task.isAd ? renderTags("formato", task.formatTagIds, task.isAd) : "Não definido";
+        return task.formatTagIds.length ? renderTags("formato", task.formatTagIds) : "Não definido";
       case "channelTags":
         return task.channelTagIds.length
           ? renderTags("canal", task.channelTagIds)
@@ -755,8 +751,8 @@ export function TarefasView({
             onCatalogUpdate={handleTagCreated}
             triggerClassName="cell-trigger"
             trigger={
-              task.formatTagIds.length || task.isAd ? (
-                renderTags("formato", task.formatTagIds, task.isAd)
+              task.formatTagIds.length ? (
+                renderTags("formato", task.formatTagIds)
               ) : (
                 <span className="task-missing">
                   <Plus size={13} />

@@ -11,7 +11,6 @@ import {
   CircleDot,
   CircleDashed,
   Clock3,
-  Megaphone,
 } from "lucide-react";
 import { CompletionMark } from "@/components/project-controls";
 import { useState } from "react";
@@ -23,7 +22,7 @@ import { Button, Check, IconButton, SearchInput, Toolbar } from "@/components/vz
 import { StatusColorPicker } from "@/components/status-color-picker";
 import { DATE_FORMATS, type DateFormatKey } from "@/lib/date-format";
 import { TASK_COLUMNS, TASK_LIST_KINDS, TASK_STATUSES, type StatusColor, type TaskColumnKey } from "@/lib/types";
-import { AD_FILTER, NO_FORMAT_FILTER, type SavedTaskFilters, type TaskView } from "@/lib/preferences";
+import { NO_FORMAT_FILTER, type SavedTaskFilters, type TaskView } from "@/lib/preferences";
 import type { Member, Project, Tag } from "@/lib/types";
 
 export type TaskFilters = SavedTaskFilters & { showFinalized: boolean };
@@ -64,7 +63,6 @@ function FilterBrowser({
         options: () => [
           ...formatTags.map((tag) => ({ id: tag.id, label: tag.label, icon: <TagGlyph kind="formato" label={tag.label} size={16} /> })),
           { id: NO_FORMAT_FILTER, label: "Sem tipo", icon: <CircleDashed size={16} /> },
-          { id: AD_FILTER, label: "É anúncio", icon: <Megaphone size={16} /> },
         ],
       },
       {
@@ -181,7 +179,7 @@ export function TaskToolbar({
       clear: () => onFiltersChange({ statuses: filters.statuses.filter((i) => i !== id) }),
     })),
     ...filters.formatIds.map((id) => ({
-      label: id === AD_FILTER ? "É anúncio" : formatTags.find((t) => t.id === id)?.label ?? "Sem tipo",
+      label: formatTags.find((t) => t.id === id)?.label ?? "Sem tipo",
       clear: () => onFiltersChange({ formatIds: filters.formatIds.filter((i) => i !== id) }),
     })),
     ...filters.lists.map((id) => ({

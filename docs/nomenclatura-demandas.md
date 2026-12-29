@@ -20,7 +20,7 @@ O título não leva o nome do cliente: `S4 · Agenda da semana`, nunca `S4 · Ag
 ## Sequência e edição
 
 - A sequência começa em 1 para cada sigla dentro de cada plano. Não reinicia por pacote de captação.
-- Anúncio não muda a sigla: anúncio em vídeo usa V e anúncio estático usa E. Quem diz que é anúncio é a marcação “É anúncio”.
+- Anúncio não muda a sigla: anúncio em vídeo usa V e anúncio estático usa E. O canal Meta mostra que é anúncio.
 - Cada demanda tem um tipo de peça só.
 - O banco acrescenta e corrige o código automaticamente. O cliente da API deve usar o nome retornado pelo servidor.
 - A IA deve informar o título descritivo e o tipo de peça correto; não calcular números por conta própria nem duplicar códigos.

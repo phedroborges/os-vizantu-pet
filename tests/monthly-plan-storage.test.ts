@@ -157,8 +157,8 @@ describe("planos na persistência e no portal", () => {
       await expect(updateTask("current", { formatTagIds: ["apagado"] })).rejects.toThrow("não existe mais");
       const current = () => tables.tasks.find((row) => row.id === "current")!;
       current().paid_as = "nenhum";
-      await updateTask("current", { isAd: true });
-      expect(current()).toMatchObject({ is_ad: true, paid_as: "nenhum" });
+      await updateTask("current", { name: "Outro título" });
+      expect(current()).toMatchObject({ paid_as: "nenhum" });
       await updateTask("current", { formatTagIds: ["f2"] });
       expect(current()).toMatchObject({ format_tag_ids: ["f2"], paid_as: null });
     });

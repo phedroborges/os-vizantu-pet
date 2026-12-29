@@ -45,7 +45,7 @@ export function PieceTypesHint() {
   return (
     <Hint about="cada tipo de peça">
       <strong>Tipo de peça é o que ela é</strong>
-      <p>Escolha um só. Onde ela vai é o Canal.</p>
+      <p>Escolha um só. Onde ela vai é o Canal. Se for anúncio, marque o canal Meta.</p>
       <ul>
         {PIECE_TYPES.map(({ label, hint }) => (
           <li key={label}>

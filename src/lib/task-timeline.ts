@@ -107,6 +107,6 @@ export function restorePayload(event: Pick<TaskActivityEvent, "fieldKey" | "oldV
   if (RESTORABLE_LISTS.has(fieldKey)) return Array.isArray(oldValue) && !oldValue.some((id) => /[^\w-]|^[A-ZÀ-Ú]/.test(String(id))) ? { [fieldKey]: oldValue } : null;
   if (RESTORABLE_AS_IS.has(fieldKey)) return typeof oldValue === "string" && oldValue ? { [fieldKey]: oldValue } : null;
   if (fieldKey === "assigneeId") return { assigneeId: typeof oldValue === "string" && oldValue ? oldValue : null };
-  if (fieldKey === "seasonal" || fieldKey === "isAd") return typeof oldValue === "boolean" ? { [fieldKey]: oldValue } : null;
+  if (fieldKey === "seasonal") return typeof oldValue === "boolean" ? { [fieldKey]: oldValue } : null;
   return null;
 }

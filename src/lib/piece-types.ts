@@ -1,7 +1,7 @@
 import type { Tag } from "./types";
 
 // O tipo de peça: o que a peça é. A lista é fixa e cada demanda tem um só.
-// Onde ela vai é o canal; se vai rodar como anúncio é a marcação "É anúncio".
+// Onde ela vai é o canal.
 // No banco, os sete são as etiquetas de kind "formato" (ver a migração tipo_de_peca).
 export const PIECE_TYPES = [
   { label: "Reels", hint: "Vídeo curto e em pé, de até 90 segundos. Vale para Reels, TikTok e Shorts." },
@@ -14,7 +14,6 @@ export const PIECE_TYPES = [
 ] as const;
 
 export const NO_PIECE_HINT = "Briefing, reunião e tarefa interna não são peça. Deixe sem tipo.";
-export const AD_HINT = "Marque quando a peça vai rodar como anúncio pago. O tipo continua sendo o que ela é, por exemplo um Reels ou um Estático.";
 
 export const pieceHint = (label: string) => PIECE_TYPES.find((type) => type.label === label)?.hint;
 

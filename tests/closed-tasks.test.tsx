@@ -75,17 +75,8 @@ describe("tarefas encerradas na lista", () => {
     expect(html).toContain("Peça sem formato");
     expect(html).not.toContain("Peça em carrossel");
   });
-  it("o filtro de anúncio soma com o tipo, e tipo que saiu da lista não esconde tudo", () => {
-    const mixed = [
-      task("em_criacao", "Vídeo anúncio", { id: "a", formatTagIds: ["video"], isAd: true }),
-      task("em_criacao", "Vídeo orgânico", { id: "o", formatTagIds: ["video"] }),
-      task("em_criacao", "Carrossel anúncio", { id: "c", formatTagIds: ["carrossel"], isAd: true }),
-    ];
-    const filters = (formatIds: string[]) => ({ taskFilters: { query: "", projectIds: [], assigneeIds: [], statuses: [], lists: [], formatIds } });
-    const ads = render(filters(["video", "anuncio"]), undefined, mixed);
-    expect(ads).toContain("Vídeo anúncio");
-    expect(ads).not.toContain("Vídeo orgânico");
-    expect(ads).not.toContain("Carrossel anúncio");
-    expect(render(filters(["tipo-que-saiu"]), undefined, mixed)).toContain("Vídeo orgânico");
+  it("tipo que saiu da lista não esconde tudo", () => {
+    const html = render({ taskFilters: { query: "", projectIds: [], assigneeIds: [], statuses: [], lists: [], formatIds: ["tipo-que-saiu"] } }, undefined, [task("em_criacao", "Vídeo", { id: "o", formatTagIds: ["video"] })]);
+    expect(html).toContain("Vídeo");
   });
 });

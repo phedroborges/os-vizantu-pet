@@ -1980,11 +1980,3 @@
   color: var(--ink);
   font-weight: 600;
 }
-.piece-ad {
-  min-height: 30px;
-  font-size: 12.5px;
-}
-.piece-ad-mark {
-  flex: none;
-  color: var(--quiet);
-}

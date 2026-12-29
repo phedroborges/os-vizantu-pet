@@ -1,12 +1,11 @@
 # Tipo de peça
 
-O campo se chamava Formato e misturava o que a peça é, onde ela vai e para que serve. Agora são três campos, cada um com uma pergunta.
+O campo se chamava Formato e misturava o que a peça é, onde ela vai e para que serve. Agora são dois campos, cada um com uma pergunta.
 
 | Campo | Pergunta |
 |---|---|
 | Tipo de peça | O que ela é? |
 | Canal | Onde ela vai? |
-| É anúncio | Vai rodar como anúncio pago? |
 
 ## Os sete tipos
 
@@ -26,7 +25,7 @@ Briefing, reunião e tarefa interna não são peça e ficam sem tipo.
 
 ## Anúncio
 
-É a coluna `tasks.is_ad`. Demanda criada num plano de tráfego pago já nasce marcada. No filtro, “É anúncio” soma com o tipo escolhido.
+Não é tipo nem campo da demanda. Um anúncio em vídeo é um Reels como outro qualquer. O que muda é o canal: anúncio leva o canal Meta. A marcação “É anúncio” existiu por um dia e saiu em 29/12/2026, a pedido do Phedro, porque pesava na tela. A coluna `tasks.is_ad` ficou no banco só como registro das antigas.
 
 ## Como as demandas antigas mudaram
 

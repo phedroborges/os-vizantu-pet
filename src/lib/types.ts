@@ -271,8 +271,6 @@ export type Task = {
   /** Conteúdo com data fixa (7 de setembro, Dia Mundial X). Nunca é movido
       pela reorganização automática do calendário. */
   seasonal?: boolean;
-  /** A peça vai rodar como anúncio pago. O tipo de peça continua sendo o que ela é. */
-  isAd?: boolean;
   /** Valor já combinado de uma peça entregue antes da lista atual de tipos. */
   paidAs?: import("./finance/types").RateKey | "nenhum";
   createdAt: string;
