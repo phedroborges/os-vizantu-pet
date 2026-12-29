@@ -132,7 +132,7 @@ export function ProjectReading({
   );
 }
 const state = { active: "Em andamento", completed: "Concluído", draft: "Rascunho", archived: "Arquivado" };
-const kindLabels = { content: "Conteúdo", brand: "Marca", process: "Processo", presentation: "Apresentação" };
+const kindLabels = { content: "Conteúdo", process: "Processo", presentation: "Apresentação" };
 export type PlanTask = Pick<Task, "planId" | "kind" | "status">;
 export function ClientPlans({
   plans,

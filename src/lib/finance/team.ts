@@ -40,7 +40,7 @@ export type TaskRef = { id: string; name: string; client: string };
 export type Waiting = { adjusting: TaskRef[]; undated: TaskRef[]; inProgress: number };
 export type PersonFinance = { member: Pick<Member, "id" | "name" | "role" | "avatarUrl">; months: PersonMonth[]; waiting: Waiting; rates: FinanceData["settings"]["rates"] };
 
-const NO_FORMAT = "Sem formato reconhecido";
+const NO_FORMAT = "Sem valor na tabela";
 const byDate = (a: Piece, b: Piece) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name, "pt-BR");
 
 export function readTeam(data: FinanceData) {
@@ -122,6 +122,6 @@ export function readTeam(data: FinanceData) {
 /** "8 reels, 4 estáticos": o resumo do que a pessoa fez. */
 export function formatCounts(pieces: Pick<Piece, "format">[]) {
   const counts = new Map<string, number>();
-  for (const piece of pieces) counts.set(piece.format || "Sem formato", (counts.get(piece.format || "Sem formato") ?? 0) + 1);
+  for (const piece of pieces) counts.set(piece.format || "Sem tipo", (counts.get(piece.format || "Sem tipo") ?? 0) + 1);
   return [...counts].sort((a, b) => b[1] - a[1]).map(([label, count]) => ({ label, count }));
 }

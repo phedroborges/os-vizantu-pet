@@ -9,6 +9,7 @@ import { removeTagFromCatalog, useVisibleTags } from "@/lib/tag-catalog";
 import { refreshScreen } from "@/lib/use-live-refresh";
 import { TagGlyph } from "@/components/tag-icon";
 import { MetaRow } from "@/components/meta-row";
+import { PieceHint, PieceTypesHint } from "@/components/piece-hint";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { Tag, TagKind } from "@/lib/types";
 
@@ -38,6 +39,9 @@ export function TagPickerPopover({
   align?: "start" | "center" | "end";
 }) {
   const router = useRouter();
+  // O tipo de peça é uma lista fixa e cada demanda tem um só. Canal e categoria aceitam vários.
+  const single = kind === "formato";
+  const locked = readOnlyCatalog || single;
   const visibleCatalog = useVisibleTags(catalog);
   const [deleteCandidate, setDeleteCandidate] = useState<Tag | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -72,6 +76,10 @@ export function TagPickerPopover({
   }
 
   function toggle(id: string) {
+    if (single) {
+      onChange(selectedIds.includes(id) ? [] : [id]);
+      return setOpen(false);
+    }
     onChange(selectedIds.includes(id) ? selectedIds.filter((item) => item !== id) : [...selectedIds, id]);
   }
 
@@ -120,7 +128,7 @@ export function TagPickerPopover({
       </PopoverTrigger>
       <PopoverContent className="choice-popup tag-choice !p-0 !gap-0" align={align}>
         <MenuTitle
-          title={kind === "formato" ? "Formato" : kind === "canal" ? "Canal" : "Categoria"}
+          title={single ? "Tipo de peça" : kind === "canal" ? "Canal" : "Categoria"}
           close={() => {
             setOpen(false);
             setQuery("");
@@ -128,7 +136,7 @@ export function TagPickerPopover({
             setDeleteCandidate(null);
           }}
         />
-        {options.length > 6 && (
+        {!single && options.length > 6 && (
           <input
             className="task-project-search"
             placeholder="Buscar etiqueta"
@@ -154,7 +162,8 @@ export function TagPickerPopover({
                     <span>{tag.label}</span>
                     <CompletionMark done={isSelected} filled />
                   </button>
-                  {!readOnlyCatalog && kind !== "categoria" ? (
+                  {single ? <PieceHint label={tag.label} /> : null}
+                  {!locked && kind !== "categoria" ? (
                     <button
                       type="button"
                       className="tag-popover-delete"
@@ -205,7 +214,7 @@ export function TagPickerPopover({
             {error}
           </p>
         ) : null}
-        {!readOnlyCatalog && (
+        {!locked && (
           <div className="tag-popover-add">
             {isAdding ? (
               <input
@@ -271,7 +280,7 @@ export function TagPicker({
   const badgeClass = kind === "formato" ? "badge format" : "badge channel";
 
   return (
-    <MetaRow icon={<Icon size={13} />} label={label}>
+    <MetaRow icon={<Icon size={13} />} label={label} hint={kind === "formato" ? <PieceTypesHint /> : undefined}>
       <TagPickerPopover
         readOnlyCatalog={readOnlyCatalog}
         kind={kind}

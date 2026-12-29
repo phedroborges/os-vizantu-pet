@@ -127,10 +127,10 @@ export function PriceTable({ rates, send }: { rates: Settings["rates"]; send?: S
   return (
     <section className="pl-surface fn-prices">
       <header>
-        <div><h2>Tabela de preços</h2><p>O pacote vale a cada 5 peças do mesmo formato, na mesma gravação do cliente.</p></div>
+        <div><h2>Tabela de preços</h2><p>O pacote vale a cada 5 peças do mesmo tipo, na mesma gravação do cliente.</p></div>
         {send && !draft ? <button type="button" className="pc-manage" onClick={() => setDraft(read())}>Editar preços</button> : null}
       </header>
-      <div className="pl-grid pl-head fn-rates"><span>Formato</span><span>Cada peça</span><span>Pacote de 5</span></div>
+      <div className="pl-grid pl-head fn-rates"><span>Tipo de peça</span><span>Cada peça</span><span>Pacote de 5</span></div>
       {keys.map((key) => (
         <div className="pl-grid fn-rates" key={key}>
           <span className="cm-cell"><strong>{RATE_LABELS[key]}</strong>{RATE_DETAILS[key] ? <small>{RATE_DETAILS[key]}</small> : null}</span>

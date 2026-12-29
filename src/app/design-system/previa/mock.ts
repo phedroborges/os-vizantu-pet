@@ -14,9 +14,12 @@ export const MEMBROS: Member[] = [
 
 export const FORMATOS: Tag[] = [
   { id: "f1", kind: "formato", label: "Reels", createdAt: AGORA },
+  { id: "f5", kind: "formato", label: "Vídeo longo", createdAt: AGORA },
   { id: "f2", kind: "formato", label: "Carrossel", createdAt: AGORA },
   { id: "f4", kind: "formato", label: "Stories", createdAt: AGORA },
   { id: "f3", kind: "formato", label: "Estático", createdAt: AGORA },
+  { id: "f6", kind: "formato", label: "Impresso", createdAt: AGORA },
+  { id: "f7", kind: "formato", label: "Apresentação", createdAt: AGORA },
 ];
 
 export const CANAIS: Tag[] = [

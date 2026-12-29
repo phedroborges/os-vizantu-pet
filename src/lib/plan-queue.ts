@@ -53,7 +53,7 @@ export function groupByFormat<T extends QueueTask>(tasks: T[], formatTags: Pick<
     const key = task.formatTagIds.find((id) => known.has(id)) ?? NO_FORMAT_KEY;
     byFormat.set(key, [...(byFormat.get(key) ?? []), task]);
   }
-  return [...formatTags.map((tag) => ({ key: tag.id, label: tag.label })), { key: NO_FORMAT_KEY, label: "Sem formato" }]
+  return [...formatTags.map((tag) => ({ key: tag.id, label: tag.label })), { key: NO_FORMAT_KEY, label: "Sem tipo" }]
     .flatMap(({ key, label }) => {
       const group = byFormat.get(key);
       if (!group) return [];

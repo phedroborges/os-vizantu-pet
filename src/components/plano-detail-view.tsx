@@ -182,7 +182,7 @@ export function PlanoDetailView({
     url.searchParams.set("aba", id);
     history.replaceState(history.state, "", url);
   }
-  const others = projectPlans.filter((p) => p.projectId === project.id && p.kind !== "brand");
+  const others = projectPlans.filter((p) => p.projectId === project.id);
   const targets = others.filter(
     (p) => p.id !== plan.id && !isPlanClosed(p, current) && ["content", "process"].includes(p.kind),
   );
@@ -440,7 +440,7 @@ export function PlanoDetailView({
         {!tasks.length && editable && (
           <div className="pl-empty">
             <h2>O que vamos produzir?</h2>
-            <p>Comece pelas quantidades de cada formato ou aproveite o que já existe neste projeto.</p>
+            <p>Comece pelas quantidades de cada tipo de peça ou aproveite o que já existe neste projeto.</p>
             <div className="pl-actions">
               {content && (
                 <button className="os-new" onClick={() => setBuilder(true)}>

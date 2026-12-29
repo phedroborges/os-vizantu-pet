@@ -49,14 +49,14 @@ describe("padrão de descrição (seções)", () => {
   it("7. dentro de um plano quem manda é o plano, não o seletor da tarefa", () => {
     // Etapa de marca marcada como conteúdo continua sem roteiro e legenda: o
     // seletor nem aparece ali, então um valor teimoso no banco não vale.
-    expect(hasContentSections({ planKind: "brand", kind: "conteudo" })).toBe(false);
+    expect(hasContentSections({ planKind: "process", kind: "conteudo" })).toBe(false);
     expect(hasContentSections({ planKind: "process", kind: "conteudo" })).toBe(false);
     // E todo item de plano de conteúdo é conteúdo, mesmo com kind "tarefa".
     expect(hasContentSections({ planKind: "content", kind: "tarefa" })).toBe(true);
   });
 
   it("8. entrega que não vira publicação não pede roteiro nem legenda", () => {
-    for (const planKind of ["brand", "process"] as const) {
+    for (const planKind of ["presentation", "process"] as const) {
       const { visible, hidden } = descriptionLayout(emptySections(), { content: hasContentSections({ planKind }) });
       expect(visible.map((s) => s.label)).toEqual(["Direcionamento", "Referência"]);
       expect(hidden.map((s) => s.label)).toEqual(["Roteiro", "Legenda"]);
@@ -65,7 +65,7 @@ describe("padrão de descrição (seções)", () => {
 
   it("9. bloco escondido que já tem texto continua aparecendo — nada some da tela", () => {
     const sections = { ...emptySections(), roteiro: "escrito quando marca herdava as seções de conteúdo" };
-    const { visible, hidden } = descriptionLayout(sections, { content: hasContentSections({ planKind: "brand" }) });
+    const { visible, hidden } = descriptionLayout(sections, { content: hasContentSections({ planKind: "process" }) });
     expect(visible.map((s) => s.label)).toEqual(["Direcionamento", "Roteiro", "Referência"]);
     expect(hidden.map((s) => s.label)).toEqual(["Legenda"]);
   });
@@ -90,6 +90,6 @@ describe("padrão de descrição (seções)", () => {
   it("13. o seletor só aparece onde ele decide alguma coisa", () => {
     expect(taskKindIsEditable({})).toBe(true);
     expect(taskKindIsEditable({ planKind: "content" })).toBe(false);
-    expect(taskKindIsEditable({ planKind: "brand" })).toBe(false);
+    expect(taskKindIsEditable({ planKind: "process" })).toBe(false);
   });
 });

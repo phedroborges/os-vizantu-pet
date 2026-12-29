@@ -271,6 +271,10 @@ export type Task = {
   /** Conteúdo com data fixa (7 de setembro, Dia Mundial X). Nunca é movido
       pela reorganização automática do calendário. */
   seasonal?: boolean;
+  /** A peça vai rodar como anúncio pago. O tipo de peça continua sendo o que ela é. */
+  isAd?: boolean;
+  /** Valor já combinado de uma peça entregue antes da lista atual de tipos. */
+  paidAs?: import("./finance/types").RateKey | "nenhum";
   createdAt: string;
   updatedAt: string;
 };
@@ -299,8 +303,7 @@ export type TaskActivityEvent = {
 // Tasks com plan_id, sem os campos de conteúdo. "presentation" nunca gera
 // Tasks — continua servido pelo pipeline de blob do vizantu-planos.
 
-/** "brand" só existe nos planos antigos: Marcas saiu do sistema e nenhum novo é criado. */
-export type PlanKind = "content" | "process" | "presentation" | "brand";
+export type PlanKind = "content" | "process" | "presentation";
 /** Plano mensal: orgânico ou tráfego pago. No máximo um de cada por mês. */
 export type PlanTrack = "organic" | "paid";
 export type PlanStatus = "draft" | "active" | "completed" | "archived";
@@ -322,7 +325,6 @@ export const PLAN_KINDS: { value: PlanKind; label: string }[] = [
   { value: "content", label: "Conteúdo (vídeos, posts, carrosséis)" },
   { value: "process", label: "Processo (passos ordenados)" },
   { value: "presentation", label: "Apresentação (HTML livre)" },
-  { value: "brand", label: "Marca (fluxo de entregáveis)" },
 ];
 
 export type Plan = {
@@ -625,7 +627,7 @@ export type KnowledgeDoc = {
 export type TaskColumnKey = "formatTags" | "channelTags" | "assignee" | "dueDate" | "status" | "driveLink" | "lists";
 
 export const TASK_COLUMNS: { key: TaskColumnKey; label: string; defaultVisible: boolean }[] = [
-  { key: "formatTags", label: "Formato", defaultVisible: true },
+  { key: "formatTags", label: "Tipo de peça", defaultVisible: true },
   { key: "channelTags", label: "Canal", defaultVisible: true },
   { key: "assignee", label: "Responsável", defaultVisible: true },
   { key: "dueDate", label: "Prazo", defaultVisible: true },

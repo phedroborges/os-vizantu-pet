@@ -61,10 +61,10 @@ describe("missingForApproval", () => {
   const full = { name: "Reels", driveLink: "https://drive.test/a", dueDate: "2026-11-20", formatTagIds: ["f"], kind: "conteudo" as const, description: "**Direcionamento**\nGravar\n\n**Roteiro**\nFala\n\n**Legenda**\nTexto" };
   it("tarefa completa não tem pendência", () => expect(missingForApproval(full)).toEqual([]));
   it("lista tudo o que falta, na ordem da tela", () => {
-    expect(missingForApproval({ ...full, name: " ", driveLink: "", dueDate: null, formatTagIds: [], description: "" })).toEqual(["nome", "link do material", "data", "formato", "direcionamento", "roteiro", "legenda"]);
+    expect(missingForApproval({ ...full, name: " ", driveLink: "", dueDate: null, formatTagIds: [], description: "" })).toEqual(["nome", "link do material", "data", "tipo de peça", "direcionamento", "roteiro", "legenda"]);
   });
   it("roteiro e legenda só valem para conteúdo", () => {
-    expect(missingForApproval({ ...full, description: "**Direcionamento**\nMarca" , planKind: "brand" })).toEqual([]);
+    expect(missingForApproval({ ...full, description: "**Direcionamento**\nMarca" , planKind: "process" })).toEqual([]);
     expect(missingForApproval({ ...full, description: "**Direcionamento**\nMarca" })).toEqual(["roteiro", "legenda"]);
   });
 });

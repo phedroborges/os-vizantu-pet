@@ -54,7 +54,7 @@ export function MonthTag({ month, own }: { month: Pick<PersonMonth, "state" | "t
 export function FormatCounts({ pieces }: { pieces: Pick<Piece, "format">[] }) {
   return (
     <span className="fn-formats">
-      {formatCounts(pieces).map(({ label, count }) => <span key={label} data-missing={label === "Sem formato"}><b>{count}</b> {label}</span>)}
+      {formatCounts(pieces).map(({ label, count }) => <span key={label} data-missing={label === "Sem tipo"}><b>{count}</b> {label}</span>)}
     </span>
   );
 }
@@ -68,14 +68,14 @@ export function PieceList({ month, base }: { month: PersonMonth; base: string })
   if (!month.pieces.length && !month.others.length) return null;
   return (
     <div className="pl-surface">
-      <div className="pl-grid pl-head fn-pieces"><span>Peça</span><span>Formato</span><span>Aprovada em</span><span>Valor</span></div>
+      <div className="pl-grid pl-head fn-pieces"><span>Peça</span><span>Tipo</span><span>Aprovada em</span><span>Valor</span></div>
       {shown.map((piece) => (
         <div className="pl-grid fn-pieces" key={piece.id}>
           <span className="cm-cell">
             {piece.taskId ? <Link className="pl-title" prefetch={false} href={taskHref(base, piece.taskId)}>{piece.name}</Link> : <strong>{piece.name}</strong>}
             <small>{piece.client}</small>
           </span>
-          <span className="cm-cell">{piece.format || <small>Sem formato</small>}</span>
+          <span className="cm-cell">{piece.format || <small>Sem tipo</small>}</span>
           <span className="cm-cell">{piece.date ? shortDate(piece.date) : <small>Sem data</small>}</span>
           <span className="cm-cell fn-value">
             {piece.amount === null ? <small data-soon={piece.issue !== "Incluída no salário"}>{piece.issue}</small> : <><strong>{reais(piece.amount)}</strong>{piece.pack ? <small>Preço de pacote</small> : null}</>}

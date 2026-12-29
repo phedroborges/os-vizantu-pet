@@ -1,7 +1,8 @@
 "use client";
 
 import { ProjectChoice, MemberChoice, StatusChoice } from "./task-options";
-import { Radio, Shapes } from "lucide-react";
+import { Megaphone, Radio, Shapes } from "lucide-react";
+import { AD_HINT } from "@/lib/piece-types";
 import { useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
@@ -67,6 +68,7 @@ export function QuickTaskModal({
   const [dueDate, setDueDate] = useState(initialDueDate ?? (plan ? "" : todayIso()));
   const [formatTagIds, setFormatTagIds] = useState<string[]>([]);
   const [channelTagIds, setChannelTagIds] = useState<string[]>([]);
+  const [isAd, setIsAd] = useState(plan?.track === "paid");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
   const nameRef = useRef<HTMLTextAreaElement>(null);
@@ -76,7 +78,7 @@ export function QuickTaskModal({
   async function create() {
     if (!name.trim()) return setError("Informe o nome da tarefa.");
     if (isSaving) return;
-    if (plan?.kind === "content" && !formatTagIds.length) return setError("Escolha o formato do conteúdo.");
+    if (plan?.kind === "content" && !formatTagIds.length) return setError("Escolha o tipo de peça.");
     if (!project) {
       setProjectOpen(true);
       return setError("Selecione um projeto.");
@@ -95,6 +97,7 @@ export function QuickTaskModal({
       status,
       dueDate: dueDate || undefined,
       formatTagIds,
+      isAd,
       channelTagIds,
     };
     const blocked = approvalBlock({ ...payload, planKind: plan?.kind });
@@ -235,7 +238,7 @@ export function QuickTaskModal({
           {/* Prazo */}
           <TaskDatePicker className="qt-chip qt-chip-date" value={dueDate} onChange={setDueDate} placeholder="Prazo" />
 
-          {/* Formato */}
+          {/* Tipo de peça */}
           <TagPickerPopover
             readOnlyCatalog={preview}
             kind="formato"
@@ -252,10 +255,15 @@ export function QuickTaskModal({
                       .filter((t) => formatTagIds.includes(t.id))
                       .map((t) => t.label)
                       .join(", ")
-                  : "Formato"}
+                  : "Tipo de peça"}
               </>
             }
           />
+
+          <button type="button" className={`qt-chip ${isAd ? "filled" : ""}`} aria-pressed={isAd} title={AD_HINT} onClick={() => setIsAd(!isAd)}>
+            <Megaphone size={12} />
+            {isAd ? "É anúncio" : "Anúncio"}
+          </button>
 
           {/* Canal */}
           <TagPickerPopover

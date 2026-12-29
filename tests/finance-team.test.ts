@@ -29,8 +29,8 @@ describe("equipe criativa", () => {
     const month = readTeam(data()).month(beto, "2026-09");
     expect(month).toMatchObject({ state: "aberto", total: 12000 });
     expect(month.pieces.map((piece) => [piece.id, piece.format, piece.amount])).toEqual([["b", "Estático", 5000], ["c", "", null], ["a", "Reels", 7000]]);
-    expect(month.pieces[1].issue).toBe("Sem formato reconhecido");
-    expect(formatCounts(month.pieces).map((item) => item.label)).toEqual(["Estático", "Sem formato", "Reels"]);
+    expect(month.pieces[1].issue).toBe("Sem valor na tabela");
+    expect(formatCounts(month.pieces).map((item) => item.label)).toEqual(["Estático", "Sem tipo", "Reels"]);
   });
   it("vale o que já foi lançado, e o cancelado não volta", () => {
     expect(readTeam(data({ entries: [booked] })).month(beto, "2026-09").total).toBe(11500);

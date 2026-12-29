@@ -38,16 +38,12 @@ export default async function PlanosPage({
   const canSee = (projectId: string) =>
     user.accessibleProjectIds === "all" || user.accessibleProjectIds.includes(projectId);
   const visibleProjects = projects.filter((project) => canSee(project.id));
-  const visiblePlans = plans.filter((plan) => plan.kind !== "brand" && canSee(plan.projectId));
-  // Etapa de marca antiga aparece em Tarefas e no projeto, não na fila de conteúdo.
-  const brandPlanIds = new Set(plans.filter((plan) => plan.kind === "brand").map((plan) => plan.id));
+  const visiblePlans = plans.filter((plan) => canSee(plan.projectId));
   const tasks = filterTasksByListAccess(
     filterTasksByAccess(allTasks, user.accessibleProjectIds),
     user.accessibleListKinds,
   ).filter(
-    (task) =>
-      (!task.planId || !brandPlanIds.has(task.planId)) &&
-      (user.role !== "diretor_criativo" || task.assigneeId === user.id),
+    (task) => user.role !== "diretor_criativo" || task.assigneeId === user.id,
   );
 
   const requested = Array.isArray(params.cliente) ? params.cliente[0] : params.cliente;

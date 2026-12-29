@@ -147,10 +147,20 @@ describe("planos na persistência e no portal", () => {
     });
     it("o motivo no campo Roteiro libera o envio; a cópia volta para rascunho", async () => {
       Object.assign(tables.tasks[1], { description: semRoteiro + "\n\n**Roteiro**\nSem roteiro: só cenas.", format_tag_ids: ["f1"] });
+      tables.tags = [{ id: "f1", kind: "formato", label: "Reels" }, { id: "f2", kind: "formato", label: "Estático" }];
       expect(await openPlanApprovalRound("october", "copy", ["current"])).toMatchObject({ opened: 1 });
       expect(status("current")).toBe("aprovacao_copy");
       expect((await duplicateTask("current"))?.status).toBe("rascunho");
       await expect(updateTask("current", { description: semRoteiro })).rejects.toThrow("não foi salva");
+      // Um tipo de peça só, e só da lista. Trocar o tipo solta o valor combinado antes.
+      await expect(updateTask("current", { formatTagIds: ["f1", "f2"] })).rejects.toThrow("Escolha só um");
+      await expect(updateTask("current", { formatTagIds: ["apagado"] })).rejects.toThrow("não existe mais");
+      const current = () => tables.tasks.find((row) => row.id === "current")!;
+      current().paid_as = "nenhum";
+      await updateTask("current", { isAd: true });
+      expect(current()).toMatchObject({ is_ad: true, paid_as: "nenhum" });
+      await updateTask("current", { formatTagIds: ["f2"] });
+      expect(current()).toMatchObject({ format_tag_ids: ["f2"], paid_as: null });
     });
   });
 

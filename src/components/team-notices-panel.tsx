@@ -19,7 +19,7 @@ type Kind = "overdue" | "missingInfo" | "fastest";
 
 const KINDS: { key: Kind; label: string; help: string }[] = [
   { key: "overdue", label: "Tarefas atrasadas", help: "As cinco mais atrasadas, com cliente, dias e responsável. Sem atraso, não sai nada." },
-  { key: "missingInfo", label: "Tarefas sem informação", help: "O que está sem legenda, responsável, prazo, formato ou canal, separado por quem planeja o cliente." },
+  { key: "missingInfo", label: "Tarefas sem informação", help: "O que está sem legenda, responsável, prazo, tipo de peça ou canal, separado por quem planeja o cliente." },
   { key: "fastest", label: "Mais rápido da equipe", help: "Só quando a liderança muda. Entra quem fechou pelo menos 3 entregas nos últimos 30 dias." },
 ];
 

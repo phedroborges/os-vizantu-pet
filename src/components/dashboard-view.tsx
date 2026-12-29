@@ -66,7 +66,7 @@ const INFO = {
   },
   kpiBloqueios: {
     what: "Tarefas abertas sem uma informação obrigatória para avançar.",
-    how: "Conta os avisos críticos (por exemplo, aprovação sem link do material). O total de inconsistências inclui também falta de responsável, prazo, formato e canal.",
+    how: "Conta os avisos críticos (por exemplo, aprovação sem link do material). O total de inconsistências inclui também falta de responsável, prazo, tipo de peça e canal.",
   },
   kpiPeriodo: {
     what: "O que entrou e o que saiu no período escolhido.",
@@ -154,7 +154,7 @@ const INFO = {
   },
   qualidade: {
     what: "Tarefas abertas que não conseguem avançar por falta de informação.",
-    how: "Para cada tarefa aberta, verifica responsável, prazo, formato, canal e link do material. Vermelho = crítico (aprovação sem material).",
+    how: "Para cada tarefa aberta, verifica responsável, prazo, tipo de peça, canal e link do material. Vermelho = crítico (aprovação sem material).",
   },
   planejamento: {
     what: "Quais prazos foram mudados e quanto foram empurrados.",

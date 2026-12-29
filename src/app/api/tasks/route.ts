@@ -62,6 +62,7 @@ export async function POST(request: NextRequest) {
       assigneeSource: body.assigneeSource,
       description: body.description,
       seasonal: body.seasonal,
+      isAd: typeof body.isAd === "boolean" ? body.isAd : undefined,
       images: body.images,
       driveLink: body.driveLink,
       formatTagIds: body.formatTagIds,

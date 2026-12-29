@@ -21,7 +21,10 @@ export async function POST(request: NextRequest) {
   const auth = await requireUser(ROLES_DO_TIME);
   if (isResponse(auth)) return auth;
   const body = await request.json();
-  if (!VALID_KINDS.includes(body?.kind)) {
+  if (body?.kind === "formato") {
+    return NextResponse.json({ error: "A lista de tipos de peça é fixa." }, { status: 400 });
+  }
+  if (body?.kind !== "canal") {
     return NextResponse.json({ error: "Tipo de etiqueta inválido." }, { status: 400 });
   }
   if (!body?.label || typeof body.label !== "string" || !body.label.trim()) {

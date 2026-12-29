@@ -80,7 +80,7 @@ Tabela inicial: Reels 70/280; estáticos 50/200; carrosséis até 8 cards 100/40
 
 Diretores criativos e social media aparecem em **Remuneração da equipe**, na aba Produção da equipe. Cada pessoa pode receber **Por demanda**, **Salário fixo mensal** ou **Não contabilizar**, com mês inicial de vigência e histórico das regras. O padrão mantém diretores por demanda e social media sem remuneração automática até a configuração. Para interromper um salário, salve Não contabilizar a partir do mês de encerramento.
 
-Por demanda, só entram tarefas cujo status atual é Aprovado ou Finalizado, atribuídas ao responsável atual. A competência usa o início da sequência final de aprovação/finalização; sair dessa sequência e voltar cria uma nova data. Sem evidência de data, a tarefa fica pendente. Para aprovação e Problema não geram pagamento. O formato vem das etiquetas/nome. Grupos de cinco no mesmo projeto, pacote, formato e pessoa recebem preço de pacote; sobras são unitárias. O prazo parte do cadastro em horário de São Paulo. Atraso ativo só aparece em Em criação. Os preços e descontos continuam usando as regras configuradas.
+Por demanda, só entram tarefas cujo status atual é Aprovado ou Finalizado, atribuídas ao responsável atual. A competência usa o início da sequência final de aprovação/finalização; sair dessa sequência e voltar cria uma nova data. Sem evidência de data, a tarefa fica pendente. Para aprovação e Problema não geram pagamento. O valor vem do tipo de peça e do título; `tasks.paid_as` guarda o valor combinado das peças entregues antes da lista atual de tipos ([tipo-de-peca.md](tipo-de-peca.md)). Grupos de cinco no mesmo projeto, pacote, formato e pessoa recebem preço de pacote; sobras são unitárias. O prazo parte do cadastro em horário de São Paulo. Atraso ativo só aparece em Em criação. Os preços e descontos continuam usando as regras configuradas.
 
 Salário fixo entra no custo mensal mesmo sem tarefas entregues. As tarefas ficam no extrato como **Incluído no salário**, sem adicionar valor por peça. **Lançar salário do mês** registra uma despesa de produção com chave única por pessoa/competência, calculada no servidor. Despesas de equipe já registradas para essa pessoa no mês abatem o valor pendente. Alterar a regra não reescreve despesas anteriores.
 
@@ -95,7 +95,7 @@ Na modalidade por demanda, a conferência mostra cada peça e sua regra de preç
 Cada pessoa remunerada tem o seu próprio bloco, separado dos demais, com:
 
 - os números do mês: total, peças entregues, já lançado, falta lançar e quantas levaram desconto;
-- um gráfico por formato, e outro comparando o fechado entre as pessoas;
+- um gráfico por tipo de peça, e outro comparando o fechado entre as pessoas;
 - o **extrato item a item** de tudo que ele entregou.
 
 O extrato mostra, em cada linha, de onde o valor saiu: prazo e data de entrega, a regra de preço aplicada (pacote de cinco ou unitário, com a conta à vista), os cards acima de oito e quanto custaram, e a condição de prazo — integral, ou 50% com o motivo. Conferência que não dá para refazer na mão não é conferência, é confiança; por isso a regra aplicada é gravada na linha, não escrita na tela.
@@ -106,7 +106,7 @@ O que já foi lançado aparece pelo **valor gravado no lançamento**, não pela 
 
 O fechamento em lote é recalculado no servidor a partir da pessoa e da competência; a lista de tarefas não vem do navegador. Cada peça vira uma despesa com chave própria, então reenviar o fechamento nunca paga a mesma peça duas vezes.
 
-A produção é estimativa até o dono lançar a despesa. Sem formato, responsável ou evidência de entrega, não há despesa automática. O lançamento guarda valor e regra aplicada; mudar a tabela depois não muda valores já lançados. A mesma tarefa não pode gerar duas despesas automáticas. Escopos além da tabela devem ser negociados e cadastrados como despesa manual.
+A produção é estimativa até o dono lançar a despesa. Sem tipo de peça, responsável ou evidência de entrega, não há despesa automática. O lançamento guarda valor e regra aplicada; mudar a tabela depois não muda valores já lançados. A mesma tarefa não pode gerar duas despesas automáticas. Escopos além da tabela devem ser negociados e cadastrados como despesa manual.
 
 ## Inadimplência e portal
 

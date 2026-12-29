@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { Camera, ChevronRight, Minus, Plus, PackageOpen } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "./ui/dialog";
 import { formatMeta } from "./tag-icon";
+import { PieceHint } from "./piece-hint";
 import { InlineNotes, CompletionMark } from "./project-controls";
 import { Avatar } from "./avatar";
 import { MemberChoice, foldText } from "./task-options";
@@ -197,7 +198,7 @@ export function PackageBuilder({
           <p>
             {restored
               ? "Continuamos de onde você parou. Nada foi criado ainda."
-              : "Cada formato com quantidade vira um pacote. Temas e equipe podem ficar para depois."}
+              : "Cada tipo com quantidade vira um pacote. Temas e equipe podem ficar para depois."}
           </p>
         </div>
         <div className="pl-actions">
@@ -222,6 +223,7 @@ export function PackageBuilder({
                     <Icon size={16} />
                   </span>
                   {tag.label}
+                  <PieceHint label={tag.label} />
                 </div>
                 <div className="pl-step">
                   <button aria-label={"Diminuir " + tag.label} disabled={!count} onClick={() => choose(count - 1)}>
@@ -300,7 +302,7 @@ export function PackageBuilder({
               </div>
             );
           })}
-          {!tags.length && <p>Cadastre um formato em Tarefas para montar pacotes.</p>}
+          {!tags.length && <p>Nenhum tipo de peça disponível.</p>}
         </fieldset>
         {error && <p role="alert">{error}</p>}
         <footer>
@@ -418,7 +420,7 @@ export function NewPackage({ plan, project, members, tags, packages, preview, ta
             {recorded && <MemberChoice value={recorder} members={members} choose={(id) => setRecorder(id || undefined)} buttonClass="pc-select" />}
           </div>
         </fieldset>
-        {items.length > 0 && <input type="search" aria-label="Buscar demanda" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar por título, código ou formato" />}
+        {items.length > 0 && <input type="search" aria-label="Buscar demanda" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar por título, código ou tipo" />}
         <div className="pl-picker">
           {shown.map((task) => {
             const on = picked.includes(task.id);

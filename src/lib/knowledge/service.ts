@@ -76,6 +76,8 @@ function findTagId(tags: Tag[], kind: Tag["kind"], wanted?: string): string | un
   const pool = tags.filter((tag) => tag.kind === kind);
   const exact = pool.find((tag) => tag.id === wanted || fold(tag.label) === query);
   if (exact) return exact.id;
+  // Tipo de peça é lista fixa: nome parecido viraria chute ("vídeo" não diz se é Reels ou longo).
+  if (kind === "formato") return pool.find((tag) => fold(tag.label).replace(/s$/, "") === query.replace(/s$/, ""))?.id;
   const stem = query.replace(/(s|eis)$/, "");
   return pool.find((tag) => fold(tag.label).includes(stem) || stem.includes(fold(tag.label).replace(/(s|eis)$/, "")))?.id;
 }
@@ -100,6 +102,7 @@ function toTaskSummary(task: Task, projectNames: Map<string, string>, memberName
     assigneeName: task.assigneeId ? memberNames.get(task.assigneeId) : undefined,
     planId: task.planId,
     formats: (task.formatTagIds ?? []).map((id) => tagNames.get(id)).filter((item): item is string => Boolean(item)),
+    isAd: task.isAd,
     overdue: isOverdue(task.dueDate, task.status),
   };
 }
@@ -386,6 +389,7 @@ export async function memberMcpAccess(member: Member, options: MemberMcpOptions)
         planTitle: plan?.title,
         packageLabel: packages.find((pack) => pack.id === existing.captacaoId)?.label,
         references: referenceLinks(parseDescription(existing.description).referencia),
+        isAd: existing.isAd,
         formats: (existing.formatTagIds ?? []).map((id) => tagNames.get(id)).filter((item): item is string => Boolean(item)),
         channels: (existing.channelTagIds ?? []).map((id) => tagNames.get(id)).filter((item): item is string => Boolean(item)),
         categories: (existing.categoryTagIds ?? []).map((id) => tagNames.get(id)).filter((item): item is string => Boolean(item)),
@@ -405,7 +409,7 @@ export async function memberMcpAccess(member: Member, options: MemberMcpOptions)
       const formatId = findTagId(tags, "formato", input.format);
       if (input.format && !formatId) {
         const available = tags.filter((tag) => tag.kind === "formato").map((tag) => tag.label).join(", ");
-        return { error: `Formato "${input.format}" não encontrado. Formatos cadastrados: ${available || "nenhum"}.` };
+        return { error: `Tipo de peça "${input.format}" não existe. Use um destes: ${available || "nenhum"}.` };
       }
       const channelId = findTagId(tags, "canal", input.channel);
       let assigneeId: string | undefined;
@@ -437,6 +441,7 @@ export async function memberMcpAccess(member: Member, options: MemberMcpOptions)
           dueDate: input.dueDate,
           assigneeId,
           formatTagIds: formatId ? [formatId] : undefined,
+          isAd: input.isAd,
           channelTagIds: channelId ? [channelId] : undefined,
           planId,
           captacaoId,
@@ -459,7 +464,7 @@ export async function memberMcpAccess(member: Member, options: MemberMcpOptions)
       let formatTagIds: string[] | undefined;
       if (input.format !== undefined) {
         const id = findTagId(tags, "formato", input.format);
-        if (!id) return { error: `Formato "${input.format}" não encontrado.` };
+        if (!id) return { error: `Tipo de peça "${input.format}" não existe. Use um destes: ${tags.filter((tag) => tag.kind === "formato").map((tag) => tag.label).join(", ")}.` };
         formatTagIds = [id];
       }
       let channelTagIds: string[] | undefined;
@@ -502,6 +507,7 @@ export async function memberMcpAccess(member: Member, options: MemberMcpOptions)
             dueDate: input.dueDate === null ? "" : input.dueDate,
             assigneeId: assigneeId === null ? "" : assigneeId,
             formatTagIds,
+            isAd: input.isAd,
             channelTagIds,
             planId: planId === null ? "" : planId,
             driveLink: input.driveLink === null ? "" : input.driveLink,

@@ -291,7 +291,7 @@ export function PackagePage(props: Props) {
                 <button type="button" className="pk-title" aria-expanded={isOpen} onClick={() => setExpanded(isOpen ? undefined : task.id)}>
                   <strong>{task.name}</strong>
                   <span className="pk-meta">
-                    <span className="pk-kindof" data-tone={tone}><Icon size={14} />{label || "Sem formato"}</span>
+                    <span className="pk-kindof" data-tone={tone}><Icon size={14} />{label || "Sem tipo"}</span>
                     <span>{task.dueDate ? "Publica " + formatDueDate(task.dueDate) : "Sem prazo"}</span>
                     <span className="pk-person">
                       {person ? <Avatar name={person.name} imageUrl={person.avatarUrl} size={20} /> : null}

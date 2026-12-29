@@ -76,7 +76,7 @@ export function BulkBar({
             Prazo
           </TaskDatePicker>
         )}
-        {choice("Formato", <Shapes size={15} />, () => tagOptions(formats, "formato"), (id) => onChange({ formatTagIds: [id] }))}
+        {choice("Tipo de peça", <Shapes size={15} />, () => tagOptions(formats, "formato"), (id) => onChange({ formatTagIds: [id] }))}
         {choice("Canal", <Radio size={15} />, () => tagOptions(channels, "canal"), (id) => onChange({ channelTagIds: [id] }))}
         {canDelete && (
           <button type="button" className="bulk-action bulk-delete" disabled={busy} onClick={onDelete}>

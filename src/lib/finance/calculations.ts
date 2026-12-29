@@ -142,7 +142,7 @@ export function productionLines(tasks: Task[], tags: Tag[], settings: Settings, 
   const produzem = new Map(members.filter(produz).map((member) => [member.id, member]));
   const rows = tasks.map((task) => {
     const format = [...task.formatTagIds.map((id) => labels.get(id) || ""), task.name].join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    const rateKey: RateKey | null = /manual.*marca/.test(format) ? "manual" : /canva|apresentacao/.test(format) ? "canva" : /carross/.test(format) ? "carrossel" : /reels?|video/.test(format) ? "reels" : /estatico|feed|stor(y|ies)/.test(format) ? "estatico" : null;
+    const rateKey: RateKey | null = task.paidAs ? (task.paidAs === "nenhum" ? null : task.paidAs) : /manual.*marca/.test(format) ? "manual" : /canva|apresentacao/.test(format) ? "canva" : /carross/.test(format) ? "carrossel" : /reels?|video/.test(format) ? "reels" : /estatico|feed|stor(y|ies)/.test(format) ? "estatico" : null;
     const payable = PAYABLE_STATUSES.has(task.status);
     const deliveredAt = payableEnteredAt(task);
     const delivered = payable && deliveredAt ? localDate(deliveredAt) : null;
@@ -157,7 +157,7 @@ export function productionLines(tasks: Task[], tags: Tag[], settings: Settings, 
       : !delivered ? "A tarefa não tem data registrada de aprovação ou finalização."
       : !producerId ? "O responsável atual não tem remuneração por demanda configurada."
       : pay?.mode === "salary" ? "Incluído no salário fixo mensal."
-      : !rateKey ? "A tarefa não tem um formato financeiro reconhecido."
+      : !rateKey ? "A tarefa não tem um tipo de peça com valor na tabela."
       : null;
     return { taskStatus: task.status, taskId: task.id, name: task.name, projectId: task.projectId, memberId: task.assigneeId, producerId, rateKey, package: Boolean(task.captacaoId), cards: 8, dueDate, deliveredDate: delivered, competence: delivered ? competenceFor(delivered.slice(0, 7), producerId, task.id) : null,
       late, deliveredLate, base: 0, total: 0, counted, ready: counted && !pendencia, pendencia, rule: null as PriceRule | null,

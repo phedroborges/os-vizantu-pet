@@ -1,3 +1,4 @@
+import { sortPieceTypes } from "./piece-types";
 import { inTest } from "./launch";
 import { withClient } from "./contract-client";
 import { missingForRound } from "./plan-review";
@@ -324,10 +325,19 @@ export async function listTags(kind?: TagKind): Promise<Tag[]> {
   let query = getSupabase().from("tags").select("*");
   if (kind) query = query.eq("kind", kind);
   const rows = unwrap(await query);
-  return sortByLocale((rows as TagRow[]).map(mapTag), (t) => t.label);
+  return sortPieceTypes(sortByLocale((rows as TagRow[]).map(mapTag), (t) => t.label));
 }
 
-export async function createTag(input: { kind: TagKind; label: string }): Promise<Tag> {
+/** Cada demanda é uma peça só, e só dos tipos da lista fixa. */
+async function onePieceType(ids: string[]): Promise<string[]> {
+  const [id, ...others] = dedupeIds(ids);
+  if (!id) return [];
+  if (others.length) throw new TaskRuleError("Escolha só um tipo de peça.");
+  if (!(await listTags("formato")).some((tag) => tag.id === id)) throw new TaskRuleError("Esse tipo de peça não existe mais. Escolha um da lista.");
+  return [id];
+}
+
+export async function createTag(input: { kind: Exclude<TagKind, "formato">; label: string }): Promise<Tag> {
   const label = normalizeTagLabel(input.label);
   // Dedupe por kind + label (case/acento-insensitive): o TagPicker chama
   // "criar" toda vez que o texto digitado não bate exatamente com o cache
@@ -343,7 +353,7 @@ export async function createTag(input: { kind: TagKind; label: string }): Promis
 export async function deleteTag(id: string): Promise<boolean> {
   // As tarefas guardam IDs em arrays, sem cascade: excluir do catálogo retira
   // a etiqueta da exibição sem apagar tarefas ou alterar outros campos.
-  const row = unwrap(await getSupabase().from("tags").delete().eq("id", id).in("kind", ["formato", "canal"]).select("id").maybeSingle());
+  const row = unwrap(await getSupabase().from("tags").delete().eq("id", id).eq("kind", "canal").select("id").maybeSingle());
   return Boolean(row);
 }
 
@@ -368,6 +378,7 @@ export type TaskInput = {
   captacaoId?: string;
   sequenceOrder?: number;
   seasonal?: boolean;
+  isAd?: boolean;
 };
 
 type TaskRow = {
@@ -392,6 +403,8 @@ type TaskRow = {
   captacao_id: string | null;
   sequence_order: number | null;
   seasonal: boolean | null;
+  is_ad: boolean | null;
+  paid_as: Task["paidAs"] | null;
   created_at: string;
   updated_at: string;
 };
@@ -421,6 +434,8 @@ function mapTask(row: TaskRow): Task {
     captacaoId: row.captacao_id ?? undefined,
     sequenceOrder: row.sequence_order ?? undefined,
     seasonal: row.seasonal ?? false,
+    isAd: row.is_ad ?? false,
+    paidAs: row.paid_as ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -508,11 +523,11 @@ export async function listPlanProgressItems(scope: TaskQueryScope) {
   }
 }
 
-const TASK_LIST_COLUMNS = "id,project_id,name,kind,due_date,assignee_id,assignee_source,drive_link,format_tag_ids,channel_tag_ids,category_tag_ids,lists,status,plan_id,captacao_id,sequence_order,seasonal,created_at,updated_at";
+const TASK_LIST_COLUMNS = "id,project_id,name,kind,due_date,assignee_id,assignee_source,drive_link,format_tag_ids,channel_tag_ids,category_tag_ids,lists,status,plan_id,captacao_id,sequence_order,seasonal,is_ad,created_at,updated_at";
 // O Dashboard mede quem mexeu e quando, não o que foi escrito. O histórico chega
 // enxuto do banco (ver a migração do dashboard_comments), sem textos nem imagens.
 const TASK_METRIC_COLUMNS = TASK_LIST_COLUMNS + ",status_history";
-const TASK_PRODUCTION_COLUMNS = "id,project_id,name,kind,due_date,assignee_id,format_tag_ids,status,status_history,comments,captacao_id,created_at,updated_at";
+const TASK_PRODUCTION_COLUMNS = "id,project_id,name,kind,due_date,assignee_id,format_tag_ids,paid_as,status,status_history,comments,captacao_id,created_at,updated_at";
 
 export async function listTasks(options: TaskQueryScope & { all?: boolean; projection?: "list" | "production" } = {}): Promise<Task[]> {
   if (Array.isArray(options.projectIds) && !options.projectIds.length) return [];
@@ -734,7 +749,7 @@ export async function createTask(input: TaskInput): Promise<Task> {
         description: input.description?.trim() || null,
         images: dedupeIds(input.images ?? []),
         drive_link: input.driveLink?.trim() || null,
-        format_tag_ids: dedupeIds(input.formatTagIds ?? []),
+        format_tag_ids: await onePieceType(input.formatTagIds ?? []),
         channel_tag_ids: dedupeIds(input.channelTagIds ?? []),
         category_tag_ids: dedupeIds(input.categoryTagIds ?? []),
         // lists é sempre derivado do status inicial — um valor manual em
@@ -755,6 +770,7 @@ export async function createTask(input: TaskInput): Promise<Task> {
         captacao_id: input.captacaoId || null,
         sequence_order: input.sequenceOrder ?? null,
         seasonal: input.seasonal ?? false,
+        is_ad: input.isAd ?? false,
         created_at: now,
         updated_at: now,
       })
@@ -792,6 +808,7 @@ export async function duplicateTask(id: string, createdBy?: string): Promise<Tas
     captacaoId: current.captacaoId,
     sequenceOrder: current.sequenceOrder,
     seasonal: current.seasonal,
+    isAd: current.isAd,
   });
 }
 
@@ -850,7 +867,11 @@ export async function updateTask(
   if (patch.description !== undefined) update.description = patch.description.trim() || null;
   if (patch.images !== undefined) update.images = dedupeIds(patch.images);
   if (patch.driveLink !== undefined) update.drive_link = patch.driveLink.trim() || null;
-  if (patch.formatTagIds !== undefined) update.format_tag_ids = dedupeIds(patch.formatTagIds);
+  if (patch.formatTagIds !== undefined) {
+    update.format_tag_ids = await onePieceType(patch.formatTagIds);
+    // Trocou o tipo: o valor da peça volta a seguir a tabela.
+    if (String(patch.formatTagIds) !== String(current.formatTagIds)) update.paid_as = null;
+  }
   if (patch.channelTagIds !== undefined) update.channel_tag_ids = dedupeIds(patch.channelTagIds);
   if (patch.categoryTagIds !== undefined) update.category_tag_ids = dedupeIds(patch.categoryTagIds);
   if (patch.planId !== undefined) update.plan_id = patch.planId || null;
@@ -866,6 +887,7 @@ export async function updateTask(
   }
   if (patch.sequenceOrder !== undefined) update.sequence_order = patch.sequenceOrder;
   if (patch.seasonal !== undefined) update.seasonal = patch.seasonal;
+  if (patch.isAd !== undefined) update.is_ad = patch.isAd;
 
   // Só a escolha de plano/cliente transfere a tarefa; mudar prazo não transfere.
   if (patch.planId !== undefined || patch.projectId !== undefined) {
@@ -896,7 +918,7 @@ export async function updateTask(
   if (updated.status === "pronto_para_criacao" && current.status !== updated.status) updated = await keepCaptureEditor(updated, patch.assigneeId);
   const tracked: [string, unknown, unknown][] = [
     ["name", current.name, updated.name], ["projectId", current.projectId, updated.projectId], ["assigneeId", current.assigneeId ?? null, updated.assigneeId ?? null],
-    ["status", current.status, updated.status], ["dueDate", current.dueDate ?? null, updated.dueDate ?? null], ["seasonal", current.seasonal, updated.seasonal],
+    ["status", current.status, updated.status], ["dueDate", current.dueDate ?? null, updated.dueDate ?? null], ["seasonal", current.seasonal, updated.seasonal], ["isAd", current.isAd, updated.isAd],
     ["kind", current.kind, updated.kind], ["description", current.description ?? null, updated.description ?? null], ["driveLink", current.driveLink ?? null, updated.driveLink ?? null],
     ["formatTagIds", current.formatTagIds, updated.formatTagIds], ["channelTagIds", current.channelTagIds, updated.channelTagIds], ["categoryTagIds", current.categoryTagIds, updated.categoryTagIds],
     ["planId", current.planId ?? null, updated.planId ?? null], ["captacaoId", current.captacaoId ?? null, updated.captacaoId ?? null], ["sequenceOrder", current.sequenceOrder ?? null, updated.sequenceOrder ?? null],

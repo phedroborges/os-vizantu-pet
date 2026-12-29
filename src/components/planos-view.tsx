@@ -80,7 +80,7 @@ export function Mix({ tasks, tags }: { tasks: Pick<Task, "formatTagIds" | "statu
       {Array.from(mix)
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([id, count]) => {
-          const label = tags.find((t) => t.id === id)?.label || "Sem formato";
+          const label = tags.find((t) => t.id === id)?.label || "Sem tipo";
           const { Icon, tone } = formatMeta(label);
           return (
             <span key={id} data-tone={tone} title={label} aria-label={count + " " + label}>
@@ -333,7 +333,6 @@ export function PlanosView(props: Props) {
         const client = indexed.get(plan.projectId);
         if (
           !client ||
-          plan.kind === "brand" ||
           (projectId && client.id !== projectId) ||
           !foldText(client.name + " " + planLabel(plan)).includes(foldText(query.trim()))
         )
@@ -465,7 +464,7 @@ export function PlanosView(props: Props) {
         </div>
         <div className="pl-grid pl-head">
           <span>Cliente e plano</span>
-          <span>Formatos</span>
+          <span>Peças</span>
           <span>Produção</span>
           <span>Próxima entrega</span>
           <span>Com o cliente</span>

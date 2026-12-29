@@ -30,7 +30,7 @@ import { TASK_STATUSES } from "@/lib/types";
 import type { Member, Project, Tag, Task } from "@/lib/types";
 
 const CARD_FIELDS: { key: CalendarCardField; label: string }[] = [
-  { key: "formato", label: "Formato" },
+  { key: "formato", label: "Tipo de peça" },
   { key: "etapa", label: "Etapa" },
   { key: "responsavel", label: "Responsável" },
   { key: "canal", label: "Canal" },

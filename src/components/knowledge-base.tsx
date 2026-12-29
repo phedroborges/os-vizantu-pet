@@ -358,7 +358,7 @@ function WhatAiGets({ tools, client }: { tools: Tools; client?: KnowledgeClient 
         <div><h2>O que a IA recebe</h2><p>É este texto que o Claude lê sozinho quando está ligado. Em qualquer outra IA, copie e cole antes do pedido.</p></div>
         <div className="pl-actions">
           <ProjectSelect label="Escolher cliente" value={id ?? ""} options={data.clients.map((item) => ({ value: item.id, label: item.name, icon: <Avatar name={item.name} imageUrl={item.avatarUrl} color={item.avatarColor} size={28} /> }))} change={(cliente) => go({ ver: "ia", cliente })} />
-          <ProjectSelect label="Formato" value={format} options={[{ value: "", label: "Qualquer formato" }, ...data.formats.map((item) => ({ value: item, label: item }))]} change={setFormat} />
+          <ProjectSelect label="Tipo de peça" value={format} options={[{ value: "", label: "Qualquer tipo" }, ...data.formats.map((item) => ({ value: item, label: item }))]} change={setFormat} />
           {brief && id ? <CopyButton label="Copiar tudo" text={() => brief.text} /> : null}
         </div>
       </header>

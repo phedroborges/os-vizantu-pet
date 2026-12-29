@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Selecione um projeto." }, { status: 400 });
   }
   if (auth.accessibleProjectIds !== "all" && !auth.accessibleProjectIds.includes(body.projectId)) return NextResponse.json({error:"Projeto indisponível."},{status:403});
-  if (body.kind === "brand" || !PLAN_KINDS.some((k) => k.value === body.kind)) {
+  if (!PLAN_KINDS.some((k) => k.value === body.kind)) {
     return NextResponse.json({ error: "Selecione o tipo do plano." }, { status: 400 });
   }
   if (body.periodMonth != null && body.periodMonth !== "" && (!isMonth(body.periodMonth) || body.kind !== "content")) {

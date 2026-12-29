@@ -11,8 +11,8 @@ import { buildTimeline, type TimelineItem } from "@/lib/task-timeline";
 import type { Comment, Member, TaskActivityEvent, TaskStatus } from "@/lib/types";
 
 const EDITED: Record<string, string> = {
-  name: "o título", projectId: "o projeto", seasonal: "a data fixa", kind: "o tipo", description: "a descrição",
-  driveLink: "o link do Drive", formatTagIds: "o formato", channelTagIds: "o canal", categoryTagIds: "a categoria",
+  name: "o título", projectId: "o projeto", seasonal: "a data fixa", isAd: "a marcação de anúncio", kind: "o tipo", description: "a descrição",
+  driveLink: "o link do Drive", formatTagIds: "o tipo de peça", channelTagIds: "o canal", categoryTagIds: "a categoria",
   planId: "o plano", captacaoId: "o pacote", images: "as imagens",
   direcionamento: "o direcionamento", roteiro: "o roteiro", legenda: "a legenda", referencia: "a referência", livre: "as anotações",
 };

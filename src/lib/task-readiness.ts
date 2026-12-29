@@ -13,7 +13,7 @@ export function missingForApproval(task: ApprovalFields, stage: ApprovalStage = 
     ...(task.name?.trim() ? [] : ["nome"]),
     ...(stage === "copy" || task.driveLink?.trim() ? [] : ["link do material"]),
     ...(stage === "copy" || task.dueDate ? [] : ["data"]),
-    ...(task.formatTagIds.length || (stage === "copy" && !content) ? [] : ["formato"]),
+    ...(task.formatTagIds.length || (stage === "copy" && !content) ? [] : ["tipo de peça"]),
     ...(sections.direcionamento ? [] : ["direcionamento"]),
     ...(content && !sections.roteiro ? ["roteiro"] : []),
     ...(content && !sections.legenda ? ["legenda"] : []),
@@ -111,8 +111,8 @@ export function findTaskGaps(task: TaskReadinessInput, tags: { id: string; kind:
   if (task.kind === "conteudo" && !hasTagOfKind(task.formatTagIds, "formato", tagKinds)) {
     gaps.push({
       type: "formato",
-      label: "Sem formato",
-      message: "Marque o formato do conteúdo para o material ser medido junto com os do mesmo tipo.",
+      label: "Sem tipo de peça",
+      message: "Escolha o tipo de peça para o material ser medido junto com os do mesmo tipo.",
       critical: false,
     });
   }

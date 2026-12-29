@@ -55,6 +55,11 @@ describe("produção e precificação", () => {
     expect(lines.map((line) => line.counted)).toEqual([true, true, false, false]);
     expect(lines.map((line) => line.total)).toEqual([7000, 7000, 0, 0]);
   });
+  it("peça entregue antes da lista de tipos mantém o valor combinado", () => {
+    const tag = { id: "e", kind: "formato" as const, label: "Estático", createdAt: "" };
+    const piece = (i: number, paidAs?: Task["paidAs"]) => task(i, { name: "Capa", captacaoId: undefined, formatTagIds: ["e"], paidAs });
+    expect(productionLines([piece(1), piece(2, "reels"), piece(3, "nenhum")], [tag], DEFAULT_SETTINGS, equipe).map((line) => line.total)).toEqual([5000, 7000, 0]);
+  });
   it("dias úteis pulam fim de semana", () => {
     const [line] = productionLines([task(1,{ createdAt:"2026-09-11T12:00:00Z", captacaoId:undefined })],[],{ ...DEFAULT_SETTINGS, deadlineMode:"business" }, equipe);
     expect(line.dueDate).toBe("2026-09-14");

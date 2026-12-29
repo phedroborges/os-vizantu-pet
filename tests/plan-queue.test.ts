@@ -36,7 +36,7 @@ describe("fila de demandas do cliente", () => {
     expect(groups.map((group) => [group.label, group.tasks.map((item) => item.id), group.late])).toEqual([
       ["Vídeos", ["video atrasado", "video tarde"], 1],
       ["Estáticos", ["estatico 1"], 0],
-      ["Sem formato", ["formato apagado", "sem formato"], 0],
+      ["Sem tipo", ["formato apagado", "sem formato"], 0],
     ]);
     expect(groups.at(-1)?.key).toBe(NO_FORMAT_KEY);
   });

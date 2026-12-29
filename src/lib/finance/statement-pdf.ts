@@ -64,7 +64,7 @@ export function buildMonthPdf(data: PersonMonth, person: { name: string }, asset
   const head = () => {
     text("Peça", LEFT, y, 8, true, C.muted);
     text("Cliente", COLUMNS.client, y, 8, true, C.muted);
-    text("Formato", COLUMNS.format, y, 8, true, C.muted);
+    text("Tipo de peça", COLUMNS.format, y, 8, true, C.muted);
     text("Aprovada", COLUMNS.date, y, 8, true, C.muted);
     text("Valor", RIGHT, y, 8, true, C.muted, "right");
     y += 3.5;
@@ -76,7 +76,7 @@ export function buildMonthPdf(data: PersonMonth, person: { name: string }, asset
   };
   if (data.pieces.length) head();
   for (const piece of data.pieces) {
-    const cells = [wrap(piece.name, COLUMNS.client - LEFT - 5, 9), wrap(piece.client || "Sem cliente", COLUMNS.format - COLUMNS.client - 4, 8.5), wrap(piece.format || "Sem formato", COLUMNS.date - COLUMNS.format - 3, 8.5)];
+    const cells = [wrap(piece.name, COLUMNS.client - LEFT - 5, 9), wrap(piece.client || "Sem cliente", COLUMNS.format - COLUMNS.client - 4, 8.5), wrap(piece.format || "Sem tipo", COLUMNS.date - COLUMNS.format - 3, 8.5)];
     const height = Math.max(...cells.map((lines) => lines.length)) * 4.3 + 4.6;
     if (y + height > BOTTOM) {
       page();

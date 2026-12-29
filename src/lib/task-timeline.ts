@@ -103,9 +103,10 @@ export function restorePayload(event: Pick<TaskActivityEvent, "fieldKey" | "oldV
     if (fieldKey === "name" && (typeof oldValue !== "string" || !oldValue.trim())) return null;
     return { [fieldKey]: typeof oldValue === "string" ? oldValue : "" };
   }
-  if (RESTORABLE_LISTS.has(fieldKey)) return Array.isArray(oldValue) ? { [fieldKey]: oldValue } : null;
+  // Etiqueta que saiu do sistema fica no histórico pelo nome: não há id para devolver.
+  if (RESTORABLE_LISTS.has(fieldKey)) return Array.isArray(oldValue) && !oldValue.some((id) => /[^\w-]|^[A-ZÀ-Ú]/.test(String(id))) ? { [fieldKey]: oldValue } : null;
   if (RESTORABLE_AS_IS.has(fieldKey)) return typeof oldValue === "string" && oldValue ? { [fieldKey]: oldValue } : null;
   if (fieldKey === "assigneeId") return { assigneeId: typeof oldValue === "string" && oldValue ? oldValue : null };
-  if (fieldKey === "seasonal") return typeof oldValue === "boolean" ? { seasonal: oldValue } : null;
+  if (fieldKey === "seasonal" || fieldKey === "isAd") return typeof oldValue === "boolean" ? { [fieldKey]: oldValue } : null;
   return null;
 }
