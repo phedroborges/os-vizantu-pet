@@ -193,9 +193,6 @@
   border: none;
   color: var(--quiet);
 }
-.os-tasks .task-table .badge + .badge {
-  margin-left: 4px;
-}
 .os-tasks .status-tag {
   font:
     500 11px OsText,
@@ -1327,15 +1324,36 @@
   color: transparent;
   font-size: 0;
 }
-.os-tasks .task-table :is(.badge.format, .badge.channel) {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  vertical-align: middle;
+/* Formato e canal: uma etiqueta por linha, todas começando no mesmo ponto. Nome
+   comprido quebra em vez de ser cortado. */
+.os-tasks .task-table .cell-trigger {
+  text-align: left;
 }
-.os-tasks .task-table :is(.badge.format, .badge.channel) svg {
-  flex-shrink: 0;
+.os-tasks .task-table .task-tags {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  min-width: 0;
+}
+.os-tasks .task-table .task-tags .badge {
+  display: grid;
+  grid-template-columns: 13px minmax(0, 1fr);
+  align-items: start;
+  gap: 6px;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+  line-height: 1.35;
+  text-align: left;
+  white-space: normal;
+}
+.os-tasks .task-table .task-tags svg {
+  margin-top: 1px;
   color: var(--accent);
+}
+.os-tasks .task-table .task-tags .badge > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .os-tasks .task-table .avatar-name {
   font-weight: 500;

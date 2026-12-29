@@ -61,6 +61,10 @@ describe("planos na persistência e no portal", () => {
     expect(selected.planId).toBe("november");
     await expect(createTask({ projectId: "client", name: "Inválida", planId: "foreign" })).rejects.toThrow("deste cliente");
   });
+  it("tira o nome do cliente do título ao criar e ao renomear", async () => {
+    expect((await createTask({ projectId: "client", name: "Agenda | Casa Caramelo" })).name).toBe("Agenda");
+    expect((await updateTask("current", { name: "V1 · Banho | Casa Caramelo" }))?.name).toBe("V1 · Banho");
+  });
   it("com orgânico e pago no mesmo mês, tarefa solta e portal ficam com o orgânico", async () => {
     tables.plans.unshift({ ...plan("october-paid", "2026-10"), track: "paid" });
     expect((await createTask({ projectId: "client", name: "Solta" })).planId).toBe("october");
@@ -80,6 +84,18 @@ describe("planos na persistência e no portal", () => {
   it("impede edição e aprovação de mês encerrado, inclusive com link antigo", async () => {
     await expect(updateTask("old", { status: "aprovacao_copy" })).rejects.toThrow("encerrado");
     await expect(submitPlanApprovalResponse({ projectId: "client", taskId: "old", status: "approved", reviewerName: "Maria" })).rejects.toThrow("encerrado");
+    await expect(updateTask("current", { planId: "september" })).rejects.toThrow("encerrado");
+  });
+  it("demanda terminada pode ir para o mês encerrado dela; aberta, nova ou plano arquivado, não", async () => {
+    for (const status of ["finalizado", "problema"]) {
+      Object.assign(tables.tasks[1], { status, plan_id: "campaign" });
+      expect((await updateTask("current", { planId: "september" }))?.planId).toBe("september");
+      expect(tables.tasks[1]).toMatchObject({ status, due_date: "2026-09-10" });
+    }
+    Object.assign(tables.tasks[1], { status: "finalizado", plan_id: "campaign" });
+    await expect(updateTask("current", { planId: "september", status: "rascunho" })).rejects.toThrow("encerrado");
+    await expect(createTask({ projectId: "client", name: "Nova", planId: "september", status: "finalizado" })).rejects.toThrow("encerrado");
+    tables.plans[0].status = "archived";
     await expect(updateTask("current", { planId: "september" })).rejects.toThrow("encerrado");
   });
   it("o servidor entrega somente o mês atual ou o plano escolhido e nunca mistura clientes", async () => {

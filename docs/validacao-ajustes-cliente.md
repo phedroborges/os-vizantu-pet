@@ -51,6 +51,8 @@ Uma decisão administrativa de Phedro com base no retorno da cliente deve ser re
 
 ## 4. Conferir os campos
 
+A regra completa está em `docs/campos-do-conteudo.md`.
+
 **Roteiro de vídeo:** somente o texto que será falado, pronto para teleprompter. Sem instruções de cena, notas de aprovação ou observações internas.
 
 **Direcionamento:** curto e executável, com objetivo, abordagem, gravação/visual e eventuais adaptações que a cliente fará ao gravar. Estimativa de duração baseada na quantidade de palavras e ritmo, sem prometer tempo exato.
@@ -59,7 +61,9 @@ Uma decisão administrativa de Phedro com base no retorno da cliente deve ser re
 
 **Estático:** headline, subheadline e CTA identificáveis, com funções diferentes e sem redundância.
 
-**Legenda e referência:** cada uma no campo/seção correto. Referências devem sustentar os fatos usados, com datas quando necessárias.
+**Legenda:** só o texto da publicação.
+
+**Referência:** só links. Eles devem sustentar os fatos usados; data, página e explicação da fonte vão no Direcionamento.
 
 Preservar nomenclatura conforme `docs/nomenclatura-demandas.md`. Conferir também formato, canal, objetivo/estratégia, responsável, data de publicação, plano e pacote. Não inventar datas de captação ou responsáveis ainda não definidos.
 

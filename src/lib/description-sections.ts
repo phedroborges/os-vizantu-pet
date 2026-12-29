@@ -11,13 +11,14 @@
 // quando a entrega é uma publicação — plataforma de marca, manual, identidade
 // visual e passo de processo não têm roteiro nem legenda.
 
+import { plainText } from "./content-fields";
 import type { PlanKind, TaskKind } from "./types";
 
 export const DESCRIPTION_SECTIONS = [
-  { key: "direcionamento", label: "Direcionamento", scope: "sempre", placeholder: "O que precisa acontecer nesse conteúdo, o contexto, o que gravar/fazer" },
-  { key: "roteiro", label: "Roteiro", scope: "conteudo", placeholder: "Cena, fala, lettering — o roteiro em si" },
+  { key: "direcionamento", label: "Direcionamento", scope: "sempre", placeholder: "Objetivo, contexto, como gravar, imagens e texto na tela" },
+  { key: "roteiro", label: "Roteiro", scope: "conteudo", placeholder: "Só as falas. Em arte, só o texto que aparece nela" },
   { key: "legenda", label: "Legenda", scope: "conteudo", placeholder: "Texto complementar da publicação e CTA" },
-  { key: "referencia", label: "Referência", scope: "sempre", placeholder: "Links ou descrição do que serve de referência" },
+  { key: "referencia", label: "Referência", scope: "sempre", placeholder: "Cole um link" },
 ] as const;
 
 export type DescriptionSection = (typeof DESCRIPTION_SECTIONS)[number];
@@ -28,7 +29,9 @@ const LABEL_TO_KEY = new Map<string, DescriptionSectionKey>(
   DESCRIPTION_SECTIONS.map((s) => [s.label.toLowerCase(), s.key]),
 );
 
-const HEADING_LINE = /^\s*\*\*(.+?)\*\*\s*$/;
+// "**Roteiro**" é o que o sistema grava. "## Roteiro" e "**Roteiro**:" são como
+// uma IA costuma escrever, e precisam cair no mesmo campo.
+const HEADING_LINE = /^\s*(?:(?:#{1,6}\s+)?\*\*(.+?)\*\*:?|#{1,6}\s+([^*#]+?))\s*$/;
 
 // Aceita variações antigas sem misturar conteúdos de seções diferentes.
 const ALIASES: Record<string, DescriptionSectionKey> = {
@@ -48,7 +51,7 @@ function normalizeHeading(raw: string): DescriptionSectionKey | null {
 // remontar essa regra por fora.
 export function descriptionHeadingKey(line: string): DescriptionSectionKey | null {
   const heading = HEADING_LINE.exec(line);
-  return heading ? normalizeHeading(heading[1]) : null;
+  return heading ? normalizeHeading(heading[1] ?? heading[2]) : null;
 }
 
 export function emptySections(): DescriptionSections {
@@ -78,7 +81,16 @@ export function parseDescription(text: string | undefined): DescriptionSections 
   for (const key of Object.keys(buffers)) {
     result[key as keyof DescriptionSections] = buffers[key].join("\n").trim();
   }
+  // Roteiro vai para o teleprompter e legenda vai para o Instagram: nos dois a
+  // marcação de Markdown apareceria como asterisco solto.
+  result.roteiro = plainText(result.roteiro);
+  result.legenda = plainText(result.legenda);
   return result;
+}
+
+/** Troca só os campos informados. O resto da descrição fica como estava. */
+export function patchDescription(current: string | undefined, patch: Partial<DescriptionSections>): string {
+  return serializeDescription({ ...parseDescription(current), ...patch });
 }
 
 // Volta pro formato de texto salvo no banco. Seção vazia não vira cabeçalho

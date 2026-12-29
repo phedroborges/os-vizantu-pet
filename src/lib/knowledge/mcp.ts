@@ -10,10 +10,13 @@
 // ChatGPT e Gemini CLI (2025-11-25, 2025-06-18, 2025-03-26).
 
 import { podeApagarTarefa, podePlanejar } from "../permissions";
+import { asLink, CONTENT_FIELD_RULES, PLAIN_TEXT_RULE, plainScript, plainText, referenceLeftover, referenceLinks, scriptIntruders } from "../content-fields";
+import { DESCRIPTION_SECTIONS, parseDescription, type DescriptionSections } from "../description-sections";
 import { TASK_STATUSES, USER_ROLES, type TaskStatus, type UserRole } from "../types";
 import { fold, type Brief } from "./model";
 
 const MODERN = "2026-07-28";
+const MAX_FIELD = 20_000;
 const LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const VERSION_KEY = "io.modelcontextprotocol/protocolVersion";
 
@@ -24,6 +27,20 @@ const VALID_STATUSES = new Set<string>(TASK_STATUSES.map((item) => item.value));
 export type McpMember = { id: string; name: string; role: UserRole };
 export type McpClient = { id: string; name: string; status?: string; city?: string; instagram?: string };
 export type McpTeamMember = { id: string; name: string; role: UserRole; active: boolean };
+/** `tasks`: os códigos dos conteúdos que estão no pacote (V1, C2). */
+export type McpPackage = { id: string; label: string; kind: "capture" | "creation"; tasks: string[]; assigneeName?: string };
+export type McpPackageInput = {
+  name?: string;
+  kind?: "capture" | "creation";
+  /** Nome, ID, "eu" ou "cliente". Null tira o responsável. */
+  assignee?: string | null;
+  recorder?: string | null;
+  date?: string | null;
+  /** ID ou código (V1) de cada conteúdo. */
+  addTasks?: string[];
+  removeTasks?: string[];
+};
+export type McpPackageResult = { pack?: McpPackage & { projectId: string; projectName: string; planTitle: string }; notes?: string[]; error?: string };
 export type McpPlanItem = {
   id: string;
   projectId: string;
@@ -32,7 +49,7 @@ export type McpPlanItem = {
   month?: string;
   status?: string;
   stage?: string;
-  packages: { id: string; label: string; kind: string }[];
+  packages: McpPackage[];
   totalTasks: number;
   doneTasks: number;
 };
@@ -55,6 +72,9 @@ export type McpTaskDetail = McpTaskSummary & {
   channels: string[];
   categories: string[];
   planTitle?: string;
+  packageLabel?: string;
+  /** Links da referência como estão gravados, sem passar pelo filtro de dados pessoais. */
+  references?: string[];
   comments: { author: string; text: string; createdAt: string }[];
   approvals: { stage: string; status: string; comment?: string; reviewer?: string; updatedAt?: string }[];
   createdBy?: string;
@@ -62,7 +82,8 @@ export type McpTaskDetail = McpTaskSummary & {
 export type McpCreateTaskInput = {
   projectId: string;
   title: string;
-  description?: string;
+  sections?: Partial<DescriptionSections>;
+  package?: string;
   format?: string;
   channel?: string;
   status?: TaskStatus;
@@ -74,7 +95,8 @@ export type McpCreateTaskInput = {
 export type McpUpdateTaskInput = {
   taskId: string;
   title?: string;
-  description?: string;
+  sections?: Partial<DescriptionSections>;
+  package?: string | null;
   format?: string;
   channel?: string;
   status?: TaskStatus;
@@ -111,6 +133,9 @@ export type McpAccess = {
   task?(taskId: string): Promise<McpTaskDetail | undefined>;
   createTask?(input: McpCreateTaskInput): Promise<{ task?: McpTaskSummary; error?: string }>;
   updateTask?(input: McpUpdateTaskInput): Promise<{ task?: McpTaskSummary; error?: string }>;
+  createPackage?(projectId: string, plan: string, input: McpPackageInput & { name: string; kind: "capture" | "creation" }): Promise<McpPackageResult>;
+  updatePackage?(packageId: string, input: McpPackageInput): Promise<McpPackageResult>;
+  deletePackage?(packageId: string): Promise<McpPackageResult>;
   commentTask?(taskId: string, text: string): Promise<{ ok: boolean; error?: string }>;
   deleteTask?(taskId: string): Promise<{ ok: boolean; removedName?: string; projectId?: string; projectName?: string; error?: string }>;
 };
@@ -139,6 +164,10 @@ const text = (description: string) => ({ type: "string", description });
 const bool = (description: string) => ({ type: "boolean", description });
 
 const STATUS_ENUM = TASK_STATUSES.map((item) => item.value);
+const PLANNERS = USER_ROLES.map((item) => item.value).filter(podePlanejar);
+const FIELD_HELP = Object.fromEntries(CONTENT_FIELD_RULES.map((item) => [item.field, item.rule])) as Record<(typeof CONTENT_FIELD_RULES)[number]["field"], string>;
+const taskList = (description: string) => ({ type: "array", items: { type: "string" }, maxItems: 60, description });
+const PACKAGE_KIND = { type: "string", enum: ["captacao", "criacao"], description: "captacao: precisa gravar (Reels, vídeo). criacao: só arte (carrossel, estático, stories)." };
 
 export const MCP_TOOLS: McpToolSpec[] = [
   // ---------- Conhecimento e clientes ----------
@@ -224,7 +253,7 @@ export const MCP_TOOLS: McpToolSpec[] = [
     name: "listar_planos",
     title: "Listar planos mensais",
     group: "operacao",
-    description: "Lista os planos mensais e pacotes de captação/criação dos clientes acessíveis, com progresso das entregas.",
+    description: "Lista os planos mensais dos clientes acessíveis, com o progresso e os pacotes de cada um: ID, tipo e códigos dos conteúdos que estão dentro.",
     roles: "all",
     inputSchema: {
       type: "object",
@@ -275,21 +304,25 @@ export const MCP_TOOLS: McpToolSpec[] = [
     name: "criar_tarefa",
     title: "Criar demanda/conteúdo",
     group: "escrita",
-    description: "Cria uma nova demanda no cliente certo. Informe um título descritivo (sem inventar código/número) e o formato correto (Reels, Carrossel, Estático, Stories etc.): o banco gera o código oficial (ex.: V1 · Título). Sempre confira o projeto antes de gravar.",
+    description: "Cria uma nova demanda no cliente certo. Informe um título descritivo (sem inventar código/número e sem o nome do cliente) e o formato correto (Reels, Carrossel, Estático, Stories etc.): o banco gera o código oficial (ex.: V1 · Título). Cada parte vai no seu campo: direcionamento, roteiro, legenda e referencias. Sempre confira o projeto antes de gravar.",
     roles: "all",
     requiresWrite: true,
     inputSchema: {
       type: "object",
       properties: {
         cliente: text("Nome ou ID do cliente dono do material."),
-        titulo: text("Título descritivo da demanda, sem código/número (o banco gera SIGLA + número)."),
+        titulo: text("Título descritivo da demanda, sem código/número (o banco gera SIGLA + número) e sem o nome do cliente no final, que já está no projeto."),
         formato: text("Formato da peça: Reels, Vídeo, Carrossel, Estático, Stories, Anúncio etc."),
         canal: text("Opcional: canal de publicação (ex.: Instagram, TikTok, WhatsApp)."),
-        texto: text("Opcional: roteiro, legenda, direcionamento ou briefing completo da peça."),
+        direcionamento: text(FIELD_HELP.Direcionamento),
+        roteiro: text(FIELD_HELP.Roteiro),
+        legenda: text(FIELD_HELP.Legenda),
+        referencias: { type: "array", items: { type: "string", format: "uri" }, maxItems: 20, description: `Opcional. ${FIELD_HELP["Referência"]}` },
         status: { type: "string", enum: STATUS_ENUM, description: "Opcional: status inicial (padrão: rascunho)." },
         prazo: text("Opcional: data de prazo no formato YYYY-MM-DD."),
         responsavel: text("Opcional: nome ou ID do responsável."),
         plano: text("Opcional: ID ou mês (YYYY-MM) do plano mensal."),
+        pacote: text("Opcional: ID ou nome de um pacote desse plano. Exige o plano."),
         drive_link: text("Opcional: link de pasta ou arquivo no Drive."),
       },
       required: ["cliente", "titulo"],
@@ -301,27 +334,94 @@ export const MCP_TOOLS: McpToolSpec[] = [
     name: "atualizar_tarefa",
     title: "Editar demanda",
     group: "escrita",
-    description: "Atualiza título, texto/roteiro/legenda, status, prazo, responsável, formato, canal, plano ou link do Drive de uma tarefa existente. Leia a tarefa com ver_tarefa antes de editar para preservar trechos aceitos.",
+    description: "Atualiza uma tarefa existente. Só muda o que for enviado: mandar apenas roteiro não mexe em direcionamento, legenda nem referências. Cada campo enviado substitui o anterior inteiro, e vazio apaga. Leia a tarefa com ver_tarefa antes para preservar trechos aceitos.",
     roles: "all",
     requiresWrite: true,
     inputSchema: {
       type: "object",
       properties: {
         tarefa_id: text("ID da tarefa."),
-        titulo: text("Opcional: novo título (mantém o número da demanda)."),
-        texto: text("Opcional: novo texto/roteiro/legenda/direcionamento."),
+        titulo: text("Opcional: novo título, sem o nome do cliente (mantém o número da demanda)."),
+        direcionamento: text(FIELD_HELP.Direcionamento),
+        roteiro: text(FIELD_HELP.Roteiro),
+        legenda: text(FIELD_HELP.Legenda),
+        referencias: { type: "array", items: { type: "string", format: "uri" }, maxItems: 20, description: `Opcional. ${FIELD_HELP["Referência"]}` },
         status: { type: "string", enum: STATUS_ENUM, description: "Opcional: novo status da esteira." },
         prazo: text("Opcional: nova data YYYY-MM-DD (ou vazio para remover)."),
         responsavel: text("Opcional: nome/ID do responsável (ou vazio para remover)."),
         formato: text("Opcional: novo formato."),
         canal: text("Opcional: novo canal."),
         plano: text("Opcional: ID ou mês YYYY-MM do plano."),
+        pacote: text("Opcional: ID ou nome de um pacote do plano da tarefa (ou vazio para tirar do pacote)."),
         drive_link: text("Opcional: link do Drive."),
       },
       required: ["tarefa_id"],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: "criar_pacote",
+    title: "Criar pacote",
+    group: "escrita",
+    description: "Cria um pacote dentro do plano mensal e já coloca os conteúdos nele. Todos precisam ser desse mesmo plano. Um conteúdo fica em um pacote só: se já estava em outro, muda de pacote. Veja antes os pacotes que existem com listar_planos.",
+    roles: PLANNERS,
+    requiresWrite: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        cliente: text("Nome ou ID do cliente."),
+        plano: text("ID ou mês (YYYY-MM) do plano mensal."),
+        nome: text("Nome do pacote. Exemplo: Reels de janeiro."),
+        tipo: PACKAGE_KIND,
+        tarefas: taskList("Opcional: conteúdos que entram no pacote, pelo ID ou pelo código (V17, C4)."),
+        responsavel: text("Opcional: quem edita ou cria. Nome, ID, 'eu' ou 'cliente' quando o próprio cliente produz."),
+        quem_grava: text("Opcional: quem grava, só em pacote de captação."),
+        data: text("Opcional: dia da captação ou prazo da criação, YYYY-MM-DD."),
+      },
+      required: ["cliente", "plano", "nome", "tipo"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+  },
+  {
+    name: "editar_pacote",
+    title: "Editar pacote",
+    group: "escrita",
+    description: "Muda nome, tipo, responsável, quem grava ou data de um pacote, e coloca ou tira conteúdos dele. Só muda o que for enviado.",
+    roles: PLANNERS,
+    requiresWrite: true,
+    inputSchema: {
+      type: "object",
+      properties: {
+        pacote_id: text("ID do pacote (retornado por listar_planos)."),
+        nome: text("Opcional: novo nome."),
+        tipo: PACKAGE_KIND,
+        adicionar_tarefas: taskList("Opcional: conteúdos que entram, pelo ID ou código."),
+        remover_tarefas: taskList("Opcional: conteúdos que saem do pacote e continuam no plano, pelo ID ou código."),
+        responsavel: text("Opcional: quem edita ou cria, 'cliente', ou vazio para tirar."),
+        quem_grava: text("Opcional: quem grava, ou vazio para tirar."),
+        data: text("Opcional: YYYY-MM-DD, ou vazio para tirar."),
+      },
+      required: ["pacote_id"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  },
+  {
+    name: "apagar_pacote",
+    title: "Apagar pacote",
+    group: "escrita",
+    description: "Remove o pacote. Os conteúdos continuam no plano, sem pacote. Exige confirmar=true.",
+    roles: PLANNERS,
+    requiresWrite: true,
+    inputSchema: {
+      type: "object",
+      properties: { pacote_id: text("ID do pacote (retornado por listar_planos)."), confirmar: bool("Obrigatório enviar true.") },
+      required: ["pacote_id", "confirmar"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   },
   {
     name: "comentar_tarefa",
@@ -449,6 +549,9 @@ function toolEnabled(tool: McpToolSpec, access: McpAccess): boolean {
     case "ver_tarefa": return Boolean(access.task);
     case "criar_tarefa": return Boolean(access.createTask);
     case "atualizar_tarefa": return Boolean(access.updateTask);
+    case "criar_pacote": return Boolean(access.createPackage);
+    case "editar_pacote": return Boolean(access.updatePackage);
+    case "apagar_pacote": return Boolean(access.deletePackage);
     case "comentar_tarefa": return Boolean(access.commentTask);
     case "apagar_tarefa": return Boolean(access.deleteTask && role && (podePlanejar(role) || role === "agente"));
     default: return true;
@@ -472,11 +575,14 @@ function buildInstructions(access: McpAccess): string {
     "Regras obrigatórias:",
     "1. Antes de criar ou revisar qualquer conteúdo de um cliente, chame preparar_conteudo e siga rigorosamente o guia, o padrão do formato, o passo a passo e as regras de 'O que nunca fazer'.",
     "2. Nunca invente fato, preço, resultado, prazo ou depoimento. Se faltar uma informação decisiva, pergunte em uma frase.",
-    "3. Nomenclatura de demandas: toda demanda usa 'SIGLA + número · Título' (V=Vídeo/Reels, C=Carrossel, E=Estático, S=Stories). Ao usar criar_tarefa, envie o título descritivo e o formato correto sem inventar número — o banco gera o código oficial.",
+    "3. Nomenclatura de demandas: toda demanda usa 'SIGLA + número · Título' (V=Vídeo/Reels, C=Carrossel, E=Estático, S=Stories). Ao usar criar_tarefa, envie o título descritivo e o formato correto sem inventar número — o banco gera o código oficial. Nunca ponha o nome do cliente no título ('| Cliente'): o projeto tem campo próprio e o sistema tira.",
     "4. Projeto do cliente: sempre confirme o cliente correto antes de criar, editar ou apagar qualquer demanda. Nunca escolha cliente por suposição. Depois de gravar, informe o código oficial e o projeto salvo.",
     "5. Ajustes do cliente: antes de reescrever uma peça com ajuste, abra ver_tarefa e leia o comentário literal. Ajuste explícito executado, mudança de data ou adaptação de fala na gravação não exigem nova aprovação automática; mudança relevante de mensagem exige. Preserve o que já foi aceito e nunca finja aprovação do cliente.",
     "6. Senhas/credenciais de clientes nunca são expostas aqui e projetos inteiros nunca são apagados pelo MCP.",
     "7. Contratos, valores e financeiro não passam por aqui. Se pedirem, diga para abrir a tela Contratos ou Financeiro no Vizantu OS e nunca estime esses números.",
+    `8. Cada parte do conteúdo vai no seu campo. ${CONTENT_FIELD_RULES.map((item) => `${item.field}: ${item.rule}`).join(" ")} ${PLAIN_TEXT_RULE} O sistema recusa roteiro com instrução de gravação e referência que não seja link.`,
+    "9. Pacotes: organize os conteúdos do plano com criar_pacote e editar_pacote. Antes, veja com listar_planos os que já existem, para não repetir.",
+    "10. Demanda com status problema é descartada: não conta em total, progresso, atraso nem pendência.",
   ];
   if (access.member) {
     lines.push(`Conexão autenticada como ${access.member.name} (${ROLE_LABELS.get(access.member.role) ?? access.member.role}).`);
@@ -513,6 +619,51 @@ function formatTaskLine(task: McpTaskSummary): string {
     task.dueDate ? `prazo ${task.dueDate}${task.overdue ? " (ATRASADA)" : ""}` : "sem prazo",
   ];
   return `- ${parts.filter(Boolean).join(" | ")}`;
+}
+
+/** Lê os campos do conteúdo. O que é só forma o sistema arruma; o que está no campo
+ * errado volta para a IA corrigir, sem gravar nada pela metade. */
+function readSections(args: Record<string, unknown>): { sections?: Partial<DescriptionSections>; error?: string } {
+  const sections: Partial<DescriptionSections> = {};
+  const problems: string[] = [];
+  const raw = (key: string) => (typeof args[key] === "string" ? (args[key] as string) : undefined);
+
+  // Conexões antigas ainda mandam tudo em "texto": os títulos separam os campos.
+  const legacy = raw("texto");
+  if (legacy?.trim()) for (const [key, value] of Object.entries(parseDescription(legacy))) if (value) sections[key as keyof DescriptionSections] = value;
+
+  for (const key of ["direcionamento", "roteiro", "legenda"] as const) if (raw(key) !== undefined) sections[key] = raw(key);
+  for (const key of ["livre", "direcionamento", "legenda"] as const) if (sections[key]) sections[key] = plainText(sections[key]!);
+  if (sections.roteiro) sections.roteiro = plainScript(sections.roteiro);
+  for (const { key, label } of DESCRIPTION_SECTIONS) if ((sections[key]?.length ?? 0) > MAX_FIELD) problems.push(`${label} passou de ${MAX_FIELD.toLocaleString("pt-BR")} letras.`);
+
+  const intruders = scriptIntruders(sections.roteiro ?? "");
+  if (intruders.length) problems.push(`Roteiro: ${FIELD_HELP.Roteiro} Passe para o direcionamento: ${intruders.slice(0, 5).map((line) => `"${line.trim().slice(0, 90)}"`).join(", ")}${intruders.length > 5 ? ` e mais ${intruders.length - 5}` : ""}.`);
+
+  const sent = args.referencias ?? (sections.referencia ? sections.referencia.split("\n") : undefined);
+  if (sent !== undefined) {
+    const items = (Array.isArray(sent) ? sent : String(sent).split("\n")).map((item) => String(item).trim()).filter(Boolean);
+    const wrong = items.filter((item) => !asLink(item));
+    if (wrong.length) problems.push(`Referência: ${FIELD_HELP["Referência"]} Não é link: ${wrong.slice(0, 3).map((item) => `"${item.slice(0, 90)}"`).join(", ")}.`);
+    else sections.referencia = [...new Set(items.map((item) => asLink(item)!))].join("\n");
+  }
+  if (Object.values(sections).some((value) => /\[(?:e-mail oculto|CNPJ oculto|número oculto|telefone oculto|oculta)\]/.test(value ?? ""))) problems.push("O texto tem um dado que o sistema esconde da IA. Gravar assim apagaria o dado verdadeiro: peça para a pessoa editar esse campo no Vizantu OS.");
+
+  if (problems.length) return { error: `Nada foi gravado. Corrija e envie de novo:\n${problems.map((item) => `- ${item}`).join("\n")}` };
+  return Object.keys(sections).length ? { sections } : {};
+}
+
+function packageText(title: string, { pack, notes = [] }: McpPackageResult): string {
+  return [
+    title,
+    `- Pacote: ${pack!.label}`,
+    `- ID: ${pack!.id}`,
+    `- Projeto e plano: ${pack!.projectName}, ${pack!.planTitle}`,
+    `- Tipo: ${pack!.kind === "capture" ? "captação" : "criação"}`,
+    `- Responsável: ${pack!.assigneeName || "sem responsável"}`,
+    `- Conteúdos (${pack!.tasks.length}): ${pack!.tasks.join(", ") || "nenhum"}`,
+    ...notes.map((note) => `- Atenção: ${note}`),
+  ].join("\n");
 }
 
 async function callTool(name: string, args: Record<string, unknown>, access: McpAccess): Promise<{ text: string; isError?: boolean }> {
@@ -619,7 +770,7 @@ async function callTool(name: string, args: Record<string, unknown>, access: Mcp
     return {
       text: plans
         .map((plan) => {
-          const pkgText = plan.packages.length ? ` | pacotes: ${plan.packages.map((p) => p.label).join(", ")}` : "";
+          const pkgText = plan.packages.map((pack) => `\n  - pacote [${pack.id}] ${pack.label} (${pack.kind === "capture" ? "captação" : "criação"}${pack.assigneeName ? `, ${pack.assigneeName}` : ""}): ${pack.tasks.join(", ") || "vazio"}`).join("");
           const stage = plan.stage ? ` | fase: ${plan.stage}` : "";
           return `- [${plan.id}] ${plan.projectName} · ${plan.title}${plan.month ? ` (${plan.month})` : ""} | ${plan.doneTasks}/${plan.totalTasks} entregas${stage}${pkgText}`;
         })
@@ -668,6 +819,9 @@ async function callTool(name: string, args: Record<string, unknown>, access: Mcp
     const task = await access.task!(taskId);
     if (!task) return { text: "Tarefa não encontrada ou fora do seu acesso.", isError: true };
     await access.log("leu", task.name, task.projectId);
+    const written = parseDescription(task.description);
+    const links = task.references ?? referenceLinks(written.referencia);
+    const oldReference = referenceLeftover(written.referencia);
     const sections = [
       `## ${task.name}`,
       `ID: ${task.id}`,
@@ -676,10 +830,15 @@ async function callTool(name: string, args: Record<string, unknown>, access: Mcp
       `Formato: ${task.formats.join(", ") || "não definido"}${task.channels.length ? ` | Canal: ${task.channels.join(", ")}` : ""}`,
       `Responsável: ${task.assigneeName || "sem responsável"} | Prazo: ${task.dueDate || "sem prazo"}${task.overdue ? " (ATRASADA)" : ""}`,
       task.planTitle ? `Plano: ${task.planTitle} (${task.planId})` : "",
+      `Pacote: ${task.packageLabel || "sem pacote"}`,
       task.driveLink ? `Link do Drive: ${task.driveLink}` : "",
       "",
-      "### Texto / Roteiro / Legenda / Direcionamento",
-      task.description?.trim() || "(vazio)",
+      ...(written.livre ? ["### Anotações", written.livre, ""] : []),
+      "### Direcionamento", written.direcionamento || "(vazio)", "",
+      "### Roteiro", written.roteiro || "(vazio)", "",
+      "### Legenda", written.legenda || "(vazio)", "",
+      "### Referências", links.join("\n") || "(vazio)",
+      ...(oldReference ? ["", "### Texto antigo no campo de referência (só links entram ali; ao editar, leve o que importa para o direcionamento)", oldReference] : []),
     ];
     if (task.approvals.length) {
       sections.push(
@@ -707,12 +866,17 @@ async function callTool(name: string, args: Record<string, unknown>, access: Mcp
     if (status && !VALID_STATUSES.has(status)) return { text: `Status inválido. Use um de: ${STATUS_ENUM.join(", ")}.`, isError: true };
     const dueDate = read("prazo", 20);
     if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return { text: "Prazo inválido. Use YYYY-MM-DD.", isError: true };
+    const written = readSections(args);
+    if (written.error) return { text: written.error, isError: true };
+    const pack = read("pacote", 140) || undefined;
+    if (pack && !read("plano", 80)) return { text: "Para usar pacote, informe também o plano.", isError: true };
     const result = await access.createTask!({
       projectId: client.id,
       title,
       format: read("formato", 60) || undefined,
       channel: read("canal", 60) || undefined,
-      description: readOptional("texto", 20_000),
+      sections: written.sections,
+      package: pack,
       status: (status as TaskStatus) || undefined,
       dueDate: dueDate || undefined,
       assignee: read("responsavel", 80) || undefined,
@@ -742,10 +906,13 @@ async function callTool(name: string, args: Record<string, unknown>, access: Mcp
     if (status && !VALID_STATUSES.has(status)) return { text: `Status inválido. Use um de: ${STATUS_ENUM.join(", ")}.`, isError: true };
     const dueDate = args.prazo === "" ? null : readOptional("prazo", 20);
     if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return { text: "Prazo inválido. Use YYYY-MM-DD.", isError: true };
+    const written = readSections(args);
+    if (written.error) return { text: written.error, isError: true };
     const result = await access.updateTask!({
       taskId,
       title: readOptional("titulo", 200),
-      description: readOptional("texto", 20_000),
+      sections: written.sections,
+      package: args.pacote === "" ? null : readOptional("pacote", 140),
       status: status as TaskStatus | undefined,
       dueDate,
       assignee: args.responsavel === "" ? null : readOptional("responsavel", 80),
@@ -768,6 +935,52 @@ async function callTool(name: string, args: Record<string, unknown>, access: Mcp
         `- Prazo: ${result.task.dueDate || "sem prazo"}`,
       ].join("\n"),
     };
+  }
+
+  if (name === "criar_pacote" || name === "editar_pacote") {
+    const creating = name === "criar_pacote";
+    const kind = read("tipo", 20);
+    if (kind ? kind !== "captacao" && kind !== "criacao" : creating) return { text: "Informe o tipo do pacote: captacao ou criacao.", isError: true };
+    const label = readOptional("nome", 141);
+    if (creating ? !label : label === "") return { text: "Informe o nome do pacote.", isError: true };
+    if (label && label.length > 140) return { text: "O nome do pacote tem no máximo 140 letras.", isError: true };
+    const date = args.data === "" ? null : readOptional("data", 20);
+    if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { text: "Data inválida. Use YYYY-MM-DD.", isError: true };
+    const list = (key: string) => (Array.isArray(args[key]) ? [...new Set((args[key] as unknown[]).map((item) => String(item).trim()).filter(Boolean))].slice(0, 60) : undefined);
+    const input: McpPackageInput = {
+      name: label,
+      kind: kind ? (kind === "captacao" ? "capture" : "creation") : undefined,
+      assignee: args.responsavel === "" ? null : readOptional("responsavel", 80),
+      recorder: args.quem_grava === "" ? null : readOptional("quem_grava", 80),
+      date,
+      addTasks: list(creating ? "tarefas" : "adicionar_tarefas"),
+      removeTasks: creating ? undefined : list("remover_tarefas"),
+    };
+    let result: McpPackageResult;
+    if (creating) {
+      const client = findClient(await access.clients(), read("cliente"));
+      if (typeof client === "string") return { text: client, isError: true };
+      const plan = read("plano", 80);
+      if (!plan) return { text: "Informe o plano: ID ou mês YYYY-MM.", isError: true };
+      result = await access.createPackage!(client.id, plan, { ...input, name: label!, kind: input.kind! });
+    } else {
+      const packageId = read("pacote_id", 80);
+      if (!packageId) return { text: "Informe o pacote_id.", isError: true };
+      result = await access.updatePackage!(packageId, input);
+    }
+    if (result.error || !result.pack) return { text: result.error || "Não foi possível salvar o pacote.", isError: true };
+    await access.log(creating ? "criou" : "editou", `Pacote ${result.pack.label}`, result.pack.projectId);
+    return { text: packageText(creating ? "Pacote criado:" : "Pacote atualizado:", result) };
+  }
+
+  if (name === "apagar_pacote") {
+    const packageId = read("pacote_id", 80);
+    if (!packageId) return { text: "Informe o pacote_id.", isError: true };
+    if (args.confirmar !== true) return { text: "Para apagar um pacote, envie confirmar: true.", isError: true };
+    const { pack, error } = await access.deletePackage!(packageId);
+    if (error || !pack) return { text: error || "Não foi possível apagar o pacote.", isError: true };
+    await access.log("apagou", `Pacote ${pack.label}`, pack.projectId);
+    return { text: `Pacote apagado: ${pack.label} (${pack.projectName}). ${pack.tasks.length ? `Continuam no plano, sem pacote: ${pack.tasks.join(", ")}.` : "Estava vazio."}` };
   }
 
   if (name === "comentar_tarefa") {
@@ -834,7 +1047,7 @@ async function getPrompt(name: string, args: Record<string, unknown>, access: Mc
               "Siga exatamente esta ordem:",
               `1. Chame preparar_conteudo(cliente="${cliente}"${formato ? `, formato="${formato}"` : ""}).`,
               "2. Siga rigorosamente o guia do cliente, 'O que nunca fazer', o padrão do formato, o passo a passo e os aprendizados aprovados.",
-              "3. Se for vídeo/Reels, separe Roteiro (pronto para teleprompter, só o falado) de Direcionamento e Legenda.",
+              `3. Separe por campo. ${CONTENT_FIELD_RULES.map((item) => `${item.field}: ${item.rule}`).join(" ")} ${PLAIN_TEXT_RULE}`,
               "4. Entregue pronto para copiar. Se eu pedir para salvar no sistema, use criar_tarefa no projeto certo e me mostre o código oficial gerado pelo banco.",
             ].join("\n"),
           },
@@ -882,7 +1095,7 @@ async function getPrompt(name: string, args: Record<string, unknown>, access: Mc
               `1. Chame detalhes_cliente(cliente="${cliente}"), preparar_conteudo(cliente="${cliente}") e listar_planos(cliente="${cliente}").`,
               "2. Evite repetir temas dos últimos aprovados e alinhe cada ideia ao objetivo atual da linha do tempo do cliente.",
               "3. Para cada sugestão, indique formato (Reels, Carrossel, Estático ou Stories), gancho principal, objetivo e CTA.",
-              "4. Só grave as demandas com criar_tarefa depois que eu aprovar a pauta.",
+              "4. Só grave as demandas com criar_tarefa depois que eu aprovar a pauta, e então junte os conteúdos em pacotes com criar_pacote.",
             ].join("\n"),
           },
         },
@@ -900,8 +1113,8 @@ async function getPrompt(name: string, args: Record<string, unknown>, access: Mc
             type: "text",
             text: [
               `Faça um panorama claro da operação${cliente ? ` de "${cliente}"` : " da agência"}.`,
-              `1. Chame listar_tarefas(${cliente ? `cliente="${cliente}", ` : ""}apenas_atrasadas=true), listar_tarefas(${cliente ? `cliente="${cliente}", ` : ""}aguardando_aprovacao=true) e listar_tarefas(${cliente ? `cliente="${cliente}", ` : ""}status="problema").`,
-              "2. Destaque primeiro o que está atrasado ou travado, depois o que depende de resposta do cliente, e feche com as 3 prioridades práticas.",
+              `1. Chame listar_tarefas(${cliente ? `cliente="${cliente}", ` : ""}apenas_atrasadas=true) e listar_tarefas(${cliente ? `cliente="${cliente}", ` : ""}aguardando_aprovacao=true).`,
+              "2. Destaque primeiro o que está atrasado, depois o que depende de resposta do cliente, e feche com as 3 prioridades práticas.",
             ].join("\n"),
           },
         },
@@ -948,7 +1161,7 @@ export async function handleMcp(message: Message, headers: Headers, access: McpA
     if (mismatch) return fail(-32020, `Header mismatch: ${mismatch}`, 400);
   }
   const ok = (result: Record<string, unknown>): McpReply => ({ status: 200, body: { jsonrpc: "2.0", id, result: modern ? { resultType: "complete", ...result } : result } });
-  const serverInfo = { name: "vizantu-os", title: "Vizantu OS MCP", version: "2.0.0" };
+  const serverInfo = { name: "vizantu-os", title: "Vizantu OS MCP", version: "2.1.0" };
   const instructions = buildInstructions(access);
   const tools = MCP_TOOLS.filter((tool) => toolEnabled(tool, access)).map(({ name, title, description, inputSchema, annotations }) => ({ name, title, description, inputSchema, annotations }));
   const prompts = MCP_PROMPTS.filter((prompt) => roleAllows(prompt.roles, access.member?.role)).map(({ name, title, description, arguments: args }) => ({ name, title, description, arguments: args }));

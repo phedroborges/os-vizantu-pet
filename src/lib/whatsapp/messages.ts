@@ -53,7 +53,7 @@ export const MESSAGE_VARIABLES: { name: string; meaning: string }[] = [
   { name: "etapa", meaning: "Em “Conteúdo para aprovar”: texto ou criativo" },
   { name: "data_publicacao", meaning: "Em “Conteúdo para aprovar”: quando o conteúdo vai ao ar. Ex.: 16/10" },
   { name: "legenda", meaning: "Em “Conteúdo para aprovar”: a legenda escrita no conteúdo" },
-  { name: "referencia", meaning: "Em “Conteúdo para aprovar”: a referência escrita no conteúdo" },
+  { name: "referencia", meaning: "Em “Conteúdo para aprovar”: os links de referência do conteúdo" },
 ];
 
 export const DEFAULT_TEMPLATES: Record<MessageKind, string[]> = {

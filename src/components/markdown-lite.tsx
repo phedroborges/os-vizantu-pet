@@ -25,7 +25,7 @@ import type { FocusEvent, MouseEvent, PointerEvent, ReactNode } from "react";
 const INLINE =
   /!\[([^\]\n]*)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*\n]+)\*\*|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>()[\]]+)/g;
 
-function siteMeta(href: string) {
+export function siteMeta(href: string) {
   const host = new URL(href).hostname.replace(/^www\./, "");
   if (host.includes("drive.google") || host.includes("docs.google")) return { host, label: "Google", icon: <FileText size={13} /> };
   if (host.includes("instagram")) return { host, label: "Instagram", icon: <AtSign size={13} /> };

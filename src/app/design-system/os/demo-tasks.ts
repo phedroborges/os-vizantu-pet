@@ -47,7 +47,7 @@ export function demoData() {
           roteiro:
             "Abrir com um retrato de cada animal. Na sequência, mostrar o nome, a idade e uma curiosidade. Fechar com o endereço da feira.",
           legenda: "Quem vai ganhar um novo amigo neste sábado? Conheça a turma que está esperando por uma família.",
-          referencia: "Retratos da última feira, com fundo claro e o nome de cada pet em destaque.",
+          referencia: "Retratos da última feira: https://www.instagram.com/p/exemplo/",
         })
       : task.description,
     dueDate:

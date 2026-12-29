@@ -1,5 +1,5 @@
 import { overdueDays } from "./dates";
-import { CLOSED_TASK_STATUSES, type Tag, type Task, type TaskStatus } from "./types";
+import { CLOSED_TASK_STATUSES, isDiscarded, type Tag, type Task, type TaskStatus } from "./types";
 
 // A fila de um cliente: as demandas dele, de todos os planos e avulsas, na
 // ordem em que precisam ser entregues e separadas pelo formato. É por aqui que
@@ -75,10 +75,11 @@ export function queueSummary(tasks: QueueTask[], today: string): QueueSummary {
 export type PlanProgress = { total: number; done: number; open: number; finished: boolean };
 
 /** Quanto do plano já foi entregue. Plano terminado é o que tem itens e todos
- * estão finalizados (ou descartados): sai da frente na lista do cliente. */
+ * estão finalizados (ou descartados): sai da frente na lista do cliente. O
+ * descartado não entra no total: ninguém vai entregar. */
 export function planProgress(tasks: Pick<Task, "status">[]): PlanProgress {
-  const total = tasks.length;
+  const total = tasks.filter((task) => !isDiscarded(task)).length;
   const done = tasks.filter((task) => task.status === "finalizado").length;
   const open = tasks.filter((task) => !CLOSED_TASK_STATUSES.includes(task.status)).length;
-  return { total, done, open, finished: total > 0 && open === 0 };
+  return { total, done, open, finished: tasks.length > 0 && open === 0 };
 }

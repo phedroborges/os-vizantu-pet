@@ -661,12 +661,21 @@ export function TarefasView({
     else setChannelTags((current) => [...current, tag]);
   }
 
-  function renderFormat(id: string) {
-    const label = formatTagById.get(id)?.label;
+  // Uma etiqueta por linha, com ícone e nome na mesma coluna: uma ou várias, o
+  // começo é sempre o mesmo.
+  function renderTags(kind: "formato" | "canal", ids: string[]) {
+    const labels = kind === "formato" ? formatTagById : channelTagById;
     return (
-      <span className="badge format" key={id}>
-        <TagGlyph kind="formato" label={label} size={13} />
-        {label}
+      <span className="task-tags">
+        {ids.map((id) => {
+          const label = labels.get(id)?.label;
+          return (
+            <span className={`badge ${kind === "formato" ? "format" : "channel"}`} key={id} title={label}>
+              <TagGlyph kind={kind} label={label} size={13} />
+              <span>{label}</span>
+            </span>
+          );
+        })}
       </span>
     );
   }
@@ -674,15 +683,10 @@ export function TarefasView({
   function renderColumn(key: TaskColumnKey, task: Task) {
     switch (key) {
       case "formatTags":
-        return task.formatTagIds.length ? task.formatTagIds.map(renderFormat) : "Não definido";
+        return task.formatTagIds.length ? renderTags("formato", task.formatTagIds) : "Não definido";
       case "channelTags":
         return task.channelTagIds.length
-          ? task.channelTagIds.map((id) => (
-              <span className="badge channel" key={id}>
-                <TagGlyph kind="canal" label={channelTagById.get(id)?.label} size={13} />
-                {channelTagById.get(id)?.label}
-              </span>
-            ))
+          ? renderTags("canal", task.channelTagIds)
           : "Não definido";
       case "assignee": {
         const member = task.assigneeId ? memberById.get(task.assigneeId) : undefined;
@@ -743,7 +747,7 @@ export function TarefasView({
             triggerClassName="cell-trigger"
             trigger={
               task.formatTagIds.length ? (
-                task.formatTagIds.map(renderFormat)
+                renderTags("formato", task.formatTagIds)
               ) : (
                 <span className="task-missing">
                   <Plus size={13} />
@@ -765,12 +769,7 @@ export function TarefasView({
             triggerClassName="cell-trigger"
             trigger={
               task.channelTagIds.length ? (
-                task.channelTagIds.map((id) => (
-                  <span className="badge channel" key={id}>
-                    <TagGlyph kind="canal" label={channelTagById.get(id)?.label} size={13} />
-                    {channelTagById.get(id)?.label}
-                  </span>
-                ))
+                renderTags("canal", task.channelTagIds)
               ) : (
                 <span className="task-missing">
                   <Plus size={13} />

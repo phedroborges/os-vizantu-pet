@@ -29,6 +29,7 @@ import { Switch } from "@/components/whatsapp-parts";
 import type { CurrentUser } from "@/lib/current-user";
 import { formatDateTime } from "@/lib/dates";
 import { AI_PROVIDERS, MCP_PATH, type AiAccess, type AiConnection, type AiProvider } from "@/lib/knowledge/connections";
+import { CONTENT_FIELD_RULES, PLAIN_TEXT_RULE, TITLE_RULE } from "@/lib/content-fields";
 import { MCP_PROMPTS, MCP_TOOLS, toolsForRole, type McpPromptSpec, type McpToolSpec } from "@/lib/knowledge/mcp";
 import { podePlanejar } from "@/lib/permissions";
 import { networkError, responseError } from "@/lib/request-error";
@@ -65,9 +66,9 @@ const ROLE_LABEL = new Map(USER_ROLES.map((item) => [item.value, item.label]));
 const providerLabel = (value: AiProvider) => AI_PROVIDERS.find((item) => item.value === value)?.label ?? value;
 
 function roleSummary(role: UserRole): string {
-  if (role === "dono") return "Todos os clientes, base, planos e tarefas. Pode criar, editar e apagar tarefas.";
-  if (role === "gestor") return "Todos os clientes, base, planos e tarefas. Pode criar, editar e apagar tarefas.";
-  if (role === "social_media") return "Apenas os clientes da equipe dele, base, planos e tarefas. Pode criar, editar e apagar tarefas nos seus clientes.";
+  if (role === "dono") return "Todos os clientes, base, planos e tarefas. Pode criar, editar e apagar tarefas e pacotes.";
+  if (role === "gestor") return "Todos os clientes, base, planos e tarefas. Pode criar, editar e apagar tarefas e pacotes.";
+  if (role === "social_media") return "Apenas os clientes da equipe dele, base, planos e tarefas. Pode criar, editar e apagar tarefas e pacotes nos seus clientes.";
   if (role === "diretor_criativo") return "Apenas os clientes e tarefas dele. Não apaga tarefas.";
   return "Todos os clientes, base, planos e tarefas. Pode criar, comentar e apagar só demandas criadas por ele.";
 }
@@ -314,8 +315,8 @@ export function McpHub({
                 <h2><ShieldCheck size={18} style={{ display: "inline", verticalAlign: "-3px", marginRight: 7 }} />Permissões por cargo</h2>
               </header>
               <ul className="st-reach">
-                <li><CompletionMark done filled /><span><strong>Dono:</strong> todos os clientes, base, planos e tarefas. Cria, edita e apaga tarefas.</span></li>
-                <li><CompletionMark done filled /><span><strong>Gestor:</strong> todos os clientes, base, planos e tarefas. Cria, edita e apaga tarefas.</span></li>
+                <li><CompletionMark done filled /><span><strong>Dono:</strong> todos os clientes, base, planos e tarefas. Cria, edita e apaga tarefas e pacotes.</span></li>
+                <li><CompletionMark done filled /><span><strong>Gestor:</strong> todos os clientes, base, planos e tarefas. Cria, edita e apaga tarefas e pacotes.</span></li>
                 <li><CompletionMark done filled /><span><strong>Social media:</strong> apenas os clientes dele, base, planos e tarefas.</span></li>
                 <li><CompletionMark done filled /><span><strong>Diretor criativo:</strong> apenas tarefas dos clientes dele. Não apaga tarefas.</span></li>
               </ul>
@@ -397,8 +398,8 @@ export function McpHub({
               <Switch label="Ligada" checked={current.active} change={(active) => void patch(current.id, { active })} />
             </div>
             <div className="st-option">
-              <span><strong>Pode criar, editar e apagar tarefas</strong><small>Segue sempre as regras de nomenclatura e o cargo dessa pessoa.</small></span>
-              <Switch label="Pode criar, editar e apagar tarefas" checked={current.canWrite !== false} change={(canWrite) => void patch(current.id, { canWrite })} />
+              <span><strong>Pode criar, editar e apagar tarefas e pacotes</strong><small>Segue sempre as regras de nomenclatura e o cargo dessa pessoa.</small></span>
+              <Switch label="Pode criar, editar e apagar tarefas e pacotes" checked={current.canWrite !== false} change={(canWrite) => void patch(current.id, { canWrite })} />
             </div>
             <div className="st-option">
               <span><strong>Pode sugerir aprendizados</strong><small>As sugestões ficam pendentes esperando sua aprovação.</small></span>
@@ -485,6 +486,20 @@ function ToolsCatalog() {
           );
         })}
       </div>
+
+      <section className="pl-surface st-block">
+        <header className="st-head">
+          <div>
+            <h2>O que vai em cada campo do conteúdo</h2>
+            <p>{TITLE_RULE} {PLAIN_TEXT_RULE} Referência e roteiro fora da regra são recusados antes de gravar.</p>
+          </div>
+        </header>
+        <ul className="mcp-tool-list">
+          {CONTENT_FIELD_RULES.map((item) => (
+            <li key={item.field}><div><div className="mcp-tool-title"><strong>{item.field}</strong></div><p>{item.rule}</p></div></li>
+          ))}
+        </ul>
+      </section>
 
       <section className="pl-surface st-block">
         <header className="st-head">
@@ -931,14 +946,14 @@ function CreateConnectionDialog({
         </div>
         <div className="st-option">
           <span>
-            <strong>Pode criar, editar e apagar tarefas</strong>
+            <strong>Pode criar, editar e apagar tarefas e pacotes</strong>
             <small>
               {person && !podePlanejar(person.role) && person.role !== "agente"
                 ? "Cria, edita e comenta demandas. Exclusão de tarefa fica bloqueada para este cargo."
-                : "Cria (com código automático), edita, comenta e apaga tarefas simples. Nunca apaga projetos."}
+                : "Cria (com código automático), edita, comenta e apaga tarefas e pacotes. Nunca apaga projetos."}
             </small>
           </span>
-          <Switch label="Pode criar, editar e apagar tarefas" checked={form.canWrite} change={(canWrite) => setForm({ ...form, canWrite })} />
+          <Switch label="Pode criar, editar e apagar tarefas e pacotes" checked={form.canWrite} change={(canWrite) => setForm({ ...form, canWrite })} />
         </div>
         <div className="st-option">
           <span>

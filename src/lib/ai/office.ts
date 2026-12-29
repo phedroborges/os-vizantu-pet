@@ -4,7 +4,7 @@
 
 import { formatDueDate, isOverdue, isoDateInSaoPaulo } from "../dates";
 import { buildBrief, clientAnswers, currentTimeline, fold, redact, searchBase, TOPICS, type ClientFacts, type Learning } from "../knowledge/model";
-import { CLOSED_TASK_STATUSES, TASK_STATUSES, type KnowledgeDoc, type Tag, type Task } from "../types";
+import { CLOSED_TASK_STATUSES, isDiscarded, TASK_STATUSES, type KnowledgeDoc, type Tag, type Task } from "../types";
 import type { ChatMessage, Opened } from "./chat";
 
 /** Tudo o que esta pessoa pode ver. Quem monta já tirou os clientes que não são dela. */
@@ -110,7 +110,7 @@ function tasksPiece(office: Office, question: string, clientId?: string): Piece 
     [/\b(aprovac\w*|aprovou|aprovad\w*|respond\w*|esperando|aguardando)\b/, "Com o cliente, esperando resposta", waiting],
     [/\b(hoje)\b/, "Para hoje", open.filter((task) => task.dueDate === office.today)],
     [/\b(semana)\b/, "Próximos 7 dias", open.filter((task) => task.dueDate && task.dueDate >= office.today && task.dueDate <= week)],
-    [/\b(bloquead\w*|trav\w*)\b/, "Travadas", mine.filter((task) => task.status === "problema")],
+    [/\b(bloquead\w*|trav\w*)\b/, "Com problema, descartadas", mine.filter(isDiscarded)],
   ];
   const chosen = pick.filter(([pattern]) => has(question, pattern));
   const lists = chosen.length ? chosen.map(([, title, list]) => ({ title, list })) : [{ title: "Abertas, por prazo", list: open }];

@@ -220,7 +220,8 @@ it("descartada não é carga aberta, atraso ou pendência de informação", () =
   expect(metrics.members.find((member) => member.memberId === "m1")).toMatchObject({ totalStatusMs: 0, timedTasks: 0 });
   expect(metrics.cumulativeFlow.at(-1)?.total).toBe(0);
   expect(metrics.alerts).toEqual([]);
-  expect(metrics.projectHealth[0]).toMatchObject({ open: 0, overdue: 0, done: 0 });
+  expect(metrics.totalTasks).toBe(0);
+  expect(metrics.projectHealth).toEqual([]);
   expect(metrics.punctuality.delivered).toBe(0);
 });
 

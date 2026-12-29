@@ -8,6 +8,8 @@ Não vale para vídeo de dor e solução, depoimento, trend ou bastidor. Esses c
 
 Os dois documentos convivem. O de cena e lettering diz como escrever um vídeo. Este diz como escrever um vídeo que ensina.
 
+No sistema, o campo Roteiro recebe só a fala. Cena, imagem, lettering e tempo vão no Direcionamento (`docs/campos-do-conteudo.md`).
+
 ## De onde isso veio
 
 O cliente Target Informações mandou quatro vídeos do @kaioexplica como referência em setembro de 2026. Os quatro foram transcritos com ElevenLabs Scribe e medidos. Os temas eram Estado e governo, os cinco tipos de tributo, os três poderes e o PIB.

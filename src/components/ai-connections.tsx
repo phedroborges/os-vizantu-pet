@@ -139,7 +139,7 @@ export function AiConnections({ people, ask, preview, openBase }: { people: Peop
             <DialogTitle>{current.name}</DialogTitle>
             <p>{memberOf(current.memberId)?.name ?? "Pessoa removida"}, desde {formatDateTime(current.createdAt)}</p>
             <div className="st-option"><span><strong>Ligada</strong><small>Pausada, a chave deixa de abrir a base até você ligar de novo.</small></span><Switch label="Ligada" checked={current.active} change={(active) => void patch(current.id, { active })} /></div>
-            <div className="st-option"><span><strong>Pode criar, editar e apagar tarefas</strong><small>Respeita sempre o cargo e os clientes da pessoa dona da chave.</small></span><Switch label="Pode criar, editar e apagar tarefas" checked={current.canWrite !== false} change={(canWrite) => void patch(current.id, { canWrite })} /></div>
+            <div className="st-option"><span><strong>Pode criar, editar e apagar tarefas e pacotes</strong><small>Respeita sempre o cargo e os clientes da pessoa dona da chave.</small></span><Switch label="Pode criar, editar e apagar tarefas e pacotes" checked={current.canWrite !== false} change={(canWrite) => void patch(current.id, { canWrite })} /></div>
             <div className="st-option"><span><strong>Pode sugerir aprendizados</strong><small>As sugestões esperam a sua aprovação.</small></span><Switch label="Pode sugerir aprendizados" checked={current.canSuggest} change={(canSuggest) => void patch(current.id, { canSuggest })} /></div>
             <footer><button type="button" className="pc-manage" data-danger onClick={() => void remove(current)}>Desligar de vez</button><button type="button" className="os-new" onClick={() => setOpen("")}>Pronto</button></footer>
           </DialogContent>
@@ -193,7 +193,7 @@ function Connect({ people, ask, preview, done, close }: { people: People; ask: A
           <ProjectSelect label="Escolher pessoa" value={form.memberId} options={memberOptions(people.members.filter((member) => member.active)).map(({ id, ...option }) => ({ ...option, value: id }))} change={(memberId) => { setForm({ ...form, memberId }); setError(""); }} />
           <small>A IA enxerga os mesmos clientes que essa pessoa. Se ela perder o acesso, a IA para junto.</small>
         </div>
-        <div className="st-option"><span><strong>Pode criar, editar e apagar tarefas</strong><small>Respeita o cargo e os clientes dessa pessoa.</small></span><Switch label="Pode criar, editar e apagar tarefas" checked={form.canWrite} change={(canWrite) => setForm({ ...form, canWrite })} /></div>
+        <div className="st-option"><span><strong>Pode criar, editar e apagar tarefas e pacotes</strong><small>Respeita o cargo e os clientes dessa pessoa.</small></span><Switch label="Pode criar, editar e apagar tarefas e pacotes" checked={form.canWrite} change={(canWrite) => setForm({ ...form, canWrite })} /></div>
         <div className="st-option"><span><strong>Pode sugerir aprendizados</strong><small>As sugestões esperam a sua aprovação.</small></span><Switch label="Pode sugerir aprendizados" checked={form.canSuggest} change={(canSuggest) => setForm({ ...form, canSuggest })} /></div>
         {error ? <p role="alert">{error}</p> : null}
         <footer><button type="button" className="pc-manage" onClick={close} disabled={busy}>Cancelar</button><button type="button" className="os-new" onClick={() => void save()} disabled={busy}>{busy ? "Criando…" : "Criar chave"}</button></footer>

@@ -35,6 +35,7 @@ import { ProjectChoice, MemberChoice } from "./task-options";
 import { TaskPlayBand } from "@/components/task-play";
 import { actionPayload, pauseCreation, transitionStatusHistory, type TimerAction } from "@/lib/task-timer";
 import { TaskStatusControl } from "@/components/task-status-control";
+import { ReferenceField } from "@/components/reference-links";
 import { RichTextField } from "@/components/rich-text-field";
 import { renderScriptView } from "@/components/script-table";
 import { useConfirm } from "@/components/confirm-dialog";
@@ -481,7 +482,10 @@ export function TaskModal({
   // nele, e o cliente vê ele no vizantu-planos) — aqui só é editada por
   // seções. Reserializa a cada tecla e deixa o autosave debounced levar.
   function updateSection(key: keyof typeof sections, value: string) {
-    const next = { ...sectionsRef.current, [key]: value };
+    updateSections({ [key]: value });
+  }
+  function updateSections(patch: Partial<typeof sections>) {
+    const next = { ...sectionsRef.current, ...patch };
     sectionsRef.current = next;
     setSections(next);
     updateField("description", serializeDescription(next));
@@ -989,13 +993,22 @@ export function TaskModal({
                   {visibleSections.map((section) => (
                     <section className="desc-block" key={section.key}>
                       <h4 className="desc-block-title">{section.label}</h4>
-                      <RichTextField
+                      {section.key === "referencia" ? (
+                        <ReferenceField
+                          value={sections.referencia}
+                          disabled={!canEdit}
+                          onChange={(value) => updateSection("referencia", value)}
+                          onMoveText={(text, links) => updateSections({
+                            direcionamento: [sectionsRef.current.direcionamento, `Fontes:\n${text}`].filter(Boolean).join("\n\n"),
+                            referencia: links,
+                          })}
+                        />
+                      ) : <RichTextField
                         className="desc-block-text"
                         value={sections[section.key]}
                         disabled={!canEdit}
                         // Texto de trabalho já abre pronto para digitar ou copiar.
-                        // A referência conserva a prévia clicável do endereço.
-                        alwaysEditing={section.key !== "referencia"}
+                        alwaysEditing
                         onChange={(value) => updateSection(section.key, value)}
                         onError={setError}
                         placeholder={section.placeholder}
@@ -1004,7 +1017,7 @@ export function TaskModal({
                         // decide é o próprio roteiro escrito, não uma marcação
                         // extra que alguém teria que lembrar de ligar.
                         renderView={section.key === "roteiro" ? renderScriptView : undefined}
-                      />
+                      />}
                     </section>
                   ))}
                   {canEdit && hiddenSections.length ? (

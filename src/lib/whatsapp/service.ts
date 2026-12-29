@@ -11,6 +11,7 @@
 import { waitingSince } from "../approval-deadline";
 import { AUTO_APPROVAL_REVIEWER, canReviewItem } from "../approval-workflow";
 import { isoDateInSaoPaulo } from "../dates";
+import { referenceLinks } from "../content-fields";
 import { parseDescription } from "../description-sections";
 import { horaEmSaoPaulo } from "../overdue-scheduler";
 import { isClientPlanAvailable, planDisplayName } from "../plan-month";
@@ -83,7 +84,7 @@ export async function pendingApprovalsByProject(): Promise<Map<string, Waiting[]
     const sections = parseDescription(row.description || undefined);
     byProject.set(row.project_id, [...(byProject.get(row.project_id) || []), {
       taskId: row.id, name: row.name, stage: row.status === "para_aprovacao" ? "creative" : "text", since, format,
-      dueDate: row.due_date || undefined, caption: sections.legenda || undefined, reference: sections.referencia || undefined,
+      dueDate: row.due_date || undefined, caption: sections.legenda || undefined, reference: referenceLinks(sections.referencia).join("\n") || undefined,
       materialLink: row.status === "para_aprovacao" ? row.drive_link?.trim() || undefined : undefined,
       planId: plan.id, planName: planDisplayName({ title: plan.title, periodMonth: plan.period_month, track: plan.track }),
     }]);
@@ -165,7 +166,7 @@ async function composeStandalone(row: MessageRow, taskId: string): Promise<strin
   const formats = formatIds.length ? unwrap<{ label: string }[]>(await db.from("tags").select("label").eq("kind", "formato").in("id", formatIds)) : [];
   const sections = parseDescription(task.description || undefined);
   const body = composeMessage("standalone", await getAutomationSettings(), {
-    items: [{ name: task.name, stage: "creative", format: formats[0]?.label, dueDate: task.due_date || undefined, caption: sections.legenda || undefined, reference: sections.referencia || undefined }],
+    items: [{ name: task.name, stage: "creative", format: formats[0]?.label, dueDate: task.due_date || undefined, caption: sections.legenda || undefined, reference: referenceLinks(sections.referencia).join("\n") || undefined }],
     link, clientName: row.project_id ? await clientName(row.project_id) : undefined, deadlineDays: 0,
   });
   await finish(row.id, { body, dedupe_key: freeKey });

@@ -20,6 +20,8 @@ A regra vale para todos os clientes, planos, status e criadores: equipe, IA, imp
 | Página do Facebook | PG |
 | Interno, formato desconhecido ou ausente | T |
 
+O título não leva o nome do cliente: `S4 · Agenda da semana`, nunca `S4 · Agenda da semana | Cliente`. O projeto já tem campo próprio, e o sistema tira o nome sozinho ao gravar, na tela e no MCP. Outro complemento depois da barra continua.
+
 ## Sequência e edição
 
 - A sequência começa em 1 para cada sigla dentro de cada plano. Não reinicia por pacote de captação.

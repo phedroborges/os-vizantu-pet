@@ -2,10 +2,15 @@
 import { filterByAccess, filterTasksByAccess, filterTasksByListAccess, podeAbrirProjeto, podeAbrirTarefa } from "../authz";
 import { memberScope, type CurrentUser } from "../current-user";
 import { isOverdue, todayIso } from "../dates";
-import { podeApagarTarefa } from "../permissions";
+import { referenceLinks } from "../content-fields";
+import { emptySections, parseDescription, patchDescription, serializeDescription } from "../description-sections";
+import { podeApagarTarefa, podePlanejar } from "../permissions";
+import { isPlanClosed } from "../plan-month";
 import {
   addComment,
+  createPlanCaptacao,
   createTask,
+  deletePlanCaptacao,
   deleteTask,
   getMember,
   getPlan,
@@ -25,13 +30,16 @@ import {
   listTags,
   listTasks,
   notifyTaskAssigned,
+  planIdOfCaptacao,
+  setCaptureSuggestion,
   TaskRuleError,
+  updatePlanCaptacao,
   updateTask,
 } from "../storage";
 import { listTimeline } from "../timeline/store";
-import type { Member, Tag, Task } from "../types";
+import { isDiscarded, type Member, type Plan, type PlanCaptacao, type Tag, type Task } from "../types";
 import type { AiAction, AiConnection } from "./connections";
-import type { McpAccess, McpTaskSummary } from "./mcp";
+import type { McpAccess, McpPackage, McpPackageInput, McpPackageResult, McpTaskSummary } from "./mcp";
 import { buildBrief, clientAnswers, currentTimeline, fold, KnowledgeInputError, latestApproved, parseLearning, redact, searchBase, type Brief, type ClientFacts } from "./model";
 import { countPendingFrom, createLearning, listLearnings, listReviewEvents, logAccess } from "./store";
 import { knowledgeData, type KnowledgeData } from "./view";
@@ -96,6 +104,27 @@ function toTaskSummary(task: Task, projectNames: Map<string, string>, memberName
   };
 }
 
+const codeOf = (task: Pick<Task, "name">) => (task.name.includes(" · ") ? task.name.split(" · ")[0] : task.name);
+
+/** Pelo ID ou pelo nome. Dois pacotes com o mesmo nome não viram chute. */
+function findPackage(packages: PlanCaptacao[], wanted: string): PlanCaptacao | string {
+  const query = fold(wanted);
+  const found = packages.filter((pack) => pack.id === wanted || fold(pack.label) === query);
+  if (found.length === 1) return found[0];
+  const options = (found.length ? found : packages).map((pack) => `${pack.label} [${pack.id}]`).join(", ");
+  return found.length ? `Há mais de um pacote com esse nome. Use o ID: ${options}.` : `Pacote "${wanted}" não existe nesse plano. Pacotes: ${options || "nenhum"}.`;
+}
+
+function toPackage(pack: PlanCaptacao, tasks: Task[], members: Member[]): McpPackage {
+  return {
+    id: pack.id,
+    label: pack.label,
+    kind: pack.packageKind,
+    tasks: tasks.filter((task) => task.captacaoId === pack.id).map(codeOf),
+    assigneeName: pack.clientProduces ? "o cliente" : members.find((item) => item.id === pack.editingAssigneeId)?.name,
+  };
+}
+
 export type MemberMcpOptions = {
   connectionId?: string;
   connectionName?: string;
@@ -110,6 +139,82 @@ export async function memberMcpAccess(member: Member, options: MemberMcpOptions)
   const scope = await memberScope(member.id, member.role);
   const user: CurrentUser = { ...member, ...scope };
   const log = options.log ?? (async () => {});
+
+  const planTasks = (plan: Plan) => listTasks({ projectIds: [plan.projectId], all: true, projection: "list" }).then((tasks) => tasks.filter((task) => task.planId === plan.id));
+
+  /** O plano aberto do cliente, ou o motivo da recusa. */
+  async function openPlan(projectId: string, wanted: string): Promise<Plan | string> {
+    if (!podePlanejar(member.role)) return "Seu cargo não cria nem altera pacotes.";
+    if (!podeAbrirProjeto(user, projectId)) return "Sem acesso a este projeto.";
+    const plans = (await listPlans(projectId)).filter((plan) => plan.id === wanted || plan.periodMonth === wanted || fold(plan.title) === fold(wanted));
+    if (!plans.length) return `Plano "${wanted}" não encontrado. Veja os planos com listar_planos.`;
+    const open = plans.filter((plan) => !isPlanClosed(plan));
+    if (!open.length) return "Este plano está encerrado.";
+    return open.length === 1 ? open[0] : `Há mais de um plano aí. Use o ID: ${open.map((plan) => `${plan.title} [${plan.id}]`).join(", ")}.`;
+  }
+
+  /** Confere tudo antes de gravar: pessoa que não existe ou conteúdo de outro plano não deixa pacote pela metade. */
+  async function savePackage(plan: Plan, input: McpPackageInput, current?: PlanCaptacao): Promise<McpPackageResult> {
+    const [project, members, tasks, packages] = await Promise.all([getProject(plan.projectId), listMembers(), planTasks(plan), listPlanCaptacoes(plan.id)]);
+    const twin = input.name && packages.find((pack) => pack.id !== current?.id && fold(pack.label) === fold(input.name!));
+    if (twin) return { error: `Já existe o pacote "${twin.label}" [${twin.id}] nesse plano. Use editar_pacote ou outro nome.` };
+    const kind = input.kind ?? current?.packageKind ?? "creation";
+    if (input.recorder && kind !== "capture") return { error: "Quem grava só existe em pacote de captação." };
+
+    const active = members.filter((item) => item.active);
+    const byClient = Boolean(input.assignee && fold(input.assignee) === "cliente");
+    const editor = input.assignee && !byClient ? findMemberId(active, input.assignee, member.id) : undefined;
+    if (input.assignee && !byClient && !editor) return { error: `Responsável "${input.assignee}" não encontrado.` };
+    const recorder = input.recorder ? findMemberId(active, input.recorder, member.id) : undefined;
+    if (input.recorder && !recorder) return { error: `Quem grava, "${input.recorder}", não encontrado.` };
+
+    const unknown: string[] = [];
+    const pick = (list: string[] = []) => list.flatMap((wanted) => {
+      const found = tasks.filter((task) => task.id === wanted || fold(codeOf(task)) === fold(wanted));
+      if (found.length !== 1) unknown.push(wanted);
+      return found.length === 1 ? found : [];
+    });
+    const adding = pick(input.addTasks);
+    const removing = pick(input.removeTasks).filter((task) => task.captacaoId === current?.id && !adding.includes(task));
+    if (unknown.length) return { error: `Nada foi gravado. Não estão no plano ${plan.title}: ${unknown.join(", ")}. Confira com listar_tarefas ou traga para esse plano com atualizar_tarefa.` };
+
+    let pack = current;
+    if (!pack) {
+      pack = await createPlanCaptacao({ planId: plan.id, label: input.name!, packageKind: kind, sequenceOrder: packages.length, recordingAssigneeId: recorder?.id, editingAssigneeId: editor?.id });
+      if (byClient) pack = (await updatePlanCaptacao(pack.id, { clientProduces: true })) ?? pack;
+    } else {
+      const patch = {
+        label: input.name,
+        packageKind: input.kind,
+        ...(input.recorder === undefined ? {} : { recordingAssigneeId: recorder?.id ?? null }),
+        ...(byClient ? { clientProduces: true } : input.assignee === undefined ? {} : { editingAssigneeId: editor?.id ?? null }),
+      };
+      pack = (await updatePlanCaptacao(pack.id, patch)) ?? pack;
+    }
+    if (input.date !== undefined) await setCaptureSuggestion(pack.id, input.date ?? undefined);
+
+    const notes: string[] = [];
+    for (const [task, captacaoId] of [...removing.map((task) => [task, ""] as const), ...adding.filter((task) => task.captacaoId !== pack!.id).map((task) => [task, pack!.id] as const)]) {
+      try {
+        const updated = await updateTask(task.id, { captacaoId }, member.id);
+        if (updated?.assigneeId && updated.assigneeId !== task.assigneeId) await notifyTaskAssigned(updated, member.id, task.assigneeId);
+      } catch (error) {
+        if (!(error instanceof TaskRuleError)) throw error;
+        notes.push(`${codeOf(task)} não mudou de pacote. ${error.message}`);
+      }
+    }
+    return { pack: { ...toPackage(pack, await planTasks(plan), members), projectId: plan.projectId, projectName: project?.name ?? "Projeto", planTitle: plan.title }, notes };
+  }
+
+  async function packageById(id: string): Promise<{ plan: Plan; pack: PlanCaptacao } | string> {
+    const planId = /^[0-9a-f-]{36}$/i.test(id) ? await planIdOfCaptacao(id) : undefined;
+    const saved = planId ? await getPlan(planId) : undefined;
+    if (!saved || !podeAbrirProjeto(user, saved.projectId)) return "Pacote não encontrado. Veja os IDs com listar_planos.";
+    const plan = await openPlan(saved.projectId, saved.id);
+    if (typeof plan === "string") return plan;
+    const pack = (await listPlanCaptacoes(plan.id)).find((item) => item.id === id);
+    return pack ? { plan, pack } : "Pacote não encontrado. Veja os IDs com listar_planos.";
+  }
 
   return {
     member: { id: member.id, name: member.name, role: member.role },
@@ -186,10 +291,11 @@ export async function memberMcpAccess(member: Member, options: MemberMcpOptions)
     },
     async plans(projectId) {
       if (projectId && !podeAbrirProjeto(user, projectId)) return [];
-      const [projects, allPlans, allTasks] = await Promise.all([
+      const [projects, allPlans, allTasks, members] = await Promise.all([
         clientsOf(scope),
         listPlans(projectId),
         listTasks({ projectIds: projectId ? [projectId] : scope.accessibleProjectIds, listKinds: scope.accessibleListKinds, projection: "list" }),
+        listMembers(),
       ]);
       const projectMap = new Map(projects.map((project) => [project.id, project.name]));
       const visiblePlans = allPlans.filter((plan) => projectMap.has(plan.projectId) && plan.status !== "archived").slice(0, 20);
@@ -204,8 +310,8 @@ export async function memberMcpAccess(member: Member, options: MemberMcpOptions)
           title: plan.title,
           month: plan.periodMonth,
           status: plan.status,
-          packages: packagesList[index].map((pkg) => ({ id: pkg.id, label: pkg.label, kind: pkg.packageKind })),
-          totalTasks: tasks.length,
+          packages: packagesList[index].map((pack) => toPackage(pack, tasks, members)),
+          totalTasks: tasks.filter((task) => !isDiscarded(task)).length,
           doneTasks: done,
         };
       });
@@ -242,11 +348,12 @@ export async function memberMcpAccess(member: Member, options: MemberMcpOptions)
     async task(taskId) {
       const existing = await getTask(taskId);
       if (!existing || !podeAbrirTarefa(user, existing)) return undefined;
-      const [project, members, tags, plan, approvals, responses] = await Promise.all([
+      const [project, members, tags, plan, packages, approvals, responses] = await Promise.all([
         getProject(existing.projectId),
         listMembers(),
         listTags(),
         existing.planId ? getPlan(existing.planId) : Promise.resolve(undefined),
+        existing.planId && existing.captacaoId ? listPlanCaptacoes(existing.planId) : Promise.resolve([]),
         listPlanItemApprovals([existing.id]),
         listPlanApprovalResponses(existing.id),
       ]);
@@ -277,6 +384,8 @@ export async function memberMcpAccess(member: Member, options: MemberMcpOptions)
         assigneeName: existing.assigneeId ? memberNames.get(existing.assigneeId) : undefined,
         planId: existing.planId,
         planTitle: plan?.title,
+        packageLabel: packages.find((pack) => pack.id === existing.captacaoId)?.label,
+        references: referenceLinks(parseDescription(existing.description).referencia),
         formats: (existing.formatTagIds ?? []).map((id) => tagNames.get(id)).filter((item): item is string => Boolean(item)),
         channels: (existing.channelTagIds ?? []).map((id) => tagNames.get(id)).filter((item): item is string => Boolean(item)),
         categories: (existing.categoryTagIds ?? []).map((id) => tagNames.get(id)).filter((item): item is string => Boolean(item)),
@@ -312,18 +421,25 @@ export async function memberMcpAccess(member: Member, options: MemberMcpOptions)
         if (!foundPlan) return { error: `Plano "${input.plan}" não encontrado para ${project.name}.` };
         planId = foundPlan.id;
       }
+      let captacaoId: string | undefined;
+      if (input.package) {
+        const pack = planId ? findPackage(await listPlanCaptacoes(planId), input.package) : "Para usar pacote, informe também o plano.";
+        if (typeof pack === "string") return { error: pack };
+        captacaoId = pack.id;
+      }
       try {
         const created = await createTask({
           projectId: input.projectId,
           createdBy: member.id,
           name: input.title,
-          description: input.description,
+          description: input.sections ? serializeDescription({ ...emptySections(), ...input.sections }) : undefined,
           status: input.status ?? "rascunho",
           dueDate: input.dueDate,
           assigneeId,
           formatTagIds: formatId ? [formatId] : undefined,
           channelTagIds: channelId ? [channelId] : undefined,
           planId,
+          captacaoId,
           driveLink: input.driveLink,
         });
         await notifyTaskAssigned(created, member.id);
@@ -367,12 +483,21 @@ export async function memberMcpAccess(member: Member, options: MemberMcpOptions)
         if (!foundPlan) return { error: `Plano "${input.plan}" não encontrado.` };
         planId = foundPlan.id;
       }
+      let captacaoId: string | undefined;
+      if (input.package === null) captacaoId = "";
+      else if (input.package) {
+        const targetPlan = planId || existing.planId;
+        const pack = targetPlan ? findPackage(await listPlanCaptacoes(targetPlan), input.package) : "Esta tarefa ainda não tem plano. Informe o plano junto com o pacote.";
+        if (typeof pack === "string") return { error: pack };
+        captacaoId = pack.id;
+      }
       try {
         const updated = await updateTask(
           input.taskId,
           {
             name: input.title,
-            description: input.description,
+            description: input.sections ? patchDescription(existing.description, input.sections) : undefined,
+            captacaoId,
             status: input.status,
             dueDate: input.dueDate === null ? "" : input.dueDate,
             assigneeId: assigneeId === null ? "" : assigneeId,
@@ -392,6 +517,24 @@ export async function memberMcpAccess(member: Member, options: MemberMcpOptions)
         if (error instanceof TaskRuleError) return { error: error.message };
         throw error;
       }
+    },
+    async createPackage(projectId, plan, input) {
+      if (!options.canWrite) return { error: "Escrita desativada nesta conexão." };
+      const target = await openPlan(projectId, plan);
+      return typeof target === "string" ? { error: target } : savePackage(target, input);
+    },
+    async updatePackage(packageId, input) {
+      if (!options.canWrite) return { error: "Escrita desativada nesta conexão." };
+      const found = await packageById(packageId);
+      return typeof found === "string" ? { error: found } : savePackage(found.plan, input, found.pack);
+    },
+    async deletePackage(packageId) {
+      if (!options.canWrite) return { error: "Escrita desativada nesta conexão." };
+      const found = await packageById(packageId);
+      if (typeof found === "string") return { error: found };
+      const [project, members, tasks] = await Promise.all([getProject(found.plan.projectId), listMembers(), planTasks(found.plan)]);
+      if (!(await deletePlanCaptacao(packageId))) return { error: "Pacote não encontrado." };
+      return { pack: { ...toPackage(found.pack, tasks, members), projectId: found.plan.projectId, projectName: project?.name ?? "Projeto", planTitle: found.plan.title } };
     },
     async commentTask(taskId, text) {
       if (!options.canWrite) return { ok: false, error: "Escrita desativada nesta conexão." };

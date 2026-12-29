@@ -5,6 +5,7 @@ import { ArrowUpRight, Building2, CalendarDays, Layers, ListChecks, MessagesSqua
 import { Avatar } from "./avatar";
 import { projectStats } from "@/lib/project-overview";
 import type { ProjectProfile, Project, Member, Plan, Task } from "@/lib/types";
+import { planProgress } from "@/lib/plan-queue";
 import type { TimelineItem } from "@/lib/timeline/model";
 import { EmptyState } from "./vz";
 
@@ -161,8 +162,8 @@ export function ClientPlans({
           const scoped = tasks.filter((t) => t.planId === plan.id);
           const contents = scoped.filter((t) => t.kind === "conteudo");
           const group = plan.kind === "content" ? contents : scoped;
-          const done = group.filter((t) => t.status === "finalizado").length;
-          const percent = group.length ? Math.round((100 * done) / group.length) : 0;
+          const { done, total } = planProgress(group);
+          const percent = total ? Math.round((100 * done) / total) : 0;
           const body = (
             <>
               <div className="pc-line">
@@ -176,7 +177,7 @@ export function ClientPlans({
               <h3>{plan.title}</h3>
               <div className="pc-line">
                 <span>
-                  {done} de {group.length} {plan.kind === "content" ? "conteúdos finalizados" : "tarefas finalizadas"}
+                  {done} de {total} {plan.kind === "content" ? "conteúdos finalizados" : "tarefas finalizadas"}
                 </span>
                 <b>{percent}%</b>
               </div>

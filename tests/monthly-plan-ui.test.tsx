@@ -149,10 +149,39 @@ it("diretor criativo vê somente suas demandas, sem configuração, pacotes e li
   expect(container.textContent).not.toContain("Link do cliente");
   expect(container.textContent).not.toContain("Enviar textos pendentes");
 });
-it("modelo de pacote já vem configurado com cinco conteúdos", async () => {
+it("gerar conteúdos novos é opção e já vem configurado com cinco", async () => {
   await act(async () => root.render(<PlanoDetailView {...detail} />));
   const button = [...container.querySelectorAll("button")].find((b) => b.textContent?.includes("Novo pacote"))!;
   await act(async () => button.click());
+  await act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Criar conteúdos novos")!.click());
   expect(document.querySelector<HTMLInputElement>('input[type="number"]')?.value).toBe("5");
   expect(document.body.textContent).toContain("Criar pacote com 5 conteúdos");
+});
+it("novo pacote junta demandas que já existem e não cria nenhuma", async () => {
+  const pack = { id: "pk", planId: detail.plan.id, label: "Reels", packageKind: "creation", sequenceOrder: 0, createdAt: "2026-10-15" };
+  let fail = true;
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url === "/api/plan-captacoes") return { ok: true, json: async () => ({ captacao: pack }) };
+    if (fail) return { ok: false, json: async () => ({ error: "Sem conexão." }) };
+    return { ok: true, json: async () => ({ task: { ...detail.initialTasks[0], captacaoId: "pk" } }) };
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  await act(async () => root.render(<PlanoDetailView {...detail} />));
+  const click = async (match: (text: string) => boolean) => {
+    const found = [...document.querySelectorAll("button")].filter((b) => match(b.textContent ?? "")).at(-1)!;
+    await act(async () => found.click());
+  };
+  await click((text) => text.includes("Novo pacote"));
+  await act(async () => document.querySelectorAll<HTMLButtonElement>(".pl-picker button")[0].click());
+  await click((text) => text === "Criar pacote (1)");
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain("Sem conexão.");
+  fail = false;
+  await click((text) => text === "Adicionar os que faltam (1)");
+  const created = fetchMock.mock.calls.filter(([url]) => url === "/api/plan-captacoes") as unknown as [string, RequestInit][];
+  expect(created).toHaveLength(1);
+  expect(JSON.parse(String(created[0][1].body))).not.toHaveProperty("itemCount");
+  const last = fetchMock.mock.calls.at(-1) as unknown as [string, RequestInit];
+  expect(last[0]).toMatch(/^\/api\/tasks\//);
+  expect(JSON.parse(String(last[1].body))).toEqual({ captacaoId: "pk" });
+  expect(document.body.textContent).toContain("Pacote Reels criado.");
 });

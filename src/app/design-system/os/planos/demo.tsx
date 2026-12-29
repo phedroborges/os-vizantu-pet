@@ -53,7 +53,7 @@ export function demoContents(tasks: Task[]) {
           roteiro:
             "Abrir com um pet chegando à clínica. Mostrar a recepção e acompanhar a equipe até a sala de atendimento. Encerrar com um convite para conhecer o espaço.",
           legenda: "Cada visita começa com acolhimento. Fale com a nossa equipe e agende o próximo cuidado do seu pet.",
-          referencia: "Usar a sequência de fotos da recepção e os retratos da equipe.",
+          referencia: "https://www.instagram.com/p/exemplo/\nhttps://www.youtube.com/watch?v=exemplo",
         }),
       driveLink: advanced
         ? location.origin + "/design-system/os/planos/" + t.planId + "/material?nome=" + encodeURIComponent(t.name)

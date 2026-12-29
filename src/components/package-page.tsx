@@ -3,9 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, ChevronDown, Ellipsis, ExternalLink, PackageOpen, Pencil, Plus, Trash2 } from "lucide-react";
 import { formatDueDate } from "@/lib/dates";
 import { CLIENT_ASSIGNEE, producedByClient } from "@/lib/assignee-inheritance";
+import { ReferenceList } from "@/components/reference-links";
+import { referenceLinks } from "@/lib/content-fields";
 import { DESCRIPTION_SECTIONS, parseDescription } from "@/lib/description-sections";
 import { isRecorded, isReleased, packagePrep, prepSummary, reorder, scriptOf, type PrepStep } from "@/lib/package-prep";
-import type { Member, Plan, PlanCaptacao, PlanItemApproval, Project, StatusColor, Tag, Task } from "@/lib/types";
+import { isDiscarded, type Member, type Plan, type PlanCaptacao, type PlanItemApproval, type Project, type StatusColor, type Tag, type Task } from "@/lib/types";
 import { Avatar } from "./avatar";
 import { useConfirm } from "./confirm-dialog";
 import { CopyButton } from "./copy-button";
@@ -155,7 +157,7 @@ export function PackagePage(props: Props) {
     requestAnimationFrame(() => document.getElementById("conteudo-" + id)?.scrollIntoView?.({ block: "center", behavior: "smooth" }));
   }
   const reader = tasks.find((task) => task.id === reading);
-  const next = tasks.find((task) => capture && task.status === "aguardando_captacao") ?? tasks[0];
+  const next = tasks.find((task) => capture && task.status === "aguardando_captacao") ?? tasks.find((task) => !isDiscarded(task));
 
   function control(step: PrepStep) {
     if (step.key === "data")
@@ -300,7 +302,7 @@ export function PackagePage(props: Props) {
                 </button>
                 {capture ? (
                   <div className="pk-recorded">
-                    {isReleased(task, approvals) && task.status !== "problema" ? (
+                    {isReleased(task, approvals) && !isDiscarded(task) ? (
                       <button
                         type="button"
                         role="checkbox"
@@ -351,7 +353,7 @@ export function PackagePage(props: Props) {
       {reader ? (
         <Reader
           task={reader}
-          tasks={tasks}
+          tasks={tasks.filter((task) => !isDiscarded(task) || task === reader)}
           capture={capture}
           approvals={approvals}
           busy={Boolean(busy)}
@@ -383,7 +385,8 @@ function Reader({ task, tasks, capture, approvals, busy, canMark, error, go, mar
   close: () => void;
 }) {
   const index = tasks.indexOf(task);
-  const text = parseDescription(task.description);
+  const parsed = parseDescription(task.description);
+  const text = { ...parsed, referencia: referenceLinks(parsed.referencia).join("\n") };
   const sections = [
     // Na gravação o roteiro vem primeiro; o resto é apoio.
     ...(text.livre ? [{ key: "livre", label: "Texto" }] : []),
@@ -410,7 +413,7 @@ function Reader({ task, tasks, capture, approvals, busy, canMark, error, go, mar
           {sections.map(({ key, label }) => (
             <section key={key} data-main={key === "roteiro" || key === "livre"}>
               <h3>{label}</h3>
-              <div>{renderMarkdownLite(text[key as keyof typeof text])}</div>
+              {key === "referencia" ? <ReferenceList value={text.referencia} /> : <div>{renderMarkdownLite(text[key as keyof typeof text])}</div>}
             </section>
           ))}
           {!sections.length ? <p>Nada escrito ainda.</p> : null}

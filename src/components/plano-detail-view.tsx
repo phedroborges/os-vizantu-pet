@@ -25,7 +25,7 @@ import { TarefasView } from "./tarefas-view";
 import { TaskDetailLoader } from "./task-detail-loader";
 import { PlanProgress, planLabel, planOption, planType, Mix } from "./planos-view";
 import { PlanSettings } from "./plan-settings";
-import { PackageBuilder, PlanPackages, draftTotal, type BuilderDraft } from "./plan-packages";
+import { NewPackage, PackageBuilder, PlanPackages, draftTotal, type BuilderDraft } from "./plan-packages";
 import { PackagePage } from "./package-page";
 import { PlanReviews } from "./plan-reviews";
 import { PlanRescheduleButton } from "./plan-reschedule";
@@ -107,6 +107,7 @@ export function PlanoDetailView({
   const [responses, setResponses] = useState(approvalResponses);
   const [loose, setLoose] = useState(looseTasks);
   const [builder, setBuilder] = useState(false);
+  const [grouping, setGrouping] = useState(false);
   const [settings, setSettings] = useState(false);
   const draftKey = productionDraftKey(plan.id, currentUserId);
   const draft = useDraft<BuilderDraft>(draftKey);
@@ -391,9 +392,9 @@ export function PlanoDetailView({
           <Mix tasks={tasks} tags={formatTags} />
           <PlanProgress tasks={tasks} />
           {editable && content && (
-            <button className="pc-manage" onClick={() => setBuilder(true)}>
+            <button className="pc-manage" onClick={() => setGrouping(true)}>
               <Package size={16} />
-              {drafted ? "Continuar pacote (" + drafted + ")" : "Novo pacote"}
+              Novo pacote
             </button>
           )}
           {actions}
@@ -522,6 +523,24 @@ export function PlanoDetailView({
           empty={!tasks.length && !packages.length}
           preview={preview}
           close={() => setSettings(false)}
+        />
+      )}
+      {grouping && editable && content && (
+        <NewPackage
+          {...common}
+          drafted={drafted}
+          close={() => setGrouping(false)}
+          produce={() => {
+            setGrouping(false);
+            setBuilder(true);
+          }}
+          created={(pack) => setPackages((old) => [...old, pack])}
+          moved={saveTask}
+          finish={(pack) => {
+            setGrouping(false);
+            setMessage("Pacote " + pack.label + " criado.");
+            openPackage();
+          }}
         />
       )}
       {(builder || draft?.open) && editable && content && (

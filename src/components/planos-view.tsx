@@ -7,6 +7,7 @@ import { monthLabel, isPlanClosed, monthlyPlanFor, monthlyPlanTitle, trackLabel 
 import { clearDraft, productionDraftKey, saveDraft, useDraft, type Draft } from "@/lib/draft";
 import {
   CLOSED_TASK_STATUSES,
+  isDiscarded,
   type Plan,
   type PlanTrack,
   type Project,
@@ -67,9 +68,10 @@ export function PlanProgress({ tasks }: { tasks: Pick<Task, "status">[] }) {
     </div>
   );
 }
-export function Mix({ tasks, tags }: { tasks: Pick<Task, "formatTagIds">[]; tags: Tag[] }) {
+export function Mix({ tasks, tags }: { tasks: Pick<Task, "formatTagIds" | "status">[]; tags: Tag[] }) {
   const mix = new Map<string, number>();
   for (const t of tasks) {
+    if (isDiscarded(t)) continue;
     const key = t.formatTagIds?.[0] || "";
     mix.set(key, (mix.get(key) || 0) + 1);
   }
@@ -321,7 +323,7 @@ export function PlanosView(props: Props) {
   const rows = useMemo(() => {
     const byPlan = new Map<string, Summary[]>();
     for (const t of initialTasks) {
-      if (!t.planId || (currentUserRole === "diretor_criativo" && t.assigneeId !== props.currentUserId)) continue;
+      if (!t.planId || isDiscarded(t) || (currentUserRole === "diretor_criativo" && t.assigneeId !== props.currentUserId)) continue;
       if (!byPlan.has(t.planId)) byPlan.set(t.planId, []);
       byPlan.get(t.planId)!.push(t);
     }
@@ -337,7 +339,7 @@ export function PlanosView(props: Props) {
         )
           return [];
         const tasks = byPlan.get(plan.id) || [];
-        if (!tasks.length && currentUserRole === "diretor_criativo") return [];
+        if (!tasks.length && (currentUserRole === "diretor_criativo" || plan.status === "archived")) return [];
         const closed = isPlanClosed(plan, current);
         const open = tasks.filter((t) => !CLOSED_TASK_STATUSES.includes(t.status));
         const late = open.filter((t) => isOverdue(t.dueDate, t.status)).length;

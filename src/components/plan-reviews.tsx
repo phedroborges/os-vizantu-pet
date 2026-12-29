@@ -11,7 +11,7 @@ import {
   Send,
   type LucideIcon,
 } from "lucide-react";
-import type { Plan, Tag, Task, PlanApprovalResponse, PlanItemApproval, Project } from "@/lib/types";
+import { isDiscarded, type Plan, type Tag, type Task, type PlanApprovalResponse, type PlanItemApproval, type Project } from "@/lib/types";
 import { canReviewItem, approvalRound, approvalStage, type ApprovalStage } from "@/lib/approval-workflow";
 import { APPROVAL_DISPLAY_LABELS, approvalDisplay } from "@/lib/approval-history";
 import { externalReviewNote, missingForRound } from "@/lib/plan-review";
@@ -207,7 +207,7 @@ export function PlanReviews({
   const [filter, setFilter] = useState("Todos");
   const [error, setError] = useState("");
   const byId = new Map(approvals.map((a) => [a.taskId, a]));
-  const rows = tasks
+  const all = tasks
     .map((task) => {
       const approval = byId.get(task.id);
       const history = responses
@@ -240,8 +240,8 @@ export function PlanReviews({
           ),
         });
       const done = task.status === "finalizado" || task.status === "aprovado";
-      const adjust = !done && (task.status === "ajuste" || task.status === "problema");
-      const state = waiting
+      const adjust = task.status === "ajuste";
+      const state = isDiscarded(task) ? "Descartados" : waiting
         ? "Com o cliente"
         : adjust
           ? "Ajustes"
@@ -288,7 +288,7 @@ export function PlanReviews({
         creative,
         state,
         missing,
-        steps: [
+        steps: isDiscarded(task) ? [{ label: "Descartado", tone: "locked" as const }] : [
           { label: text, tone: textTone },
           { label: next, tone: stepTone(next) },
         ],
@@ -297,6 +297,7 @@ export function PlanReviews({
     .sort(
       (a, b) => Number(b.waiting) - Number(a.waiting) || Number(b.state === "Ajustes") - Number(a.state === "Ajustes"),
     );
+  const rows = all.filter((r) => !isDiscarded(r.task));
   function ready(s: ApprovalStage) {
     return rows.filter((r) => r.missing[s]?.length === 0);
   }
@@ -335,7 +336,7 @@ export function PlanReviews({
       setBusy(false);
     }
   }
-  const shown = rows.filter((r) => filter === "Todos" || r.state === filter);
+  const shown = filter === "Todos" ? rows : all.filter((r) => r.state === filter);
   return (
     <div className="pl-stack">
       <div className="pl-line">
@@ -355,7 +356,7 @@ export function PlanReviews({
       </div>
       <ol className="pl-stages">
         {STAGES.map(({ stage: s, title, done, send, Icon }, i) => {
-          const count = (tone: StepTone) => rows.filter((r) => r.steps[i].tone === tone).length;
+          const count = (tone: StepTone) => rows.filter((r) => r.steps[i]?.tone === tone).length;
           const finished = count("done");
           const notes = [
             [count("client"), "com o cliente"],
@@ -402,9 +403,9 @@ export function PlanReviews({
       </ol>
       <div className="pl-line">
         <div className="pl-queues">
-          {["Todos", "Com o cliente", "Ajustes", "Prontos"].map((key) => (
+          {["Todos", "Com o cliente", "Ajustes", "Prontos", ...(all.length > rows.length ? ["Descartados"] : [])].map((key) => (
             <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>
-              {key} <strong>{key === "Todos" ? rows.length : rows.filter((r) => r.state === key).length}</strong>
+              {key} <strong>{key === "Todos" ? rows.length : all.filter((r) => r.state === key).length}</strong>
             </button>
           ))}
         </div>

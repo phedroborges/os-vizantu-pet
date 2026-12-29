@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isResponse, requireUser } from "@/lib/authz";
 import { ROLES_QUE_PLANEJAM } from "@/lib/permissions";
-import { createPlanCaptacao, createReadyPackage, getPlan } from "@/lib/storage";
+import { createPlanCaptacao, createReadyPackage, getPlan, updatePlanCaptacao } from "@/lib/storage";
 import { isPlanClosed } from "@/lib/plan-month";
 import { themesProblem } from "@/lib/plan-themes";
 import { apiFailure } from "@/lib/api-error";
@@ -30,6 +30,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(await createReadyPackage({ planId: plan.id, label: body.label, packageKind: body.packageKind, itemCount: body.itemCount, formatTagId: body.formatTagId, editingAssigneeId: body.editingAssigneeId, recordingAssigneeId: body.recordingAssigneeId, clientProduces: body.clientProduces === true, names, actorId: auth.id }), { status: 201 });
     } catch (error) { return apiFailure(error, "criar o pacote com seus conteúdos"); }
   }
-  const captacao = await createPlanCaptacao({ planId: body.planId, label: body.label, packageKind: body.packageKind, sequenceOrder: body.sequenceOrder, recordingAssigneeId: body.recordingAssigneeId, editingAssigneeId: body.editingAssigneeId });
-  return NextResponse.json({ captacao }, { status: 201 });
+  if (body.label.trim().length > 140) return NextResponse.json({ error: "O nome do pacote tem no máximo 140 caracteres." }, { status: 400 });
+  try {
+    let captacao = await createPlanCaptacao({ planId: body.planId, label: body.label, packageKind: body.packageKind, sequenceOrder: body.sequenceOrder, recordingAssigneeId: body.recordingAssigneeId, editingAssigneeId: body.editingAssigneeId });
+    if (body.clientProduces === true) captacao = (await updatePlanCaptacao(captacao.id, { clientProduces: true })) ?? captacao;
+    return NextResponse.json({ captacao }, { status: 201 });
+  } catch (error) { return apiFailure(error, "criar o pacote"); }
 }

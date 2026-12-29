@@ -14,6 +14,7 @@ import { canReviewItem, derivePlanStage, formatRequiresCapture, isForApproval, n
 import { displayStatus, isResolvedForClient } from "./client-steps";
 import { mergePreferences, normalizePreferences, type MemberPreferences } from "./preferences";
 import { inheritsCaptureEditor } from "./assignee-inheritance";
+import { referenceLinks, titleWithoutClient } from "./content-fields";
 import { parseDescription } from "./description-sections";
 import { isGuideFieldKey } from "./client-guide";
 import { getSupabase, getSupabaseStorageBucket } from "./supabase-client";
@@ -21,7 +22,7 @@ import { createActivityComments, taskActivity } from "./task-activity";
 import { pauseCreation, transitionStatusHistory } from "./task-timer";
 import { questionsForTemplate, type SurveyTemplate } from "./survey-templates";
 import { isClientPlanAvailable, isPlanClosed, monthlyPlanTitle, planDisplayName } from "./plan-month";
-import { DEFAULT_STATUS_COLORS, OVERDUE_STATUSES, TASK_STATUSES } from "./types";
+import { CLOSED_TASK_STATUSES, DEFAULT_STATUS_COLORS, OVERDUE_STATUSES, TASK_STATUSES } from "./types";
 import type {
   Announcement,
   AnnouncementScope,
@@ -651,11 +652,13 @@ async function equivalentCaptacao(captacaoId: string, targetPlanId: string): Pro
 }
 
 /** Toda tarefa recebe um plano; escolhas explícitas não dependem do prazo. */
-async function monthlyPlacement(task: { projectId: string; kind: string; dueDate?: string | null; planId?: string | null; captacaoId?: string | null }, createdBy?: string): Promise<{ planId: string; captacaoId: string | null }> {
+async function monthlyPlacement(task: { projectId: string; kind: string; dueDate?: string | null; planId?: string | null; captacaoId?: string | null; ended?: boolean }, createdBy?: string): Promise<{ planId: string; captacaoId: string | null }> {
   const planId = task.planId || await findOrCreateMonthlyPlan(task.projectId, currentMonthKey(), createdBy);
   const plan = await getPlan(planId);
   if (!plan || plan.projectId !== task.projectId) throw new TaskRuleError("Escolha um plano deste cliente.");
-  if (isPlanClosed(plan)) throw new TaskRuleError("Este plano está encerrado. Escolha o mês atual, um mês futuro ou uma campanha em andamento.");
+  // Demanda que já terminou pode ir para o mês dela: não deixa pendência escondida.
+  const history = task.ended && plan.periodMonth && plan.status !== "archived";
+  if (isPlanClosed(plan) && !history) throw new TaskRuleError("Este plano está encerrado. Escolha o mês atual, um mês futuro ou uma campanha em andamento.");
   return { planId, captacaoId: task.captacaoId ? await equivalentCaptacao(task.captacaoId, planId) : null };
 }
 
@@ -700,6 +703,7 @@ export async function maintainMonthlyPlans(date = todayIso()): Promise<number> {
 export async function createTask(input: TaskInput): Promise<Task> {
   const placement = await monthlyPlacement({ projectId: input.projectId, kind: input.kind || "tarefa", dueDate: input.dueDate, planId: input.planId, captacaoId: input.captacaoId }, input.createdBy);
   if (placement) input = { ...input, planId: placement.planId, captacaoId: placement.captacaoId ?? undefined };
+  const name = titleWithoutClient(input.name, (await getProject(input.projectId))?.name ?? "");
   const now = nowIso();
   // Por padrão o conteúdo nasce em rascunho. Um status de aprovação
   // informado explicitamente inicia a rodada correspondente.
@@ -724,7 +728,7 @@ export async function createTask(input: TaskInput): Promise<Task> {
       .insert({
         id: newId(),
         project_id: input.projectId,
-        name: input.name.trim(),
+        name,
         kind: input.kind || "tarefa",
         due_date: input.dueDate || null,
         assignee_id: assigneeId,
@@ -747,7 +751,7 @@ export async function createTask(input: TaskInput): Promise<Task> {
         comments: input.createdBy ? [{
           id: newId(), author: "Sistema", authorMemberId: input.createdBy,
           text: "", createdAt: now, kind: "activity", fieldKey: "created",
-          oldValue: null, newValue: input.name.trim(),
+          oldValue: null, newValue: name,
         }] : [],
         plan_id: input.planId || null,
         captacao_id: input.captacaoId || null,
@@ -838,7 +842,7 @@ export async function updateTask(
   const changedAt = nowIso();
   const update: Record<string, unknown> = { updated_at: changedAt };
   if (patch.projectId !== undefined) update.project_id = patch.projectId;
-  if (patch.name !== undefined) update.name = patch.name.trim();
+  if (patch.name !== undefined) update.name = titleWithoutClient(patch.name, (await getProject(patch.projectId ?? current.projectId))?.name ?? "");
   if (patch.kind !== undefined) update.kind = patch.kind;
   if (patch.dueDate !== undefined) update.due_date = patch.dueDate || null;
   if (patch.assigneeId !== undefined) {
@@ -872,6 +876,7 @@ export async function updateTask(
       kind: patch.kind ?? current.kind,
       planId: patch.planId !== undefined ? patch.planId : patch.projectId !== current.projectId ? undefined : current.planId,
       captacaoId: patch.captacaoId !== undefined ? patch.captacaoId : patch.projectId && patch.projectId !== current.projectId ? undefined : current.captacaoId,
+      ended: CLOSED_TASK_STATUSES.includes(current.status) && CLOSED_TASK_STATUSES.includes(patch.status ?? current.status),
     }, actorMemberId);
     update.plan_id = placement.planId;
     update.captacao_id = placement.captacaoId;
@@ -1283,11 +1288,13 @@ export async function createPlanCaptacao(input: { planId: string; label: string;
 }
 
 export async function createReadyPackage(input: { planId: string; label: string; packageKind: "capture" | "creation"; itemCount: number; formatTagId: string; editingAssigneeId?: string; recordingAssigneeId?: string; clientProduces?: boolean; names?: string[]; actorId: string }) {
+  const plan = input.names?.length ? await getPlan(input.planId) : undefined;
+  const client = plan ? (await getProject(plan.projectId))?.name ?? "" : "";
   const id = unwrap(await getSupabase().rpc("create_ready_package", {
     p_plan: input.planId, p_label: input.label, p_kind: input.packageKind, p_count: input.itemCount,
     p_format: input.formatTagId, p_editor: input.clientProduces ? null : input.editingAssigneeId || null,
     p_recorder: input.recordingAssigneeId || null, p_actor: input.actorId,
-    ...(input.names?.length ? { p_names: input.names } : {}),
+    ...(input.names?.length ? { p_names: input.names.map((name) => titleWithoutClient(name, client)) } : {}),
   })) as string;
   if (input.clientProduces) await updatePlanCaptacao(id, { clientProduces: true });
   const [captacoes, tasks] = await Promise.all([listPlanCaptacoes(input.planId), listPlanTasks(input.planId)]);
@@ -1483,7 +1490,7 @@ export async function listProjectPlanItems(projectId: string, selectedPlanId?: s
     const channelId = t.channel_tag_ids.find((id) => tagById.get(id)?.kind === "canal");
     // Conteúdo finalizado conta como aprovado para o cliente também.
     const approval = settleApproval({ status: approvalByTask.get(t.id)?.status || "pending", reviewVersion: approvalByTask.get(t.id)?.review_version || 1 }, t.status);
-    const reference = parseDescription(t.description || undefined).referencia || null;
+    const reference = referenceLinks(parseDescription(t.description || undefined).referencia).join("\n") || null;
     return {
       id: t.id,
       planId: t.plan_id,

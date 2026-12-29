@@ -6,7 +6,7 @@ import { currentMonthKey as currentPlanMonth, monthLabel, todayIso } from "@/lib
 import { networkError, responseError } from "@/lib/request-error";
 import { diffWords, type ApprovalHistoryEntry } from "@/lib/approval-history";
 import { emptySections, serializeDescription } from "@/lib/description-sections";
-import { AlertCircle, ArrowRight, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Copy, ExternalLink, List, MessageCircleMore, RotateCcw, Sparkles, Undo2, X } from "lucide-react";
+import { AlertCircle, ArrowRight, CalendarDays, Check, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Copy, List, MessageCircleMore, RotateCcw, Sparkles, Undo2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { renderMarkdownLite } from "@/components/markdown-lite";
 import { DatePicker } from "@/components/vz/date-picker";
@@ -25,6 +25,8 @@ import { ClientCalendar, ClientContentList } from "@/components/client-plan-view
 import { formatMeta } from "@/components/tag-icon";
 import { renderScriptView } from "@/components/script-table";
 import { descriptionHeadingKey, parseDescription } from "@/lib/description-sections";
+import { ReferenceList } from "@/components/reference-links";
+import { referenceLinks } from "@/lib/content-fields";
 import "../app/c/client-dashboard.css";
 
 export type DashboardItem = Partial<ClientPackageAssignment> & {
@@ -97,10 +99,6 @@ function ApprovalHistory({ entries }: { entries: ApprovalHistoryEntry[] }) {
       </details> : null}
     </li>)}</ol>
   </section>;
-}
-
-function referenceUrl(reference: string | null) {
-  return reference?.match(/https?:\/\/[^\s<>]+/i)?.[0] || null;
 }
 
 const VIEWS = [
@@ -735,7 +733,7 @@ function ApprovalModal({
           ? <div className="cd-item-description"><ItemDescription text={contentText} /></div>
           : <div className="cd-item-description cd-description-empty">{item.description ? "O roteiro e a legenda ainda não foram escritos." : "Este conteúdo ainda não tem descrição."}</div>) : null}
 
-        {item.reference && section === (parts.direcionamento ? "direcionamento" : "conteudo") ? <div className="cd-reference-card"><h4>Referência</h4><p>{item.reference}</p>{referenceUrl(item.reference) ? <a href={referenceUrl(item.reference)!} target="_blank" rel="noreferrer"><ExternalLink size={13} />Abrir referência</a> : null}</div> : null}
+        {referenceLinks(item.reference).length && section === (parts.direcionamento ? "direcionamento" : "conteudo") ? <div className="cd-reference-card"><h4>Referência</h4><ReferenceList value={item.reference} /></div> : null}
 
         {section === "criativo" ? (creativeStage && item.materialLink
           ? <ClientMaterial key={item.materialLink} taskId={item.id} link={item.materialLink} format={item.formatLabel || "material"} sample={sample} />

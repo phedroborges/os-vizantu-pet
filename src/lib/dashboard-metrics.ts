@@ -4,6 +4,7 @@ import { isUserComment } from "./task-activity";
 import { findTaskGaps, type TaskGapType } from "./task-readiness";
 import {
   CLOSED_TASK_STATUSES,
+  isDiscarded,
   TASK_STATUSES,
   type Member,
   type PlanApprovalEvent,
@@ -1027,7 +1028,7 @@ export function buildDashboardMetrics({
 
   const projectHealth: DashboardProjectHealth[] = projects
     .map((project) => {
-      const projectTasks = tasks.filter((task) => task.projectId === project.id);
+      const projectTasks = tasks.filter((task) => task.projectId === project.id && !isDiscarded(task));
       const done = projectTasks.filter((task) => task.status === "finalizado").length;
       const projectLeads = projectTasks.map(leadOf).filter((value): value is number => value !== undefined);
       return {
@@ -1049,7 +1050,7 @@ export function buildDashboardMetrics({
   return {
     pending,
     generatedAt: nowIso,
-    totalTasks: tasks.length,
+    totalTasks: tasks.filter((task) => !isDiscarded(task)).length,
     activeTasks: tasks.filter((task) => !CLOSED_TASK_STATUSES.includes(task.status)).length,
     overdueTasks: lateness.length,
     reworkRate: creativeTasks ? Math.round((reworkTasks.length / creativeTasks) * 100) : 0,

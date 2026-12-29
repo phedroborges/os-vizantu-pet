@@ -54,8 +54,8 @@ describe("fila de demandas do cliente", () => {
   it("resume o cliente e diz quando o plano terminou", () => {
     const tasks = [task("a", { dueDate: "2026-10-01" }), task("b", { status: "rascunho" }), task("c", { status: "finalizado" }), task("d", { status: "problema" })];
     expect(queueSummary(tasks, TODAY)).toEqual({ toCreate: 1, open: 2, late: 1 });
-    expect(planProgress(tasks)).toEqual({ total: 4, done: 1, open: 2, finished: false });
-    expect(planProgress([task("c", { status: "finalizado" }), task("d", { status: "problema" })])).toMatchObject({ finished: true });
+    expect(planProgress(tasks)).toEqual({ total: 3, done: 1, open: 2, finished: false });
+    expect(planProgress([task("c", { status: "finalizado" }), task("d", { status: "problema" })])).toEqual({ total: 1, done: 1, open: 0, finished: true });
     // Plano vazio acabou de ser criado: não é "finalizado".
     expect(planProgress([]).finished).toBe(false);
   });

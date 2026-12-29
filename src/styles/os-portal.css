@@ -273,18 +273,6 @@
 .cd-item-description.cd-description-empty {
   color: var(--cd-muted);
 }
-.cd-reference-card p {
-  margin: 0;
-}
-.cd-reference-card a {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 40px;
-  color: var(--accent);
-  font-size: 13px;
-  font-weight: 500;
-}
 .cd-script-heading {
   display: flex;
   align-items: center;

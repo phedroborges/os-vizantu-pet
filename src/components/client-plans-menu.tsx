@@ -19,7 +19,7 @@ export function ClientPlansMenu({ project, plans, tasks, setTasks, canPlan, toda
   const [moving, setMoving] = useState(false);
   const month = today.slice(0, 7);
   const [monthFilter, setMonthFilter] = useState(month);
-  const clientPlans = plans.filter(p => p.projectId === project.id).sort((a, b) => (a.periodMonth || "9999").localeCompare(b.periodMonth || "9999"));
+  const clientPlans = plans.filter(p => p.projectId === project.id && (p.status !== "archived" || tasks.some(t => t.planId === p.id))).sort((a, b) => (a.periodMonth || "9999").localeCompare(b.periodMonth || "9999"));
   const current = clientPlans.filter(p => p.periodMonth === month && !isPlanClosed(p, month));
   const future = clientPlans.filter(p => p.periodMonth && p.periodMonth > month && !isPlanClosed(p, month));
   const campaigns = clientPlans.filter(p => !p.periodMonth && !isPlanClosed(p, month));
