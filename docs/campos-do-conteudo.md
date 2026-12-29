@@ -41,5 +41,5 @@ Problema é o mesmo que descartada. Continua na lista para consulta, mas não en
 
 ## Organizar um trabalho que acabou
 
-- Demanda finalizada ou com problema pode ir para o plano do mês dela, mesmo com o mês encerrado. Demanda aberta continua só em mês atual, mês futuro ou campanha em andamento.
+- Mês encerrado não recebe demanda, na tela e no banco. Para separar por mês um trabalho que acabou, use um plano de campanha por mês e feche no fim.
 - Plano arquivado e sem demanda sai das listas, sem ser apagado.

@@ -86,18 +86,6 @@ describe("planos na persistência e no portal", () => {
     await expect(submitPlanApprovalResponse({ projectId: "client", taskId: "old", status: "approved", reviewerName: "Maria" })).rejects.toThrow("encerrado");
     await expect(updateTask("current", { planId: "september" })).rejects.toThrow("encerrado");
   });
-  it("demanda terminada pode ir para o mês encerrado dela; aberta, nova ou plano arquivado, não", async () => {
-    for (const status of ["finalizado", "problema"]) {
-      Object.assign(tables.tasks[1], { status, plan_id: "campaign" });
-      expect((await updateTask("current", { planId: "september" }))?.planId).toBe("september");
-      expect(tables.tasks[1]).toMatchObject({ status, due_date: "2026-09-10" });
-    }
-    Object.assign(tables.tasks[1], { status: "finalizado", plan_id: "campaign" });
-    await expect(updateTask("current", { planId: "september", status: "rascunho" })).rejects.toThrow("encerrado");
-    await expect(createTask({ projectId: "client", name: "Nova", planId: "september", status: "finalizado" })).rejects.toThrow("encerrado");
-    tables.plans[0].status = "archived";
-    await expect(updateTask("current", { planId: "september" })).rejects.toThrow("encerrado");
-  });
   it("o servidor entrega somente o mês atual ou o plano escolhido e nunca mistura clientes", async () => {
     tables.tasks.forEach(row => { row.status = "aprovacao_copy"; });
     const view = await clientPlanView("client");

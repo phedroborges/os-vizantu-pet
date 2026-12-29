@@ -22,7 +22,7 @@ import { createActivityComments, taskActivity } from "./task-activity";
 import { pauseCreation, transitionStatusHistory } from "./task-timer";
 import { questionsForTemplate, type SurveyTemplate } from "./survey-templates";
 import { isClientPlanAvailable, isPlanClosed, monthlyPlanTitle, planDisplayName } from "./plan-month";
-import { CLOSED_TASK_STATUSES, DEFAULT_STATUS_COLORS, OVERDUE_STATUSES, TASK_STATUSES } from "./types";
+import { DEFAULT_STATUS_COLORS, OVERDUE_STATUSES, TASK_STATUSES } from "./types";
 import type {
   Announcement,
   AnnouncementScope,
@@ -652,13 +652,11 @@ async function equivalentCaptacao(captacaoId: string, targetPlanId: string): Pro
 }
 
 /** Toda tarefa recebe um plano; escolhas explícitas não dependem do prazo. */
-async function monthlyPlacement(task: { projectId: string; kind: string; dueDate?: string | null; planId?: string | null; captacaoId?: string | null; ended?: boolean }, createdBy?: string): Promise<{ planId: string; captacaoId: string | null }> {
+async function monthlyPlacement(task: { projectId: string; kind: string; dueDate?: string | null; planId?: string | null; captacaoId?: string | null }, createdBy?: string): Promise<{ planId: string; captacaoId: string | null }> {
   const planId = task.planId || await findOrCreateMonthlyPlan(task.projectId, currentMonthKey(), createdBy);
   const plan = await getPlan(planId);
   if (!plan || plan.projectId !== task.projectId) throw new TaskRuleError("Escolha um plano deste cliente.");
-  // Demanda que já terminou pode ir para o mês dela: não deixa pendência escondida.
-  const history = task.ended && plan.periodMonth && plan.status !== "archived";
-  if (isPlanClosed(plan) && !history) throw new TaskRuleError("Este plano está encerrado. Escolha o mês atual, um mês futuro ou uma campanha em andamento.");
+  if (isPlanClosed(plan)) throw new TaskRuleError("Este plano está encerrado. Escolha o mês atual, um mês futuro ou uma campanha em andamento.");
   return { planId, captacaoId: task.captacaoId ? await equivalentCaptacao(task.captacaoId, planId) : null };
 }
 
@@ -876,7 +874,6 @@ export async function updateTask(
       kind: patch.kind ?? current.kind,
       planId: patch.planId !== undefined ? patch.planId : patch.projectId !== current.projectId ? undefined : current.planId,
       captacaoId: patch.captacaoId !== undefined ? patch.captacaoId : patch.projectId && patch.projectId !== current.projectId ? undefined : current.captacaoId,
-      ended: CLOSED_TASK_STATUSES.includes(current.status) && CLOSED_TASK_STATUSES.includes(patch.status ?? current.status),
     }, actorMemberId);
     update.plan_id = placement.planId;
     update.captacao_id = placement.captacaoId;
