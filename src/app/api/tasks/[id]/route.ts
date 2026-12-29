@@ -23,7 +23,6 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     return NextResponse.json({ error: "Ação do timer inválida." }, { status: 400 });
   }
   try {
-    const previous = body.assigneeId !== undefined ? await getTask(id) : undefined;
     const task = await updateTask(id, {
       projectId: body.projectId,
       name: body.name,
@@ -45,7 +44,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       timer: body.timer,
     }, auth.id);
     if (!task) return NextResponse.json({ error: "Tarefa não encontrada." }, { status: 404 });
-    await notifyTaskAssigned(task, auth.id, previous?.assigneeId);
+    // Só avisa quem passou a ser responsável; outra edição não é tarefa nova.
+    await notifyTaskAssigned(task, auth.id, existing.assigneeId);
     return NextResponse.json({ task });
   } catch (error) {
     if (error instanceof TaskRuleError) return NextResponse.json({ error: error.message }, { status: 400 });
