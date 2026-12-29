@@ -16,8 +16,8 @@ import type { PlanKind, TaskKind } from "./types";
 
 export const DESCRIPTION_SECTIONS = [
   { key: "direcionamento", label: "Direcionamento", scope: "sempre", placeholder: "Objetivo, contexto, como gravar, imagens e texto na tela" },
-  { key: "roteiro", label: "Roteiro", scope: "conteudo", placeholder: "Só as falas. Em arte, só o texto que aparece nela" },
-  { key: "legenda", label: "Legenda", scope: "conteudo", placeholder: "Texto complementar da publicação e CTA" },
+  { key: "roteiro", label: "Roteiro", scope: "conteudo", placeholder: "Só as falas, em linguagem fácil. Em arte, só o texto que aparece nela" },
+  { key: "legenda", label: "Legenda", scope: "conteudo", placeholder: "Texto da publicação, em linguagem fácil, com a chamada no fim" },
   { key: "referencia", label: "Referência", scope: "sempre", placeholder: "Cole um link" },
 ] as const;
 

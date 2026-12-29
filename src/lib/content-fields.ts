@@ -9,6 +9,8 @@ export const CONTENT_FIELD_RULES = [
 ] as const;
 export const PLAIN_TEXT_RULE = "Texto simples em todos os campos: sem negrito, títulos, tabelas ou qualquer marcação de Markdown.";
 
+export const EASY_LANGUAGE_RULE = "Roteiro, legenda e texto de arte em linguagem fácil, do jeito que a pessoa fala: frase curta e palavra do dia a dia. Termo técnico só quando precisa, explicado na mesma frase. Pontuação só com ponto, vírgula, interrogação e exclamação. Nunca travessão, dois-pontos nem ponto e vírgula. Exemplo: em vez de \"não pega só filhote — adulto com vacina atrasada também corre risco\", escreva \"não pega só em filhote. A gente sabe que o adulto com vacina atrasada também corre risco.\"";
+
 export const TITLE_RULE = "O título é só o código e o assunto (V1 · Assunto). Sem o nome do cliente: o projeto tem campo próprio.";
 
 const words = (text: string): string[] => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().match(/[a-z0-9]+/g) ?? [];
@@ -97,3 +99,21 @@ const NOT_SPOKEN = [
 ];
 /** Linhas do roteiro que são instrução de gravação ou de arte, não fala. */
 export const scriptIntruders = (text: string): string[] => text.split("\n").filter((line) => NOT_SPOKEN.some((rule) => rule.test(line)));
+
+// Marca que só a equipe vê: parte da arte ou quem fala na cena.
+const LABEL = /^\W*(?:slide|story|tela|card|p[áa]gina|quadro|cena|capa|t[íi]tulo|subt[íi]tulo|headline|subheadline|texto|frase|etiqueta|corpo|cta|bot[ãa]o|destaque|lembrete|caixa(?: de destaque)?|rodap[ée]|selo|cliente|vendedora?|atendente|funcion[áa]ri[oa]|veterin[áa]ri[oa]|doutora?|dra?\.?(?: \p{L}+)?|tutora?|chefe|pessoa|voz|todos)(?:\s*\d+)?(?:\s*\([^)]*\))?\s*:\s*/iu;
+// Conversa com nome próprio ("Ana: Oi"): a mesma pessoa fala mais de uma vez.
+const SPEAKER = /^\s*(\p{Lu}[\p{L}.]*(?: \p{Lu}[\p{L}.]*)?)\s*:\s/u;
+const HARD_PUNCTUATION = /[—–;]|\s-+\s|:(?!\/\/|\d|[)(])/;
+/** Linhas que o público lê ou ouve com travessão, dois-pontos ou ponto e vírgula. */
+export function hardPunctuation(text: string): string[] {
+  const lines = text.split("\n");
+  const speakers = lines.map((line) => SPEAKER.exec(line)?.[1]);
+  return lines.filter((line, index) => {
+    let rest = line.replace(/^\s*-\s+/, "").replace(URL_IN_TEXT, "");
+    const speaker = speakers[index];
+    if (speaker && speakers.filter((name) => name === speaker).length > 1) rest = rest.replace(SPEAKER, "");
+    while (LABEL.test(rest)) rest = rest.replace(LABEL, "");
+    return HARD_PUNCTUATION.test(rest);
+  });
+}

@@ -29,7 +29,7 @@ import { Switch } from "@/components/whatsapp-parts";
 import type { CurrentUser } from "@/lib/current-user";
 import { formatDateTime } from "@/lib/dates";
 import { AI_PROVIDERS, MCP_PATH, type AiAccess, type AiConnection, type AiProvider } from "@/lib/knowledge/connections";
-import { CONTENT_FIELD_RULES, PLAIN_TEXT_RULE, TITLE_RULE } from "@/lib/content-fields";
+import { CONTENT_FIELD_RULES, EASY_LANGUAGE_RULE, PLAIN_TEXT_RULE, TITLE_RULE } from "@/lib/content-fields";
 import { MCP_PROMPTS, MCP_TOOLS, toolsForRole, type McpPromptSpec, type McpToolSpec } from "@/lib/knowledge/mcp";
 import { podePlanejar } from "@/lib/permissions";
 import { networkError, responseError } from "@/lib/request-error";
@@ -491,7 +491,7 @@ function ToolsCatalog() {
         <header className="st-head">
           <div>
             <h2>O que vai em cada campo do conteúdo</h2>
-            <p>{TITLE_RULE} {PLAIN_TEXT_RULE} Referência e roteiro fora da regra são recusados antes de gravar.</p>
+            <p>{TITLE_RULE} {PLAIN_TEXT_RULE} {EASY_LANGUAGE_RULE} O que chega fora da regra é recusado antes de gravar.</p>
           </div>
         </header>
         <ul className="mcp-tool-list">

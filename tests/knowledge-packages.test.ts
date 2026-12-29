@@ -125,6 +125,7 @@ describe("campos do conteúdo pelo MCP", () => {
     expect(result.text).toContain("Na tela: cachorro");
     expect(result.text).toContain("Manual da marca");
     expect(db.calls).toEqual([]);
+    expect((await run("atualizar_tarefa", { tarefa_id: "t1", legenda: "Vacina em dia — sempre" })).text).toContain("Reescreva");
     expect((await run("atualizar_tarefa", { tarefa_id: "t1", legenda: "Ligue [número oculto]" })).isError).toBe(true);
   });
   it("mudar um campo não apaga os outros; vazio apaga só aquele", async () => {

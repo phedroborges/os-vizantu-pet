@@ -10,7 +10,7 @@
 // ChatGPT e Gemini CLI (2025-11-25, 2025-06-18, 2025-03-26).
 
 import { podeApagarTarefa, podePlanejar } from "../permissions";
-import { asLink, CONTENT_FIELD_RULES, PLAIN_TEXT_RULE, plainScript, plainText, referenceLeftover, referenceLinks, scriptIntruders } from "../content-fields";
+import { asLink, CONTENT_FIELD_RULES, EASY_LANGUAGE_RULE, hardPunctuation, PLAIN_TEXT_RULE, plainScript, plainText, referenceLeftover, referenceLinks, scriptIntruders } from "../content-fields";
 import { DESCRIPTION_SECTIONS, parseDescription, type DescriptionSections } from "../description-sections";
 import { TASK_STATUSES, USER_ROLES, type TaskStatus, type UserRole } from "../types";
 import { fold, type Brief } from "./model";
@@ -580,7 +580,7 @@ function buildInstructions(access: McpAccess): string {
     "5. Ajustes do cliente: antes de reescrever uma peça com ajuste, abra ver_tarefa e leia o comentário literal. Ajuste explícito executado, mudança de data ou adaptação de fala na gravação não exigem nova aprovação automática; mudança relevante de mensagem exige. Preserve o que já foi aceito e nunca finja aprovação do cliente.",
     "6. Senhas/credenciais de clientes nunca são expostas aqui e projetos inteiros nunca são apagados pelo MCP.",
     "7. Contratos, valores e financeiro não passam por aqui. Se pedirem, diga para abrir a tela Contratos ou Financeiro no Vizantu OS e nunca estime esses números.",
-    `8. Cada parte do conteúdo vai no seu campo. ${CONTENT_FIELD_RULES.map((item) => `${item.field}: ${item.rule}`).join(" ")} ${PLAIN_TEXT_RULE} O sistema recusa roteiro com instrução de gravação e referência que não seja link.`,
+    `8. Cada parte do conteúdo vai no seu campo. ${CONTENT_FIELD_RULES.map((item) => `${item.field}: ${item.rule}`).join(" ")} ${PLAIN_TEXT_RULE} ${EASY_LANGUAGE_RULE} O sistema recusa roteiro com instrução de gravação, roteiro ou legenda com travessão, dois-pontos ou ponto e vírgula, e referência que não seja link.`,
     "9. Pacotes: organize os conteúdos do plano com criar_pacote e editar_pacote. Antes, veja com listar_planos os que já existem, para não repetir.",
     "10. Demanda com status problema é descartada: não conta em total, progresso, atraso nem pendência.",
   ];
@@ -639,6 +639,11 @@ function readSections(args: Record<string, unknown>): { sections?: Partial<Descr
 
   const intruders = scriptIntruders(sections.roteiro ?? "");
   if (intruders.length) problems.push(`Roteiro: ${FIELD_HELP.Roteiro} Passe para o direcionamento: ${intruders.slice(0, 5).map((line) => `"${line.trim().slice(0, 90)}"`).join(", ")}${intruders.length > 5 ? ` e mais ${intruders.length - 5}` : ""}.`);
+
+  for (const [key, label] of [["roteiro", "Roteiro"], ["legenda", "Legenda"]] as const) {
+    const hard = hardPunctuation(sections[key] ?? "");
+    if (hard.length) problems.push(`${label}: ${EASY_LANGUAGE_RULE} Reescreva: ${hard.slice(0, 5).map((line) => `"${line.trim().slice(0, 90)}"`).join(", ")}${hard.length > 5 ? ` e mais ${hard.length - 5}` : ""}.`);
+  }
 
   const sent = args.referencias ?? (sections.referencia ? sections.referencia.split("\n") : undefined);
   if (sent !== undefined) {
@@ -1047,7 +1052,7 @@ async function getPrompt(name: string, args: Record<string, unknown>, access: Mc
               "Siga exatamente esta ordem:",
               `1. Chame preparar_conteudo(cliente="${cliente}"${formato ? `, formato="${formato}"` : ""}).`,
               "2. Siga rigorosamente o guia do cliente, 'O que nunca fazer', o padrão do formato, o passo a passo e os aprendizados aprovados.",
-              `3. Separe por campo. ${CONTENT_FIELD_RULES.map((item) => `${item.field}: ${item.rule}`).join(" ")} ${PLAIN_TEXT_RULE}`,
+              `3. Separe por campo. ${CONTENT_FIELD_RULES.map((item) => `${item.field}: ${item.rule}`).join(" ")} ${PLAIN_TEXT_RULE} ${EASY_LANGUAGE_RULE}`,
               "4. Entregue pronto para copiar. Se eu pedir para salvar no sistema, use criar_tarefa no projeto certo e me mostre o código oficial gerado pelo banco.",
             ].join("\n"),
           },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asLink, plainScript, plainText, referenceLeftover, referenceLinks, scriptIntruders, titleWithoutClient } from "../src/lib/content-fields";
+import { asLink, hardPunctuation, plainScript, plainText, referenceLeftover, referenceLinks, scriptIntruders, titleWithoutClient } from "../src/lib/content-fields";
 import { parseDescription, patchDescription } from "../src/lib/description-sections";
 
 describe("texto simples", () => {
@@ -34,6 +34,11 @@ describe("roteiro", () => {
     expect(scriptIntruders("Slide 1\nTítulo: Seu gato sente frio?\nTexto: Veja três sinais.\nÀs 10:30 a gente abre.\nImagem boa vende mais.")).toEqual([]);
     expect(plainScript("Fala: **Oi**, tudo bem?\nNarração: Vem ver.")).toBe("Oi, tudo bem?\nVem ver.");
   });
+});
+
+it("linguagem fácil: aponta a pontuação que o público não usa e poupa a marca interna", () => {
+  expect(hardPunctuation("Não pega só filhote — adulto também\nDois sinais: tosse e coceira\nTosse; coceira\nVacina em dia - sempre\nSlide 2: Título: Atenção: leia\nImportante: vacine")).toHaveLength(6);
+  expect(hardPunctuation("Slide 1 (capa): Seu gato sente frio?\nCTA: Chama a gente\nCliente: Posso entrar?\nFuncionário 1: Pode!\nAna: Oi!\nAna: Tudo bem?\nÀs 10:30 a gente abre.\n- Ração\nComigo-ninguém-pode\nhttps://x.example/a:b :)")).toEqual([]);
 });
 
 describe("campos dentro da descrição", () => {

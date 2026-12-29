@@ -10,7 +10,7 @@
 // o mesmo texto a partir do mesmo lugar.
 
 import { CLIENT_GUIDE_FIELDS, type GuideFieldKey } from "../client-guide";
-import { CONTENT_FIELD_RULES, PLAIN_TEXT_RULE } from "../content-fields";
+import { CONTENT_FIELD_RULES, EASY_LANGUAGE_RULE, PLAIN_TEXT_RULE } from "../content-fields";
 import { ALL_REASONS } from "../review-reasons";
 import { horizonteDe, linhaDoTempoEmTexto, type TimelineItem } from "../timeline/model";
 import type { KnowledgeDoc, Project, ProjectProfile, Tag, Task } from "../types";
@@ -197,7 +197,7 @@ export function buildBrief({ client, docs, learnings, format = "", today }: { cl
   add("O que já aprendemos com este cliente", "Aprendizados", [bullets(learned("cliente"))]);
   add("Como a Vizantu escreve", "Vizantu", [...by("escrita").map(docText), bullets(learned("vizantu"))]);
   add(format && sameFormat.length ? `Padrão de ${format}` : "Padrão dos formatos", "Vizantu", (sameFormat.length ? sameFormat : formats).map(docText));
-  add("Como preencher cada campo", "Vizantu", [bullets([...CONTENT_FIELD_RULES.map((item) => `${item.field}: ${item.rule}`), PLAIN_TEXT_RULE])]);
+  add("Como preencher cada campo", "Vizantu", [bullets([...CONTENT_FIELD_RULES.map((item) => `${item.field}: ${item.rule}`), EASY_LANGUAGE_RULE, PLAIN_TEXT_RULE])]);
   // O passo a passo de outro formato só atrapalha. O que não cita formato vale sempre.
   const steps = by("passos").filter((doc) => {
     const named = FORMATS_IN_TITLE.filter((word) => word.test(fold(doc.title)));

@@ -11,6 +11,15 @@ Vale para todos os clientes, na tela e no MCP. O código das regras fica em `src
 
 Texto simples em todos os campos: sem negrito, títulos, tabelas ou qualquer marcação de Markdown.
 
+## Linguagem fácil
+
+Vale para roteiro, legenda e texto de arte, porque é o que o público lê ou ouve.
+
+- Do jeito que a pessoa fala: frase curta e palavra do dia a dia. Termo técnico só quando precisa, explicado na mesma frase.
+- Pontuação só com ponto, vírgula, interrogação e exclamação. Nunca travessão, dois-pontos nem ponto e vírgula.
+- Marca interna não conta: "Título:", "Slide 2:" e "Cliente:" (quem fala na cena) continuam, porque o público não vê.
+- O MCP recusa roteiro ou legenda com essa pontuação e mostra a linha. Palavra difícil não dá para o sistema medir: é regra de quem escreve.
+
 ## Referência
 
 - A tela aceita só endereço (`https://…`). Cada link vira um cartão que abre a página.
