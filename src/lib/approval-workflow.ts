@@ -35,6 +35,11 @@ export function formatRequiresCapture(formatLabels: string[]): boolean {
   });
 }
 
+/** O tipo do pacote decide se ainda falta gravar; sem pacote, vale o formato. */
+export function needsCapture(formatLabels: string[], packageKind?: "capture" | "creation"): boolean {
+  return packageKind ? packageKind === "capture" && formatRequiresCapture(formatLabels) : formatRequiresCapture(formatLabels);
+}
+
 export function taskStatusAfterClientDecision(stage: ApprovalStage, status: PlanApprovalStatus, needsCapture = false): TaskStatus {
   if (status === "rejected") return "problema";
   if (status === "changes_requested") return "ajuste";

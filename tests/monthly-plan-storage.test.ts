@@ -54,6 +54,20 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("planos na persistência e no portal", () => {
+  it("vídeo de captação pronto para criação fica com quem edita o pacote", async () => {
+    const pack = { plan_id: "october", label: "Reels", sequence_order: 0, recording_assignee_id: "dono", editing_assignee_id: "dono", created_at: "2026-10-01T12:00:00Z" };
+    tables.plan_captacoes = [{ ...pack, id: "gravado", package_kind: "capture" }, { ...pack, id: "criado", package_kind: "creation" }];
+    const video = (id: string, captacao: string) => ({ ...task(id, "october"), status: "aguardando_captacao", captacao_id: captacao, assignee_id: "design" });
+    tables.tasks.push(video("v1", "gravado"), video("v2", "criado"));
+    const ready = await updateTask("v1", { status: "pronto_para_criacao" });
+    expect(ready).toMatchObject({ assigneeId: "dono", assigneeSource: "captacao" });
+    expect(ready?.statusHistory.at(-1)).toMatchObject({ status: "pronto_para_criacao", assigneeId: "dono" });
+    expect((await updateTask("v2", { status: "pronto_para_criacao" }))?.assigneeId).toBe("design");
+    // Outra edição não devolve a demanda: só a entrada em pronto para criação.
+    await updateTask("v1", { assigneeId: "outra" });
+    expect((await updateTask("v1", { name: "V1 · Novo tema" }))?.assigneeId).toBe("outra");
+  });
+
   it("cria qualquer tarefa no mês atual e preserva plano explícito", async () => {
     const automatic = await createTask({ projectId: "client", name: "Sem prazo" });
     expect(automatic.planId).toBe("october");

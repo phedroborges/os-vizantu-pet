@@ -35,6 +35,13 @@ Texto simples em todos os campos: sem negrito, títulos, tabelas ou qualquer mar
 
 "Novo pacote" junta demandas que já existem no plano e não cria nenhuma. Gerar conteúdos em branco por quantidade é outra opção, em "Criar conteúdos novos".
 
+## Padrão dos pacotes do mês
+
+- "Pacote de Reels": todos os vídeos do mês, em um pacote só. Cliente com captação usa o tipo captação, porque os vídeos são gravados no mesmo dia. Cliente sem captação usa o tipo criação.
+- "Pacote de Imagens": carrosséis e estáticos. Stories, capas e impressos ficam fora.
+- O tipo do pacote decide o próximo passo do texto aprovado: captação vai para "Aguardando captação"; criação vai direto para "Pronto para criação".
+- Vídeo de pacote de captação que fica pronto para criação vai para quem edita o pacote. O resto segue para o design.
+
 ## Demanda com problema
 
 Problema é o mesmo que descartada. Continua na lista para consulta, mas não entra em total, progresso, formatos, atraso nem pendência. A regra é `isDiscarded`, em `src/lib/types.ts`.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canReviewItem, approvalRound, approvalStage, derivePlanStage, formatRequiresCapture, nextApprovalReviewVersion, planStageLabel, settleApproval, summarizeApprovalRound, taskStatusAfterClientDecision } from "../src/lib/approval-workflow";
+import { canReviewItem, approvalRound, approvalStage, derivePlanStage, formatRequiresCapture, needsCapture, nextApprovalReviewVersion, planStageLabel, settleApproval, summarizeApprovalRound, taskStatusAfterClientDecision } from "../src/lib/approval-workflow";
 
 describe("finalizado é absoluto", () => {
   it("conta como criativo aprovado o que foi finalizado sem resposta do cliente", () => {
@@ -144,4 +144,11 @@ describe("etapa derivada do plano", () => {
     expect(planStageLabel("ativo")).toBe("Ativo");
     expect(planStageLabel("aprovado")).toBe("Aprovado");
   });
+});
+
+it("o tipo do pacote decide se o texto aprovado ainda espera captação", () => {
+  expect(needsCapture(["Reels"], "capture")).toBe(true);
+  expect(needsCapture(["Reels"], "creation")).toBe(false);
+  expect(needsCapture(["Carrossel"], "capture")).toBe(false);
+  expect(needsCapture(["Reels"])).toBe(true);
 });

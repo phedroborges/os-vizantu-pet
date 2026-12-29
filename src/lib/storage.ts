@@ -10,7 +10,7 @@ import { buildApprovalHistory, type ApprovalHistoryEntry } from "./approval-hist
 import { organizeClientPackages, type ClientPackageAssignment } from "./client-packages";
 import { currentMonthKey, isOverdue, moveMonth, todayIso } from "./dates";
 import { notificationKey, type NotificationTask } from "./notification-groups";
-import { canReviewItem, derivePlanStage, formatRequiresCapture, isForApproval, nextApprovalReviewVersion, settleApproval, taskStatusAfterClientDecision } from "./approval-workflow";
+import { canReviewItem, derivePlanStage, needsCapture, isForApproval, nextApprovalReviewVersion, settleApproval, taskStatusAfterClientDecision } from "./approval-workflow";
 import { displayStatus, isResolvedForClient } from "./client-steps";
 import { mergePreferences, normalizePreferences, type MemberPreferences } from "./preferences";
 import { inheritsCaptureEditor } from "./assignee-inheritance";
@@ -893,6 +893,7 @@ export async function updateTask(
   const row = unwrap(await getSupabase().from("tasks").update(update).eq("id", id).select().maybeSingle());
   if (!row) return undefined;
   let [updated] = await attachPlanKind([mapTask(row as TaskRow)]);
+  if (updated.status === "pronto_para_criacao" && current.status !== updated.status) updated = await keepCaptureEditor(updated, patch.assigneeId);
   const tracked: [string, unknown, unknown][] = [
     ["name", current.name, updated.name], ["projectId", current.projectId, updated.projectId], ["assigneeId", current.assigneeId ?? null, updated.assigneeId ?? null],
     ["status", current.status, updated.status], ["dueDate", current.dueDate ?? null, updated.dueDate ?? null], ["seasonal", current.seasonal, updated.seasonal],
@@ -915,6 +916,20 @@ export async function updateTask(
     void queueTaskNotice(updated.projectId, updated.id);
   }
   return updated;
+}
+
+// O banco passa toda demanda pronta para criação para o design. Vídeo gravado em
+// pacote de captação é editado por quem o pacote diz, então volta para essa
+// pessoa. O gatilho só age na troca de status, por isso este ajuste permanece.
+async function keepCaptureEditor(task: Task, chosen?: string | null): Promise<Task> {
+  if (!task.captacaoId) return task;
+  const db = getSupabase();
+  const pack = unwrap(await db.from("plan_captacoes").select("package_kind, editing_assignee_id, client_produces").eq("id", task.captacaoId).maybeSingle()) as Pick<PlanCaptacaoRow, "package_kind" | "editing_assignee_id" | "client_produces"> | null;
+  const editor = chosen || pack?.editing_assignee_id;
+  if (pack?.package_kind !== "capture" || pack.client_produces || !editor || editor === task.assigneeId) return task;
+  const history = task.statusHistory.map((entry, index) => index === task.statusHistory.length - 1 && !entry.exitedAt ? { ...entry, assigneeId: editor } : entry);
+  const row = unwrap(await db.from("tasks").update({ assignee_id: editor, assignee_source: chosen ? "manual" : "captacao", status_history: history }).eq("id", task.id).eq("status", "pronto_para_criacao").select().maybeSingle());
+  return row ? (await attachPlanKind([mapTask(row as TaskRow)]))[0] : task;
 }
 
 // "timeline": tudo o que aconteceu, com as edições menores sem os valores.
@@ -1690,10 +1705,13 @@ export async function submitPlanApprovalResponse(input: {
   const formatRows = task.formatTagIds.length
     ? unwrap(await db.from("tags").select("label").eq("kind", "formato").in("id", task.formatTagIds)) as { label: string }[]
     : [];
+  const pack = task.captacaoId
+    ? unwrap(await db.from("plan_captacoes").select("package_kind").eq("id", task.captacaoId).maybeSingle()) as { package_kind: "capture" | "creation" } | null
+    : null;
   const nextTaskStatus = taskStatusAfterClientDecision(
     isCreativeStage ? "creative" : "copy",
     input.status,
-    formatRequiresCapture(formatRows.map((format) => format.label)),
+    needsCapture(formatRows.map((format) => format.label), pack?.package_kind),
   );
   await updateTask(task.id, { status: nextTaskStatus });
   if (input.comment?.trim()) {
