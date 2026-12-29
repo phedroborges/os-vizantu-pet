@@ -1,5 +1,6 @@
 "use client";
 // As peças pequenas que todas as telas do CRM dividem.
+import { podeVer } from "@/lib/permissions";
 import { CalendarDays, Check, ChevronLeft, Clock, Flame, Info, MessageCircle, Pencil, Plus, Search, Snowflake, Sparkles, Tag, Thermometer, Trash2, UserRound, type LucideIcon } from "lucide-react";
 import { CompletionMark } from "@/components/project-controls";
 import { useId, useRef, useState, type ReactNode } from "react";
@@ -205,7 +206,7 @@ export function DealTags({ deal, max }: { deal: CrmDeal; max?: number }) {
 
 const ownerOptions = (members: ReturnType<typeof useCrm>["members"], value?: string | null): TaskOption[] => [
   { id: "", label: "Sem responsável", icon: <i><UserRound size={16} /></i> },
-  ...members.filter((member) => (member.active && member.role !== "agente") || member.id === value).map((member) => ({ id: member.id, label: member.name, icon: <Avatar name={member.name} imageUrl={member.avatarUrl} size={30} /> })),
+  ...members.filter((member) => (member.active && podeVer(member.role, "crm")) || member.id === value).map((member) => ({ id: member.id, label: member.name, icon: <Avatar name={member.name} imageUrl={member.avatarUrl} size={30} /> })),
 ];
 export function OwnerChoice({ value, choose, buttonClass = "pc-select", children }: { value: string | null; choose: (id: string | null) => void; buttonClass?: string; children?: ReactNode }) {
   const { members } = useCrm();

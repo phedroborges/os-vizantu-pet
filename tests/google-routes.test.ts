@@ -37,14 +37,12 @@ it("a volta só termina com o mesmo estado", async () => {
   expect((await back("error=access_denied&state=estado")).headers.get("location")).toContain("cancelado");
   expect(finish).not.toHaveBeenCalled();
 });
-it("quem não é dono liga a própria agenda, mas não o Drive", async () => {
+it("quem não é dono não liga o Drive nem a agenda do CRM", async () => {
   role = "social_media";
   const { GET, DELETE } = await import("@/app/api/google/route");
-  expect((await connect("?para=agenda")).status).toBe(307);
   for (const response of [await connect(), await back("code=c&state=estado"), await GET(), await put({ p1: "drive-1" }), await DELETE()]) expect(response.status).toBe(403);
-  // O login da IA não usa o CRM: nem a agenda.
-  role = "agente";
-  for (const response of [await connect("?para=agenda"), await back("code=c&state=estado", "google-volta=agenda.estado.prova.Lw")]) expect(response.status).toBe(403);
+  // A agenda é do CRM, e o CRM é só do dono.
+  for (role of ["gestor", "social_media", "diretor_criativo", "agente"]) for (const response of [await connect("?para=agenda"), await back("code=c&state=estado", "google-volta=agenda.estado.prova.Lw")]) expect(response.status).toBe(403);
   expect(finish).not.toHaveBeenCalled();
   expect(link).not.toHaveBeenCalled();
 });

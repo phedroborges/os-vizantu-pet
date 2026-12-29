@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { phoneKey } from "@/lib/crm/phone";
+import { ROLE_PROFILES } from "@/lib/permissions";
 import type { UserRole } from "@/lib/types";
 
 // Um banco de mentira que obedece aos filtros: é ele que prova quem vê o quê.
@@ -43,7 +44,10 @@ vi.mock("@/lib/crm/storage", () => ({
   mutateCrm: done, mutateChat: done, loadMessages: done, sendFile: done, syncGroups: done, linkWhatsapp: done, unlinkWhatsapp: done, chatFor: done,
   chatPhoto: async () => null, loadMedia: async () => null, whatsappLink: async () => ({ configured: true, online: true, other: "outro.exemplo" }),
 }));
-beforeEach(() => { role = "gestor"; done.mockClear(); });
+// Hoje só o dono entra no CRM. A trava por lead continua valendo se outro cargo
+// voltar a entrar, por isso ela é testada com a porta do gestor aberta.
+const closed = ROLE_PROFILES.gestor.areas;
+beforeEach(() => { role = "gestor"; ROLE_PROFILES.gestor.areas = [...closed, "crm"]; done.mockClear(); });
 
 const ask = (body?: unknown) => new Request("https://sistema.exemplo/api/crm", body ? { method: "POST", body: JSON.stringify(body) } : undefined);
 const at = (id: string) => ({ params: Promise.resolve({ id }) });
@@ -60,9 +64,15 @@ it("quem atende abre só os seus; o dono, tudo", async () => {
   const all = await (await (await crm()).GET()).json();
   expect([all.deals.length, all.unread, all.scheduled.length]).toEqual([5, 9, 3]);
 });
-it("o login da IA não entra no CRM", async () => {
-  role = "agente";
-  expect((await (await crm()).GET()).status).toBe(403);
+it("só o dono entra no CRM", async () => {
+  ROLE_PROFILES.gestor.areas = closed;
+  const { GET: talks } = await import("@/app/api/crm/conversas/route");
+  for (const other of ["gestor", "social_media", "diretor_criativo", "agente"] as UserRole[]) {
+    role = other;
+    expect([other, (await (await crm()).GET()).status, await send({ action: "mover", dealId: MINE }), (await talks()).status]).toEqual([other, 403, 403, 403]);
+  }
+  role = "dono";
+  expect((await (await crm()).GET()).status).toBe(200);
 });
 it("a ficha de outra pessoa responde como se não existisse", async () => {
   const { GET } = await import("@/app/api/crm/[id]/route");

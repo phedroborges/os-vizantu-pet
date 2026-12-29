@@ -35,8 +35,8 @@ const TODAS_AS_AREAS: AppArea[] = [
   "ia",
   // Página dedicada do servidor MCP (conexões, ferramentas e simulador).
   "mcp",
-  // Leads, valores e a conversa do WhatsApp da Vizantu. O dono vê tudo; os outros,
-  // só o que atendem (src/lib/crm/visible.ts).
+  // Leads, valores e a conversa do WhatsApp da Vizantu. Hoje, só do dono. Se outro
+  // cargo voltar a entrar, vê só o que atende (src/lib/crm/visible.ts).
   "crm",
 ];
 
@@ -47,14 +47,14 @@ export const ROLE_PROFILES: Record<UserRole, RoleProfile> = {
     gerenciaCredenciais: true, veTodosOsProjetos: true, inicio: "/",
   },
   gestor: {
-    // Vê o que o social media vê, mais o painel e os contratos. Membros
-    // continua fora: ele gerencia entrega, não o time.
-    areas: ["dashboard", "ranking", "projetos", "tarefas", "notificacoes", "planos", "pesquisas", "contratos", "comunicados", "conhecimento", "configuracoes", "ia", "crm"],
+    // Vê o que o social media vê, mais o painel e os comunicados. Contratos,
+    // financeiro, CRM e membros são só do dono.
+    areas: ["dashboard", "ranking", "projetos", "tarefas", "notificacoes", "planos", "pesquisas", "comunicados", "conhecimento", "configuracoes", "ia"],
     planeja: true, gerenciaEquipe: true, gerenciaMembros: false, veCredenciais: true,
     gerenciaCredenciais: false, veTodosOsProjetos: true, inicio: "/",
   },
   social_media: {
-    areas: ["ranking", "projetos", "tarefas", "notificacoes", "planos", "pesquisas", "conhecimento", "configuracoes", "ia", "crm"],
+    areas: ["ranking", "projetos", "tarefas", "notificacoes", "planos", "pesquisas", "conhecimento", "configuracoes", "ia"],
     // Quem publica precisa da senha do Instagram do cliente, e é quem recebe
     // esses acessos dele: cadastra, altera e apaga, só nos clientes em que
     // trabalha.
@@ -62,7 +62,7 @@ export const ROLE_PROFILES: Record<UserRole, RoleProfile> = {
     gerenciaCredenciais: true, veTodosOsProjetos: false, inicio: "/planos",
   },
   diretor_criativo: {
-    areas: ["ranking", "projetos", "tarefas", "notificacoes", "planos", "meu_financeiro", "conhecimento", "configuracoes", "ia", "crm"],
+    areas: ["ranking", "projetos", "tarefas", "notificacoes", "planos", "meu_financeiro", "conhecimento", "configuracoes", "ia"],
     planeja: false, gerenciaEquipe: false, gerenciaMembros: false, veCredenciais: false,
     gerenciaCredenciais: false, veTodosOsProjetos: false, inicio: "/tarefas",
   },
@@ -220,7 +220,7 @@ export const ROLES_QUE_PLANEJAM: UserRole[] = TODOS_OS_ROLES.filter(podePlanejar
  * apagar fonte e editar campo do guia à mão continuam só de quem planeja. */
 export const ROLES_QUE_ALIMENTAM_O_GUIA: UserRole[] = [...ROLES_QUE_PLANEJAM, "agente"];
 
-/** Quem gerencia a operação: painel, contratos, equipe de cliente, aviso ao time. */
+/** Quem gerencia a operação: painel, equipe de cliente, aviso ao time. */
 export const ROLES_DE_GESTAO: UserRole[] = TODOS_OS_ROLES.filter(podeGerenciarEquipe);
 
 /** Quem abre a senha do cliente. Ver não é o mesmo que cadastrar: alterar e

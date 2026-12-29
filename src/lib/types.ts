@@ -38,7 +38,7 @@ export type UserRole = "dono" | "gestor" | "social_media" | "diretor_criativo" |
 
 export const USER_ROLES: { value: UserRole; label: string; description: string }[] = [
   { value: "dono", label: "Dono", description: "Acesso a tudo, sem exceção." },
-  { value: "gestor", label: "Gestor", description: "Gerencia entrega e resultado: painel, contratos e a equipe de cada cliente." },
+  { value: "gestor", label: "Gestor", description: "Gerencia entrega e resultado: painel, comunicados e a equipe de cada cliente." },
   { value: "social_media", label: "Social media", description: "Analisa, planeja e deixa tudo pronto para a criação." },
   { value: "diretor_criativo", label: "Diretor criativo", description: "Pega o que está pronto, produz e finaliza." },
   { value: "agente", label: "Agente de IA", description: "Lê clientes, planos e demandas; cria e comenta demandas. Não vê senhas, contratos nem financeiro." },

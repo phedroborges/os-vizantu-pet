@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { apiFailure } from "@/lib/api-error";
 import { isResponse, requireUser } from "@/lib/authz";
-import { ROLES_DE_GESTAO } from "@/lib/permissions";
+import { rolesQueVeem } from "@/lib/permissions";
 import type { UserRole } from "@/lib/types";
 import { buildContractBody, contractTemplate, defaultStructure, initialFields, PAYMENT_STRUCTURES, type PaymentMode, type PaymentStructure } from "@/lib/contract-templates";
 import { contractsWithClient, createContract, listContracts } from "@/lib/storage";
@@ -10,7 +10,7 @@ import { contractsWithClient, createContract, listContracts } from "@/lib/storag
 // todo mundo que edita tarefa.
 // O gestor acompanha o que foi contratado; alterar contrato continua sendo
 // do dono.
-const ROLES_LEITURA = ROLES_DE_GESTAO;
+const ROLES_LEITURA = rolesQueVeem("contratos");
 const ROLES_ESCRITA: UserRole[] = ["dono"];
 
 export async function GET() {

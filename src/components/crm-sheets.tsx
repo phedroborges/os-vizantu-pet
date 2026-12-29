@@ -1,6 +1,7 @@
 "use client";
 // Trazer leads de uma planilha e levar para uma. A conferência acontece aqui,
 // linha a linha, antes de qualquer coisa ir para o banco.
+import { podeVer } from "@/lib/permissions";
 import { ArrowLeft, Check, CircleAlert, CircleCheck, ClipboardPaste, Download, FileSpreadsheet, FileUp, Info, Tag, TriangleAlert, UserRound, Waypoints } from "lucide-react";
 import { CompletionMark } from "@/components/project-controls";
 import { useMemo, useRef, useState } from "react";
@@ -71,7 +72,7 @@ export function ImportDialog({ close }: { close: () => void }) {
       open(file.name, parseTable(text));
     } catch (error) { setProblem(error instanceof Error ? error.message : "Não foi possível abrir este arquivo."); }
   }
-  const checked = useMemo(() => (table ? checkRows(table.rows, columns, { stages: data.stages, tags: data.tags, members: members.filter((member) => member.active) }, today) : []), [table, columns, data.stages, data.tags, members, today]);
+  const checked = useMemo(() => (table ? checkRows(table.rows, columns, { stages: data.stages, tags: data.tags, members: members.filter((member) => member.active && podeVer(member.role, "crm")) }, today) : []), [table, columns, data.stages, data.tags, members, today]);
   const good = checked.filter((item) => item.row);
   const bad = checked.length - good.length;
   const warned = good.filter((item) => item.notes.length).length;

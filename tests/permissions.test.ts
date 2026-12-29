@@ -18,11 +18,11 @@ describe("o que cada cargo enxerga", () => {
     for (const area of areas) expect(podeVer("dono", area), area).toBe(true);
   });
 
-  it("o gestor gerencia entrega: painel e contratos sim, membros não", () => {
-    for (const area of ["dashboard", "contratos", "pesquisas", "planos", "projetos", "tarefas"] as AppArea[]) {
+  it("o gestor gerencia entrega: painel sim, membros e contratos não", () => {
+    for (const area of ["dashboard", "pesquisas", "planos", "projetos", "tarefas"] as AppArea[]) {
       expect(podeVer("gestor", area), area).toBe(true);
     }
-    for (const area of ["membros"] as AppArea[]) {
+    for (const area of ["membros", "contratos", "financeiro", "crm"] as AppArea[]) {
       expect(podeVer("gestor", area), area).toBe(false);
     }
   });
@@ -45,14 +45,14 @@ describe("o que cada cargo enxerga", () => {
     }
   });
 
-  it("todo mundo da equipe entra no CRM, menos o login da IA", () => {
-    expect(rolesQueVeem("crm")).toEqual(["dono", "gestor", "social_media", "diretor_criativo"]);
+  it("CRM, contratos e financeiro são só do dono", () => {
+    for (const area of ["crm", "contratos", "financeiro"] as AppArea[]) expect(rolesQueVeem(area), area).toEqual(["dono"]);
   });
 
   it("membros e conexões de IA não saem do dono, e a base é de toda a equipe", () => {
     expect(rolesQueVeem("membros")).toEqual(["dono"]);
     for (const cargo of CARGOS) {
-      expect(abasDeConfiguracoes(cargo), cargo).toEqual(cargo === "dono" ? ["perfil", "membros", "conhecimento", "ias", "integracoes"] : cargo === "agente" ? ["perfil", "conhecimento"] : ["perfil", "conhecimento", "integracoes"]);
+      expect(abasDeConfiguracoes(cargo), cargo).toEqual(cargo === "dono" ? ["perfil", "membros", "conhecimento", "ias", "integracoes"] : ["perfil", "conhecimento"]);
       for (const area of ["membros", "conhecimento"] as AppArea[]) expect(apareceNoMenu(cargo, area), area).toBe(false);
       expect(apareceNoMenu(cargo, "configuracoes"), cargo).toBe(true);
     }
@@ -68,9 +68,8 @@ describe("o que cada cargo enxerga", () => {
     expect(podeVerCredenciais("diretor_criativo")).toBe(false);
   });
 
-  it("painel e contrato são de quem gerencia", () => {
+  it("o painel é de quem gerencia", () => {
     expect(rolesQueVeem("dashboard")).toEqual(["dono", "gestor"]);
-    expect(rolesQueVeem("contratos")).toEqual(["dono", "gestor"]);
     expect(ROLES_DE_GESTAO).toEqual(["dono", "gestor"]);
   });
 
@@ -138,7 +137,7 @@ describe("o que cada cargo pode fazer", () => {
 
   it("as abas do cliente seguem as mesmas regras do menu", () => {
     expect(abasDoProjeto("dono")).toEqual(["informacoes", "linha_do_tempo", "onboard", "calendario", "planos", "arquivos", "resultados", "atendimento", "pesquisas", "documentos", "acessos", "equipe", "comunicacao"]);
-    expect(abasDoProjeto("gestor")).toEqual(["informacoes", "linha_do_tempo", "onboard", "calendario", "planos", "arquivos", "resultados", "atendimento", "pesquisas", "documentos", "acessos", "equipe", "comunicacao"]);
+    expect(abasDoProjeto("gestor")).toEqual(["informacoes", "linha_do_tempo", "onboard", "calendario", "planos", "arquivos", "resultados", "atendimento", "pesquisas", "acessos", "equipe", "comunicacao"]);
     expect(abasDoProjeto("social_media")).toEqual(["informacoes", "linha_do_tempo", "onboard", "calendario", "planos", "arquivos", "resultados", "atendimento", "pesquisas", "acessos", "comunicacao"]);
     expect(abasDoProjeto("diretor_criativo")).toEqual(["informacoes", "linha_do_tempo", "calendario", "planos", "arquivos", "resultados"]);
     // Contrato não aparece para quem não o vê no menu; senha, só para quem publica.
