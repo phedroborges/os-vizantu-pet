@@ -1,5 +1,5 @@
 "use client";
-import { useState, type ReactNode, type Ref } from "react";
+import { useState, type HTMLAttributes, type ReactNode, type Ref } from "react";
 import { CompletionMark } from "@/components/project-controls";
 import { DayPicker } from "react-day-picker";
 import { ptBR } from "react-day-picker/locale";
@@ -12,7 +12,8 @@ import { Avatar, AvatarName } from "./avatar";
 import { StatusTag } from "./status-tag";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 
-export type TaskOption = { id: string; label: string; hint?: string; icon?: ReactNode; group?: string; /** Botão próprio ao lado da opção. */ action?: ReactNode };
+export type DragProps = Pick<HTMLAttributes<HTMLElement>, "draggable" | "onDragStart" | "onDragEnd" | "title">;
+export type TaskOption = { id: string; label: string; hint?: string; icon?: ReactNode; group?: string; /** Botão próprio ao lado da opção. */ action?: ReactNode; /** Dá para arrastar a opção para fora do menu. */ drag?: DragProps };
 export function projectOptions(projects: Project[]): TaskOption[] {
   return projects.map((p) => ({
     id: p.id,
@@ -105,7 +106,7 @@ export function ChoiceList({
         {matches.map((o, i) => (
           <div key={o.id}>
             {o.group && o.group !== matches[i - 1]?.group && <small className="choice-group">{o.group}</small>}
-            <button type="button" aria-pressed={selected.includes(o.id)} onClick={() => choose(o.id)}>
+            <button type="button" aria-pressed={selected.includes(o.id)} {...o.drag} onClick={() => choose(o.id)}>
               {o.icon}
               <span>
                 {o.label}

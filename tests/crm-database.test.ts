@@ -5,7 +5,8 @@ import { readForm } from "@/lib/crm/form";
 import { readMessage } from "@/lib/crm/message";
 
 const db = new PGlite();
-const migration = ["20261225030000_crm.sql", "20261226090000_crm_completo.sql", "20261227090000_crm_funis.sql", "20261228090000_crm_grupos.sql"].map((name) => readFileSync(`supabase/migrations/${name}`, "utf8")).join("\n");
+const migration = ["20261225030000_crm.sql", "20261226090000_crm_completo.sql", "20261227090000_crm_funis.sql", "20261228090000_crm_grupos.sql", "20270103090000_crm_conversa_unica.sql"].map((name) => readFileSync(`supabase/migrations/${name}`, "utf8")).join("\n");
+const unicaMigration = readFileSync("supabase/migrations/20270103090000_crm_conversa_unica.sql", "utf8");
 const funisMigration = readFileSync("supabase/migrations/20261227090000_crm_funis.sql", "utf8");
 beforeAll(async () => {
   await db.exec(`
@@ -121,6 +122,53 @@ it("quem chega pelo código interno e depois pelo número é a mesma conversa", 
   await receive(message("B3"));
   expect(await count("crm_chats")).toBe(1);
   expect(await count("crm_messages")).toBe(3);
+});
+it("resposta que chega só com o código interno entra na conversa certa", async () => {
+  const sent = message("C1", { IsFromMe: true }, "tem day-use?");
+  const reply = (id: string, quoted?: string) => ({ ...(message(id, { Chat: "888@lid", PushName: "" }, "Não.") as object), ...(quoted ? { quoted: { wa_id: quoted, kind: "texto", text: "tem day-use?" } } : {}) });
+  await receive(sent);
+  await receive(reply("C2", "C1"));
+  // Dali em diante o código já é conhecido, mesmo sem responder a nada.
+  await receive(reply("C3"));
+  expect(await count("crm_chats")).toBe(1);
+  expect(await one("select phone_key, lid, last_text, unread from crm_chats")).toEqual({ phone_key: "556499990001", lid: "888@lid", last_text: "Não.", unread: 2 });
+});
+it("o código que vem ao lado do número fica guardado", async () => {
+  await receive(message("D1", { SenderAlt: "888:3@lid" }));
+  await receive(message("D2", { Chat: "888@lid", PushName: "" }));
+  expect(await count("crm_chats")).toBe(1);
+});
+it("conversa separada volta para a certa com tudo o que tinha, e outra pessoa fica de fora", async () => {
+  await receive(message("E1"));
+  await receive(message("E2", { Chat: "888@lid", PushName: "", Timestamp: "2026-12-24T13:00:00Z" }, "perdida"));
+  await receive(message("E3", { Chat: "999@lid", PushName: "Outra" }));
+  await db.exec("insert into crm_scheduled (chat_id, text, send_at) select id, 'depois', now() + interval '1 day' from crm_chats where jid = '888@lid'");
+  expect(await count("crm_chats")).toBe(3);
+  await receive(message("E4", { SenderAlt: "888@lid", Timestamp: "2026-12-24T12:30:00Z" }));
+  expect(await count("crm_chats")).toBe(2);
+  expect(await count("crm_messages")).toBe(4);
+  expect(await one("select h.last_text, h.unread, h.name, (select count(*)::int from crm_messages m where m.chat_id = h.id) mensagens, (select count(*)::int from crm_scheduled s where s.chat_id = h.id) agendadas from crm_chats h where phone_key is not null")).toEqual({ last_text: "perdida", unread: 3, name: "Ana", mensagens: 3, agendadas: 1 });
+});
+it("dois leads diferentes não se misturam", async () => {
+  await receive(message("F1"));
+  await receive(message("F2", { Chat: "888@lid", PushName: "" }));
+  await db.exec("with a as (insert into crm_contacts (name) values ('Um') returning id), b as (insert into crm_contacts (name) values ('Dois') returning id) update crm_chats set contact_id = case when phone_key is null then (select id from a) else (select id from b) end");
+  await receive(message("F3", { SenderAlt: "888@lid" }));
+  expect(await count("crm_chats")).toBe(2);
+});
+it("resposta no particular a uma mensagem de grupo não junta com o grupo", async () => {
+  await db.query("select crm_receive_message($1)", [JSON.stringify({ jid: "120363000000000009@g.us", group: true, wa_id: "G9", mine: true, kind: "texto", text: "oi", preview: "oi", sent_at: at })]);
+  await receive({ ...(message("H1", { Chat: "888@lid" }) as object), quoted: { wa_id: "G9", kind: "texto", text: "oi" } });
+  expect(await count("crm_chats")).toBe(2);
+});
+it("a atualização junta as que já estavam separadas", async () => {
+  await receive(message("I1", { IsFromMe: true }));
+  await receive(message("I2", { Chat: "888@lid", PushName: "" }, "Não."));
+  await receive(message("I3", { Chat: "999@lid", PushName: "Outra" }));
+  await db.exec(`update crm_messages set quoted = '{"wa_id":"I1"}' where wa_id = 'I2'; update crm_chats set lid = null`);
+  await db.exec(unicaMigration);
+  expect(await count("crm_chats")).toBe(2);
+  expect(await one("select lid, last_text from crm_chats where phone_key is not null")).toMatchObject({ lid: "888@lid" });
 });
 it("nada do CRM fica aberto para o navegador", async () => {
   const { rows } = await db.query<{ relrowsecurity: boolean }>("select relrowsecurity from pg_class where relkind = 'r' and relname like 'crm\\_%'");

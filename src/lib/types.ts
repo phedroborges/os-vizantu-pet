@@ -187,6 +187,7 @@ export type Comment = {
   newValue?: unknown;
 };
 
+/** "announcement" só existe para mostrar os avisos antigos que já estão no banco. */
 export type NotificationType = "mention" | "task_assigned" | "task_overdue" | "announcement" | "contract_ending" | "finance_closing";
 
 export type Notification = {
@@ -442,33 +443,6 @@ export type PlanEvent = {
   eventType: string;
   eventDate: string;
   createdBy?: string;
-  createdAt: string;
-};
-
-// ---------- Aviso (broadcast com confirmação obrigatória) ----------
-// scope="all" avisa todo mundo; "role" avisa uma categoria (dono/editor/
-// visualizador); "member" avisa uma pessoa específica. Some da tela do
-// destinatário só depois do ack explícito (announcement_acknowledgements) —
-// nunca por timeout, nunca por fechar sem clicar.
-
-export type AnnouncementScope = "all" | "role" | "member";
-
-export const ANNOUNCEMENT_SCOPES: { value: AnnouncementScope; label: string }[] = [
-  { value: "all", label: "Todos os usuários" },
-  { value: "role", label: "Uma categoria (papel)" },
-  { value: "member", label: "Um usuário específico" },
-];
-
-export type Announcement = {
-  id: string;
-  title?: string;
-  body: string;
-  createdBy?: string;
-  scope: AnnouncementScope;
-  scopeRole?: UserRole;
-  scopeMemberId?: string;
-  active: boolean;
-  expiresAt?: string;
   createdAt: string;
 };
 

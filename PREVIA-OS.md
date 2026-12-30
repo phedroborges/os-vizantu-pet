@@ -52,6 +52,8 @@ A lateral segue o tema. Em **Equipe**, selecione um nome no ranking para consult
 
 Em [Tarefas](http://127.0.0.1:31112/design-system/os/tarefas), os números filtram Lista, Calendário e Quadro. Os totais acompanham a busca e os filtros. Uma aprovação de texto com prazo vencido pode estar tanto em aprovação quanto em atraso. As tarefas em aprovação da peça já saíram do prazo operacional.
 
+A janela que pergunta das tarefas paradas em "Pronto para criação" abre [por este endereço](http://127.0.0.1:31112/design-system/os/tarefas?aviso=paradas). Na prévia, nada é gravado nem adiado.
+
 Use **Minhas tarefas** para selecionar seu nome como responsável. Clique no título para abrir a tarefa, ou ajuste a etapa e o responsável na própria linha. No calendário, use **+** no dia para iniciar uma tarefa com o prazo preenchido. Um único projeto filtrado vem pré-selecionado. Nos demais casos, escolha o cliente antes de criar.
 
 Na demonstração, edições e novas tarefas duram só durante a sessão da aba e aparecem também dentro do projeto. Comentários, anexos, histórico remoto, exclusão, duplicação e alterações no catálogo ficam fora da simulação.
@@ -158,7 +160,7 @@ Na prévia, fechamentos, pagamentos, notas e preços ficam só na aba aberta do 
 
 ## Configurações
 
-Membros e Base de conhecimento ficam em **Gestão > Configurações**: [abrir](http://127.0.0.1:31112/design-system/os/configuracoes). Os endereços antigos `/membros` e `/conhecimento` levam para lá.
+Membros e Base de conhecimento ficam em **Configurações**, na engrenagem ao lado do seu nome, no fim do menu: [abrir](http://127.0.0.1:31112/design-system/os/configuracoes). Os endereços antigos `/membros` e `/conhecimento` levam para lá.
 
 - **Meu perfil:** foto, nome, tema e senha. Na prévia, a senha atual é `vizantu-demo`.
 - **Membros** (só o dono): cargo, clientes, listas de tarefas, uso da IA e acesso de cada pessoa. O dono não consegue tirar o próprio acesso.

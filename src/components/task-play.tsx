@@ -15,7 +15,7 @@ const NEXT: Record<TimerState, { action: TimerAction; label: string }> = {
   pausada: { action: "retomar", label: "Continuar" },
 };
 
-function PlayButton({ task, state, onAction }: { task: TimedTask; state: TimerState; onAction: (action: TimerAction) => void }) {
+export function PlayButton({ task, state, onAction }: { task: Pick<Task, "name">; state: TimerState; onAction: (action: TimerAction) => void }) {
   const { action, label } = NEXT[state];
   return (
     <button

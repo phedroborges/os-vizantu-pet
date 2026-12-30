@@ -35,6 +35,10 @@
   outline: 2px solid white;
   outline-offset: -5px;
 }
+/* A página é a única que rola. clip corta os cantos sem prender o que fica fixo no topo. */
+.os-tasks :is(.task-workspace, .task-calendar) {
+  overflow: clip;
+}
 .os-tasks .task-workspace {
   margin: 0;
   padding: 0;
@@ -661,8 +665,8 @@
 .choice-foot button,
 .board-info,
 .board-client,
-.task-board header,
-.task-board header button,
+.board-top header,
+.board-top header button,
 .board-tags,
 .activity-toggle {
   display: flex;
@@ -816,6 +820,8 @@
   --accent: #b38aff;
   --quiet: #b4b4be;
   --rule: #303033;
+  /* Fora do .os-shell, a linha antiga some no fundo escuro. */
+  --vz-line: #3a3a3f;
   --paper: #121213;
   --vz-panel: #1b1b1d;
   --vz-text: #fbfbfc;
@@ -1091,16 +1097,22 @@
 .task-board {
   border-top: 1px solid var(--rule);
 }
-.task-board > header {
+.board-top {
+  position: sticky;
+  top: var(--page-top, 0px);
+  z-index: 6;
+  background: var(--vz-panel);
+}
+.board-top > header {
   padding: 13px 18px;
 }
-.task-board > header strong {
+.board-top > header strong {
   margin-right: auto;
   font:
     730 17px OsDisplay,
     sans-serif;
 }
-.task-board > header button,
+.board-top > header button,
 .board-move {
   border: 1px solid var(--rule);
   border-radius: 7px;
@@ -1110,8 +1122,7 @@
   color: var(--quiet);
   padding: 7px;
 }
-.task-board > header button[aria-pressed="true"],
-.task-board > header button:hover,
+.board-top > header button:hover,
 .board-move:hover {
   color: var(--accent);
   background: var(--vz-brand-soft);
@@ -1120,46 +1131,67 @@
   text-align: center;
   padding-block: 24px;
 }
-.board-rail {
+.board-rail,
+.board-names {
   display: flex;
   align-items: stretch;
-  gap: 14px;
-  overflow: auto;
+  gap: 12px;
+  overflow: auto hidden;
   overscroll-behavior-x: contain;
-  padding: 0 18px 18px;
+  scrollbar-width: none;
+  padding: 0 18px;
 }
-.task-lane {
+.board-names {
+  overflow: hidden;
+}
+.board-rail {
+  padding-bottom: 18px;
+}
+/* O nome e a coluna têm a mesma largura. Etapa vazia fica mais estreita. */
+.task-lane,
+.board-names > div {
   flex: 0 0 clamp(243px, 24%, 310px);
   min-width: 0;
+}
+:is(.task-lane, .board-names > div)[data-empty="true"] {
+  flex-basis: 204px;
+}
+.board-names > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px 11px 3px;
+}
+.board-names b {
+  color: var(--quiet);
+  font-size: 12px;
+}
+.task-lane {
   border: 1px solid var(--rule);
   background: var(--paper);
   border-radius: 11px;
   min-height: 240px;
-  padding: 0 9px 12px;
-  overflow: auto;
-  max-height: max(440px, calc(100dvh - 440px));
+  padding: 9px 9px 3px;
 }
 .task-lane[data-drop="true"] {
   background: var(--vz-brand-soft);
   border-color: var(--violet);
 }
-.task-lane > header {
-  padding: 14px 3px;
-  justify-content: space-between;
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: inherit;
-}
-.task-lane > header b {
-  color: var(--quiet);
-  font-size: 12px;
-}
-.task-lane > small {
+.task-lane > :is(small, .board-closed) {
   display: block;
+  width: 100%;
   text-align: center;
   color: var(--quiet);
-  padding: 21px;
+  font-size: 12px;
+  padding: 18px 6px;
+}
+.task-lane > .board-closed {
+  color: var(--accent);
+  font-weight: 500;
+}
+.task-lane > .board-closed:hover {
+  text-decoration: underline;
 }
 .board-item {
   position: relative;
@@ -1241,18 +1273,17 @@
   color: var(--vz-red-ink);
 }
 @media (max-width: 520px) {
-  .task-board > header strong {
-    font-size: 14px;
-  }
-  .task-board > header {
-    padding: 12px 9px;
+  .board-top > header {
+    padding: 10px 12px;
     gap: 5px;
   }
-  .task-board > header button {
-    font-size: 10px;
+  .board-rail,
+  .board-names {
+    padding-inline: 12px;
   }
-  .task-lane {
-    flex-basis: 93%;
+  .task-lane,
+  .board-names > div {
+    flex-basis: 86%;
   }
 }
 
@@ -1266,9 +1297,9 @@
   align-items: stretch;
   flex-wrap: nowrap;
   gap: 4px;
-  padding: 8px;
+  padding: 7px 8px 8px;
   position: relative;
-  height: 117px;
+  height: 94px;
   overflow: hidden;
 }
 .os-tasks .vz-cal-card .task-cal-project,
@@ -1285,10 +1316,7 @@
 .calendar-badges {
   display: flex;
   gap: 3px;
-  flex-wrap: wrap;
   align-items: center;
-  align-content: flex-start;
-  max-height: 39px;
   overflow: hidden;
   flex-shrink: 0;
   margin-top: auto;
@@ -1383,21 +1411,31 @@
 }
 @container (min-width:901px) {
   .os-tasks .task-calendar .vz-cal__day {
-    height: 318px;
-    min-height: 318px;
+    /* Dia vazio tem a altura de uma demanda; cada semana cresce até duas e o "+". */
+    min-height: 134px;
     padding: 6px;
     gap: 6px;
-    grid-template-rows: 22px 117px 117px 22px;
+    grid-template-rows: 22px;
+    grid-auto-rows: max-content;
   }
   .os-tasks .task-calendar .vz-cal__weekdays {
     position: sticky;
-    top: 0;
+    top: var(--page-top, 0px);
     background: var(--vz-panel);
-    z-index: 2;
+    z-index: 5;
   }
   .os-tasks .task-calendar .calendar-scroll {
-    max-height: max(435px, 68dvh);
-    overflow: auto;
+    overflow: visible;
+  }
+  /* No cartão estreito, o tipo é o ícone colorido da legenda e a etapa fica inteira. */
+  .calendar-badges .vz-cal-word {
+    display: none;
+  }
+  .os-tasks .calendar-badges .vz-minitag:has(> .vz-cal-word) {
+    flex: none;
+  }
+  .calendar-badges .vz-minitag:has(> .vz-cal-word) svg {
+    margin-right: 0;
   }
 }
 @container (max-width:900px) {
@@ -1979,4 +2017,15 @@
   display: block;
   color: var(--ink);
   font-weight: 600;
+}
+/* Conteúdo puxado do menu do dia: o menu sai da frente e o calendário recebe. */
+.day-options [draggable="true"] {
+  cursor: grab;
+}
+.day-options[data-away="true"] {
+  opacity: 0;
+}
+:has(> .day-options[data-away="true"]),
+.day-options[data-away="true"] {
+  pointer-events: none;
 }

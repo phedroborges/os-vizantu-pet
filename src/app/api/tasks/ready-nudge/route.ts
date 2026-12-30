@@ -13,9 +13,12 @@ export async function GET() {
   try {
     const stale = staleReadyTasks(await listReadyTasksForAssignee(auth.id), auth.id, Date.now());
     if (!stale.length) return NextResponse.json({ tasks: [] }, { headers: { "Cache-Control": "private, no-store" } });
-    const projectNames = new Map((await listProjects()).map((project) => [project.id, project.name]));
+    const projects = new Map((await listProjects()).map((project) => [project.id, project]));
     return NextResponse.json({
-      tasks: stale.map(({ task, waitingMs }) => ({ id: task.id, name: task.name, projectName: projectNames.get(task.projectId) || "", waitingMs })),
+      tasks: stale.map(({ task, waitingMs }) => {
+        const project = projects.get(task.projectId);
+        return { id: task.id, name: task.name, projectName: project?.name ?? "", avatarUrl: project?.avatarUrl, avatarColor: project?.avatarColor, waitingMs };
+      }),
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     return apiFailure(error, "carregar as tarefas prontas para criação");

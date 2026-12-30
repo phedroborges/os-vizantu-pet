@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, ArrowRightLeft, Clock3, UserRound } from "lucide-react";
-import { TASK_STATUSES, type Member, type Project, type Tag, type Task, type TaskStatus } from "@/lib/types";
+import { CLOSED_TASK_STATUSES, TASK_STATUSES, type Member, type Project, type Tag, type Task, type TaskStatus } from "@/lib/types";
 import { formatTaskDate, type DateFormatKey } from "@/lib/date-format";
 import { overdueDays } from "@/lib/dates";
 import { producedByClient } from "@/lib/assignee-inheritance";
@@ -24,6 +24,7 @@ export function TaskBoard({
   onMove,
   onOpen,
   onTimer,
+  onShowClosed,
 }: {
   tasks: Task[];
   projects: Map<string, Project>;
@@ -36,19 +37,21 @@ export function TaskBoard({
   onMove: (id: string, status: TaskStatus) => Promise<void>;
   onOpen: (task: Task) => void;
   onTimer: (id: string, action: TimerAction) => void;
+  /** Só vem quando Problema e Finalizado estão escondidos nesta tela. */
+  onShowClosed?: () => void;
 }) {
+  const names = useRef<HTMLDivElement>(null);
   const rail = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Task | null>(null);
   const [target, setTarget] = useState<TaskStatus>();
-  const [empty, setEmpty] = useState(false);
   const [moving, setMoving] = useState<string>();
   const lanes = TASK_STATUSES.map((status) => ({
     ...status,
     items: tasks.filter((t) => t.status === status.value),
-  })).filter((l) => empty || l.items.length);
+  }));
   function scroll(direction: number) {
     const el = rail.current;
-    if (el) el.scrollBy({ left: direction * ((el.firstElementChild?.clientWidth ?? 260) + 14), behavior: "smooth" });
+    el?.scrollBy({ left: direction * el.clientWidth * 0.8, behavior: "smooth" });
   }
   async function move(task: Task, status: TaskStatus) {
     setTarget(undefined);
@@ -63,23 +66,34 @@ export function TaskBoard({
   }
   return (
     <section className="task-board" aria-label="Quadro por status">
-      <header>
-        <strong>Por status</strong>
-        <button type="button" aria-pressed={empty} onClick={() => setEmpty(!empty)}>
-          {empty ? "Ocultar etapas vazias" : "Mostrar etapas vazias"}
-        </button>
-        <button type="button" aria-label="Etapa anterior" onClick={() => scroll(-1)}>
-          <ChevronLeft size={17} />
-        </button>
-        <button type="button" aria-label="Próxima etapa" onClick={() => scroll(1)}>
-          <ChevronRight size={17} />
-        </button>
-      </header>
+      <div className="board-top">
+        <header>
+          <strong>Por status</strong>
+          <button type="button" aria-label="Etapas anteriores" onClick={() => scroll(-1)}>
+            <ChevronLeft size={17} />
+          </button>
+          <button type="button" aria-label="Próximas etapas" onClick={() => scroll(1)}>
+            <ChevronRight size={17} />
+          </button>
+        </header>
+        <div className="board-names" ref={names}>
+          {lanes.map((lane) => (
+            <div key={lane.value} data-empty={!lane.items.length}>
+              <StatusTag status={lane.value} colorByStatus={colors} />
+              <b>{lane.items.length}</b>
+            </div>
+          ))}
+        </div>
+      </div>
       {!tasks.length && <p>Nenhuma tarefa encontrada. Confira a busca e os filtros ativos.</p>}
       <div
         className="board-rail"
         ref={rail}
         tabIndex={0}
+        // Os nomes das etapas ficam presos no topo da página e andam junto com as colunas.
+        onScroll={(event) => {
+          if (names.current) names.current.scrollLeft = event.currentTarget.scrollLeft;
+        }}
         onDragOver={(event) => {
           if (!drag) return;
           const el = event.currentTarget;
@@ -93,6 +107,7 @@ export function TaskBoard({
             key={lane.value}
             className="task-lane"
             aria-label={lane.label}
+            data-empty={!lane.items.length}
             data-drop={lane.value === target}
             onDragOver={(event) => {
               if (drag && canEdit && lane.value !== drag.status) {
@@ -109,11 +124,14 @@ export function TaskBoard({
               if (drag) void move(drag, lane.value);
             }}
           >
-            <header>
-              <StatusTag status={lane.value} colorByStatus={colors} />
-              <b>{lane.items.length}</b>
-            </header>
-            {!lane.items.length && <small>Sem tarefas</small>}
+            {!lane.items.length &&
+              (onShowClosed && CLOSED_TASK_STATUSES.includes(lane.value) ? (
+                <button type="button" className="board-closed" onClick={onShowClosed}>
+                  Mostrar encerradas
+                </button>
+              ) : (
+                <small>Sem tarefas</small>
+              ))}
             {lane.items.map((task) => {
               const project = projects.get(task.projectId),
                 owner = members.get(task.assigneeId ?? "") ?? (producedByClient(task) ? project : undefined);

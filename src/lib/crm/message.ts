@@ -25,7 +25,8 @@ function sourceOf(name: string, body: Bag): MediaSource | undefined {
 }
 
 export type MessageInput = {
-  jid: string; phone?: string; phone_key?: string; name?: string; wa_id: string; mine: boolean; kind: MessageKind; text: string; preview: string;
+  /** `lid` é o código interno da pessoa, quando ele vem ao lado do número. */
+  jid: string; lid?: string; phone?: string; phone_key?: string; name?: string; wa_id: string; mine: boolean; kind: MessageKind; text: string; preview: string;
   media?: MessageMedia & { source?: MediaSource }; ad?: CrmAd; quoted?: Quoted; file_path?: string; sent_at: string; past?: boolean; member_id?: string;
   /** Conversa de grupo, e quem escreveu nela. */
   group?: boolean; author?: { jid: string; name?: string; phone?: string };
@@ -155,10 +156,12 @@ export function readMessage(raw: unknown, past = false): MessageInput | MessageC
     };
   }
   // Contato que chega pelo código interno (@lid): o número vem ao lado.
-  const other = person(str(pick(flat, mine ? "RecipientAlt" : "SenderAlt", "remoteJidAlt", "senderPn"), 100));
+  // Também acontece o contrário: o número na frente e o código ao lado.
+  const other = person(str(pick(flat, ...(mine ? ["RecipientAlt", "remoteJidAlt"] : ["SenderAlt", "remoteJidAlt", "senderPn"])), 100));
   const phone = phoneOf(chat) ?? phoneOf(other);
+  const lid = [chat, other].find((jid) => /^\d+@lid$/.test(jid));
   return {
-    jid: chat, ...(phone ? { phone, phone_key: phoneKey(phone) } : {}), name: mine ? undefined : str(pick(flat, "PushName") ?? pick(data, "pushName"), 120).trim() || undefined,
+    jid: chat, ...(lid ? { lid } : {}), ...(phone ? { phone, phone_key: phoneKey(phone) } : {}), name: mine ? undefined : str(pick(flat, "PushName") ?? pick(data, "pushName"), 120).trim() || undefined,
     wa_id, mine, ...body, preview: previewOf(body.kind, body.text), sent_at, ...(past ? { past: true } : {}),
   };
 }

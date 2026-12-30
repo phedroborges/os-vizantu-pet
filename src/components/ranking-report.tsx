@@ -23,7 +23,7 @@ export function RankingReport({ query, tasks, members, nowIso }: { query: Dashbo
     <main className="admin-page dashboard os-dashboard">
       <header className="os-title">
         <h1>
-          Ranking<span>.</span>
+          Ranking
         </h1>
         <DashboardControls projects={[]} period={period} />
       </header>

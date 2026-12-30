@@ -916,8 +916,6 @@ a.upcoming-item { color: inherit; text-decoration: none; }
 
 /* Edição inline nas células da lista (formato, canal, responsável, prazo, status) */
 .status-cell { display: inline-flex; align-items: center; gap: 12px; max-width: 100%; }
-.start-task { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 26px; padding: 0 11px 0 9px; border: 0; border-radius: var(--vz-r-pill); background: var(--vz-brand-soft); color: var(--vz-brand-strong); font-size: 11px; font-weight: 680; cursor: pointer; transition: transform .14s ease; }
-.start-task:active { transform: scale(.96); }
 .cell-trigger { margin: -6px -8px; padding: 6px 8px !important; border-radius: 5px; }
 .cell-trigger:hover { background: var(--vz-brand-soft); }
 .cell-trigger.locked { cursor: not-allowed; }
@@ -1635,19 +1633,10 @@ audio.comment-attachment, .comment-attachment.is-audio audio { width: 100%; min-
     @apply font-sans;
   }
 }
-/* Botão de enviar aviso — canto superior direito, disponível de qualquer
-   tela (o AI assistant ocupa o canto inferior direito). */
 .admin-global-actions {
   position: fixed; top: 20px; right: 20px; z-index: 25;
   display: flex; align-items: center; gap: 8px;
 }
-.announcement-trigger {
-  width: var(--vz-h-md); height: var(--vz-h-md); min-height: var(--vz-h-md); padding: 0;
-  display: grid; place-items: center; border-radius: var(--vz-r-sm);
-  background: var(--vz-panel); color: var(--vz-text-muted); border: 1px solid var(--vz-line-strong);
-  box-shadow: var(--vz-shadow-xs);
-}
-.announcement-trigger:hover { border-color: var(--vz-line-contrast); color: var(--vz-text); background: var(--vz-panel-hover); }
 /* Ele fica fixo no canto, então a fila de ações do cabeçalho precisa parar
    antes dele — senão as duas coisas se sobrepõem no topo da tela. */
 .dashboard-head, .plan-head { padding-right: 48px; }
@@ -2240,27 +2229,6 @@ audio.comment-attachment, .comment-attachment.is-audio audio { width: 100%; min-
   .guia-fontes__acoes { width: 100%; }
 }
 .guia-fonte-form__audio { display: flex; align-items: center; gap: var(--vz-s-3); margin-top: var(--vz-s-2); flex-wrap: wrap; }
-
-/* ---------- Indicador de dados ao vivo ---------- */
-/* Fica ao lado do sino porque é informação de estado da tela inteira, não de
-   uma seção. Discreto por padrão: só ganha cor quando está atualizando. */
-.live-status {
-  display: inline-flex; align-items: center; gap: 6px;
-  height: 30px; padding: 0 10px;
-  border: 1px solid var(--vz-line); border-radius: var(--vz-r-pill);
-  background: var(--vz-panel); color: var(--vz-text-muted);
-  font-size: var(--vz-t-tiny, 11px); font-weight: 600; white-space: nowrap;
-  cursor: pointer; transition: color .15s ease, border-color .15s ease;
-}
-.live-status:hover:not(:disabled) { color: var(--vz-text); border-color: var(--vz-line-strong, var(--vz-line)); }
-.live-status:disabled { cursor: default; }
-.live-status--pending { color: var(--vz-brand); border-color: var(--vz-brand-line, var(--vz-line)); }
-.live-status--pending svg { animation: vz-spin 1s linear infinite; }
-
-@media (max-width: 640px) {
-  .live-status span { display: none; }
-  .live-status { padding: 0 8px; }
-}
 
 /* Comunicação do cliente e comunicados (WhatsApp). */
 .project-communication { display: grid; gap: 16px; padding-bottom: 20px; }

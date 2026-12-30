@@ -14,12 +14,9 @@ export default async function globalTeardown() {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  // projects -> tasks -> plans (cascade) já limpa quase tudo; announcements
-  // criados pelo membro de teste também somem (created_by não é FK cascade,
-  // então apagamos explicitamente).
+  // projects -> tasks -> plans (cascade) já limpa quase tudo.
   if (projectId) await db.from("projects").delete().eq("id", projectId);
   for (const id of [memberId, viewerId].filter(Boolean)) {
-    await db.from("announcements").delete().eq("created_by", id);
     await db.from("member_list_access").delete().eq("member_id", id);
     await db.from("project_access").delete().eq("member_id", id);
     await db.auth.admin.deleteUser(id).catch(() => {});

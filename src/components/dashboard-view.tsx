@@ -342,7 +342,7 @@ export function DashboardView({ metrics, comparison, period, projects = [], proj
       >
         <header className="os-title">
           <h1>
-            Dashboard<span>.</span>
+            Dashboard
           </h1>
           <DashboardControls projects={projects} projectId={projectId} period={period}>
             <InfoButton label="Período das métricas" info={INFO.periodo} />

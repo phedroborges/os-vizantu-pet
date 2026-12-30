@@ -1051,6 +1051,7 @@ export function TarefasView({
               onOpen={setSelectedTask}
               onMove={(id, status) => patchTask(id, { status })}
               onTimer={(id, action) => void runTimer(id, action)}
+              onShowClosed={showFinalized ? undefined : () => setShowFinalized(true)}
             />
           ) : (
             <>

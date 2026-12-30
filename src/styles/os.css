@@ -161,7 +161,12 @@
   outline-color: white;
 }
 .os-shell .admin-user {
-  padding: 15px 6px 0;
+  gap: 2px;
+  margin-top: auto;
+  padding: 15px 0 0;
+}
+.os-preview + .admin-user {
+  margin-top: 0;
 }
 .os-shell .admin-user strong {
   font-size: 12px;
@@ -187,13 +192,43 @@
 .os-shell .admin-theme button {
   font-size: 11px;
 }
+/* O sino fica na linha do título: mesma margem da página, mesma altura do botão ao lado. */
 .os-shell .admin-global-actions {
   position: absolute;
-  right: 30px;
-  top: 31px;
+  right: max(clamp(24px, 3vw, 56px), (100% - 1392px) / 2);
+  top: calc(32px + max(41px, clamp(32px, 2.9vw, 44px) * 1.14) / 2 - 20.5px);
 }
 .os-shell .admin-global-actions ~ .os-dashboard .os-title {
-  padding-right: 205px;
+  padding-right: 55px;
+}
+.os-shell .notification-bell {
+  width: 41px;
+  height: 41px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--vz-panel);
+  box-shadow: none;
+  color: var(--vz-text);
+}
+.os-shell .notification-bell:hover {
+  border-color: var(--violet);
+  color: var(--accent);
+}
+.os-shell .notification-bell > span {
+  top: -7px;
+  right: -7px;
+  min-width: 19px;
+  height: 19px;
+  border-color: var(--paper);
+  background: var(--violet);
+  font:
+    600 10px/1 OsText,
+    sans-serif;
+}
+/* Todo título de página termina com o ponto roxo. Nome de cliente não leva. */
+.admin-page > .os-title:not(.pc-title) h1::after {
+  content: ".";
+  color: var(--violet);
 }
 @media (min-width: 901px) {
   .os-shell .admin-main {
@@ -815,8 +850,7 @@
   .os-queue header {
     gap: 10px;
   }
-  .os-shell .admin-global-actions ~ .os-dashboard .os-title {
-    padding: 0;
+  .os-shell .admin-global-actions ~ .os-dashboard .os-title:has(> .os-controls) {
     align-items: flex-start;
     flex-direction: column;
   }
@@ -872,12 +906,13 @@
     z-index: 32;
     gap: 4px;
   }
-  .os-shell .admin-global-actions .live-status {
-    display: none;
+  .os-shell {
+    --page-top: 58px;
   }
   .os-shell .admin-global-actions ~ .os-dashboard .os-title {
     flex-direction: row;
     align-items: center;
+    padding: 0;
   }
   .os-shell .admin-mobile-bar {
     justify-content: flex-start;

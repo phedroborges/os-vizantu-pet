@@ -22,9 +22,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { useChartsOnSight } from "@/lib/motion";
-import { AnnouncementComposer } from "@/components/announcement-composer";
-import { AnnouncementGate } from "@/components/announcement-gate";
-import { LiveStatus } from "@/components/live-status";
 import { NotificationBell } from "@/components/notification-bell";
 import { ReadyNudge } from "@/components/ready-nudge";
 import { useFollowSystemTheme } from "@/components/theme-switch";
@@ -32,8 +29,9 @@ import { Avatar } from "@/components/avatar";
 import { Logo } from "@/components/vz/logo";
 import type { CurrentUser } from "@/lib/current-user";
 import type { SendRequest } from "@/lib/send-request";
+import { useLiveRefresh } from "@/lib/use-live-refresh";
 import { createClient } from "@/lib/supabase/browser-client";
-import { apareceNoMenu, podeGerenciarEquipe, type AppArea } from "@/lib/permissions";
+import { apareceNoMenu, type AppArea } from "@/lib/permissions";
 import { USER_ROLES, type UserRole } from "@/lib/types";
 
 export type AdminShellActive =
@@ -69,7 +67,6 @@ const ITENS_DO_MENU: { area: AppArea; href: string; label: string; Icone: typeof
   { area: "financeiro", href: "/financeiro", label: "Financeiro", Icone: Wallet },
   { area: "meu_financeiro", href: "/meu-financeiro", label: "Meu financeiro", Icone: Wallet },
   { area: "contratos", href: "/contratos", label: "Contratos", Icone: FileText },
-  { area: "configuracoes", href: "/configuracoes", label: "Configurações", Icone: Settings },
 ];
 
 const OS_PREVIEW = "/design-system/os";
@@ -93,12 +90,18 @@ const PREVIEW_PAGES: Partial<Record<AppArea, string>> = {
 const GRUPOS: { title: string; items: AppArea[] }[] = [
   { title: "Operação", items: ["dashboard", "tarefas", "projetos", "planos", "ia", "mcp", "ranking"] },
   { title: "Relacionamento", items: ["crm", "comunicados", "pesquisas"] },
-  { title: "Gestão", items: ["financeiro", "meu_financeiro", "contratos", "configuracoes"] },
+  { title: "Gestão", items: ["financeiro", "meu_financeiro", "contratos"] },
 ];
 
 const CARGO: Record<UserRole, string> = Object.fromEntries(
   USER_ROLES.map((papel) => [papel.value, papel.label]),
 ) as Record<UserRole, string>;
+
+/** A tela se atualiza sozinha: ao voltar para a aba e a cada 20 segundos. */
+function LiveRefresh() {
+  useLiveRefresh();
+  return null;
+}
 
 export function AdminShell({
   active,
@@ -109,7 +112,7 @@ export function AdminShell({
 }: {
   active: AdminShellActive;
   preview?: boolean;
-  /** Na prévia, quem responde no lugar do servidor. Sem isso, sino e aviso não aparecem. */
+  /** Na prévia, quem responde no lugar do servidor. Sem isso, o sino não aparece. */
   request?: SendRequest;
   user: CurrentUser;
   children: React.ReactNode;
@@ -159,7 +162,7 @@ export function AdminShell({
               <div className="os-group" key={group.title}>
                 <small>{group.title}</small>
                 {items.map(({ area, href, label, Icone }) => {
-                  const url = preview ? PREVIEW_PAGES[area] + ((area === "configuracoes" || area === "ia") && user.role !== "dono" ? "?como=equipe" : "") : href;
+                  const url = preview ? PREVIEW_PAGES[area] + (area === "ia" && user.role !== "dono" ? "?como=equipe" : "") : href;
                   const content = (
                     <>
                       <Icone size={18} />
@@ -189,9 +192,10 @@ export function AdminShell({
         {preview && <small className="os-preview">Prévia local · {active === "projetos" ? "Projetos" : "Dados simulados"}</small>}
         <div className="admin-user">
           <Link
-            className="admin-user-link"
+            className={active === "configuracoes" ? "admin-user-link active" : "admin-user-link"}
+            aria-current={active === "configuracoes" ? "page" : undefined}
             href={preview ? OS_PREVIEW + "/configuracoes?aba=perfil" + (user.role === "dono" ? "" : "&como=equipe") : "/configuracoes?aba=perfil"}
-            title="Abrir meu perfil"
+            title="Perfil e configurações"
             onClick={() => setMenuOpen(false)}
           >
             <Avatar name={user.name} imageUrl={user.avatarUrl} size={30} />
@@ -199,6 +203,7 @@ export function AdminShell({
               <strong>{user.name}</strong>
               <small>{CARGO[user.role]}</small>
             </span>
+            <Settings size={17} role="img" aria-label="Configurações" />
           </Link>
           <button type="button" className="admin-user-signout" onClick={signOut} title="Sair" aria-label="Sair">
             <LogOut size={16} />
@@ -208,12 +213,9 @@ export function AdminShell({
       <div className="admin-main" ref={main}>
         {(!preview || request) && (
           <div className="admin-global-actions">
-            {preview ? null : <LiveStatus />}
             <NotificationBell request={request} preview={preview} />
-            {podeGerenciarEquipe(user.role) ? <AnnouncementComposer currentUserRole={user.role} request={request} /> : null}
           </div>
         )}
-        {/* Enviar aviso é ação de qualquer lugar, não de uma tela específica. */}
         <header className="admin-mobile-bar">
           <button type="button" aria-label="Abrir menu" onClick={() => setMenuOpen(true)}>
             <Menu size={21} />
@@ -228,7 +230,7 @@ export function AdminShell({
       </div>
       {!preview && (
         <>
-          <AnnouncementGate />
+          <LiveRefresh />
           <ReadyNudge />
         </>
       )}

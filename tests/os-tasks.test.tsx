@@ -82,9 +82,8 @@ it("ordena prazos, combina atalhos com filtros e mantém a prévia sem gravaçõ
     expect(host.querySelector(".vz-cal-card__title")?.textContent).toBe("Hoje");
     await click("Quadro");
     expect(host.querySelector(".board-open strong")?.textContent).toBe("Hoje");
-    expect(host.querySelectorAll(".task-lane")).toHaveLength(1);
-    await click("Mostrar etapas vazias");
     expect(host.querySelectorAll(".task-lane")).toHaveLength(12);
+    expect(host.querySelectorAll('.task-lane[data-empty="false"]')).toHaveLength(1);
     await click("Lista");
     expect(names()).toEqual(["Hoje"]);
     await click("Todas as tarefas");

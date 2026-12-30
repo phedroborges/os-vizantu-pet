@@ -75,7 +75,6 @@ const demoRequest: SendRequest = async (input, init) => {
     return ok({ ok: true });
   }
   if (url === "/api/members") return ok({ members: MEMBROS });
-  if (url === "/api/announcements") return ok({ announcement: {} }, 201);
   if (url === "/api/uploads") return ok({ url: await readFile((init?.body as FormData).get("file") as File) });
 
   if (url === "/api/whatsapp/settings") {

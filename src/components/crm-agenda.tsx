@@ -42,7 +42,6 @@ export function CrmAgenda() {
   const [dayOpen, setDayOpen] = useState("");
   const [adding, setAdding] = useState("");
   const [todayClick, goToday] = useState(0);
-  const lastClick = useRef(0);
   /** No celular a agenda começa em hoje; os dias que passaram ficam a um toque. */
   const [older, setOlder] = useState(false);
   const [event, setEvent] = useState<AgendaEvent | null>(null);
@@ -72,9 +71,8 @@ export function CrmAgenda() {
   const inMonth = items.filter((item) => item.day.startsWith(month));
   const folded = !older && month === currentMonthKey();
   useLayoutEffect(() => {
-    showToday(box.current, lastClick.current !== todayClick);
-    lastClick.current = todayClick;
-  }, [month, todayClick]);
+    if (todayClick) showToday(box.current);
+  }, [todayClick]);
 
   // Clicar abre o próprio compromisso, para mudar. O lead fica a um clique, dentro dele.
   function showEvent(found: AgendaEvent) {
@@ -98,7 +96,10 @@ export function CrmAgenda() {
     const clash = await clashAfterMove({ data, me, members, request }, item.deal!, item.step, day);
     if (clash) say(`${item.title} mudou de dia. ${clash}`);
   }
-  const grab = (item: Item) => ({ draggable: true, onDragStart: (event: React.DragEvent) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", item.id); setDrag(item); }, onDragEnd: () => { setDrag(null); setDrop(""); } });
+  const endDrag = () => { setDrag(null); setDrop(""); setDayOpen(""); };
+  const grab = (item: Item) => ({ draggable: true, onDragStart: (event: React.DragEvent) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", item.id); setDrag(item); }, onDragEnd: endDrag });
+  // No menu do dia, o navegador fotografa a linha antes de o menu sair da frente.
+  const pull = (item: Item) => ({ ...grab(item), title: "Arraste para mudar o dia", onDragStart: (event: React.DragEvent) => { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", item.id); setTimeout(() => setDrag(item)); } });
 
   return (
     <div className="os-tasks crm-agenda">
@@ -128,7 +129,7 @@ export function CrmAgenda() {
             <IconButton size="sm" aria-label="Próximo mês" onClick={() => setMonth(moveMonth(month, 1))}><ChevronRight size={14} /></IconButton>
           </div>
         </div>
-        <div className="calendar-scroll" ref={box} tabIndex={0}>
+        <div className="calendar-scroll" ref={box}>
           <div className="vz-cal__weekdays">{["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"].map((day) => <span key={day}>{day}</span>)}</div>
           {inMonth.some((item) => !folded || item.day >= today) ? null : <div className="calendar-mobile-empty">{inMonth.length ? "Nada marcado de hoje em diante." : "Nada marcado neste mês."}</div>}
           {folded && inMonth.some((item) => item.day < today) ? <button type="button" className="crm-pastdays" onClick={() => setOlder(true)}><ChevronUp size={15} /> Dias que já passaram</button> : null}
@@ -141,7 +142,7 @@ export function CrmAgenda() {
               const { shown, more } = fitDay(list, (item) => (item.type !== "google" ? "crm" : item.event.team ? "equipe" : "pessoal"));
               return (
                 <div key={cell.iso} className={`vz-cal__day${cell.outside ? " vz-cal__day--out" : ""}${list.length ? " vz-cal__day--has-tasks" : ""}${cell.iso === today ? " vz-cal__day--today" : past ? " vz-cal__day--past" : ""}${drop === cell.iso ? " vz-cal__day--drop" : ""}`}
-                  onDragOver={(event) => { if (drag && !cell.outside && !past) { event.preventDefault(); setDrop(cell.iso); } }} onDragLeave={() => setDrop((now) => (now === cell.iso ? "" : now))} onDrop={(event) => { event.preventDefault(); if (drag && !cell.outside && !past) void move(drag, cell.iso); setDrag(null); setDrop(""); }}>
+                  onDragOver={(event) => { if (drag && !cell.outside && !past) { event.preventDefault(); setDrop(cell.iso); } }} onDragLeave={() => setDrop((now) => (now === cell.iso ? "" : now))} onDrop={(event) => { event.preventDefault(); if (drag && !cell.outside && !past) void move(drag, cell.iso); endDrag(); }}>
                   <span className="vz-cal__daynum">{cell.day}<small>{WEEK[date.getDay()]}</small></span>
                   {cell.outside || past ? null : (
                     <Popover open={adding === cell.iso} onOpenChange={(next) => setAdding(next ? cell.iso : "")}>
@@ -164,7 +165,7 @@ export function CrmAgenda() {
                   {more ? (
                     <Popover open={dayOpen === cell.iso} onOpenChange={(next) => setDayOpen(next ? cell.iso : "")}>
                       <PopoverTrigger className="task-cal-more">+ {more}</PopoverTrigger>
-                      <PopoverContent align="center" className="choice-popup day-options !p-0 !gap-0"><MenuTitle title={name} close={() => setDayOpen("")} /><ChoiceList title="Compromisso" search={list.length > 6} options={list.map((item) => ({ id: item.id, label: item.title, hint: item.type === "google" ? eventHours(item.event) : [item.who, item.time].filter(Boolean).join(" · "), icon: item.type === "google" ? <i>{item.event.team ? <UsersRound size={16} /> : <CalendarDays size={16} />}</i> : item.type === "passo" ? <KindMark kind={item.step.kind} size={27} /> : <i>{item.type === "venda" ? <HandCoins size={16} /> : <CalendarClock size={16} />}</i> }))} selected={[]} choose={(id) => { setDayOpen(""); show(list.find((item) => item.id === id)!); }} /></PopoverContent>
+                      <PopoverContent align="center" data-away={!!drag} className="choice-popup day-options !p-0 !gap-0"><MenuTitle title={name} close={() => setDayOpen("")} /><ChoiceList title="Compromisso" search={list.length > 6} options={list.map((item) => ({ id: item.id, label: item.title, drag: item.type === "google" ? undefined : pull(item), hint: item.type === "google" ? eventHours(item.event) : [item.who, item.time].filter(Boolean).join(" · "), icon: item.type === "google" ? <i>{item.event.team ? <UsersRound size={16} /> : <CalendarDays size={16} />}</i> : item.type === "passo" ? <KindMark kind={item.step.kind} size={27} /> : <i>{item.type === "venda" ? <HandCoins size={16} /> : <CalendarClock size={16} />}</i> }))} selected={[]} choose={(id) => { setDayOpen(""); show(list.find((item) => item.id === id)!); }} /></PopoverContent>
                     </Popover>
                   ) : null}
                 </div>

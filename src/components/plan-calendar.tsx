@@ -57,19 +57,16 @@ const STAGE_TONES: Record<StepTone, string> = {
 };
 const WEEKDAY_LABELS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
-/** Leva a grade até hoje. No celular quem rola é a página, e só quando a pessoa pede. */
-export function showToday(panel: HTMLElement | null, asked: boolean) {
-  const grid = panel?.querySelector<HTMLElement>(".vz-cal__grid");
-  if (!panel || !grid) return;
+/** O botão Hoje leva a página até o dia. O calendário não tem rolagem própria. */
+export function showToday(panel: HTMLElement | null) {
+  if (!panel) return;
   const today = panel.querySelector<HTMLElement>(".vz-cal__day--today:not(.vz-cal__day--out)");
   const busy = [...panel.querySelectorAll<HTMLElement>(".vz-cal__day--has-tasks")];
   // No celular o dia vazio não aparece: vale o próximo que tem algo.
   const hidden = today && getComputedStyle(today).display === "none";
   const next = hidden ? busy.find((day) => today.compareDocumentPosition(day) & Node.DOCUMENT_POSITION_FOLLOWING) : undefined;
   const focus = hidden ? next ?? busy.at(-1) : today ?? busy[0];
-  if (panel.scrollHeight > panel.clientHeight + 1 || !asked) {
-    panel.scrollTop = focus ? focus.getBoundingClientRect().top - grid.getBoundingClientRect().top : 0;
-  } else focus?.scrollIntoView?.({ block: "start", behavior: moves() ? "smooth" : "auto" });
+  focus?.scrollIntoView?.({ block: "center", behavior: moves() ? "smooth" : "auto" });
 }
 
 export function calendarDates(month: string) {
@@ -148,14 +145,17 @@ export function PlanCalendar<T extends CalendarTask>({
   );
   const calendarRef = useRef<HTMLDivElement>(null);
   const [todayClick, goToday] = useState(0);
-  const lastClick = useRef(0);
   // Tarefas, Planos e o portal do cliente: mesma grade, mesmos cartões.
   const isTaskView = !!projects || !!stage;
-  // Posiciona só a grade, preservando cabeçalho e filtros na tela.
+  // Quem é arrastado do menu do dia some com ele: o menu só fecha quando solta.
+  function endDrag() {
+    setDragId(null);
+    setDropDate(null);
+    setDayOpen("");
+  }
   useLayoutEffect(() => {
-    if (isTaskView) showToday(calendarRef.current, lastClick.current !== todayClick);
-    lastClick.current = todayClick;
-  }, [isTaskView, month, todayClick]);
+    if (todayClick) showToday(calendarRef.current);
+  }, [todayClick]);
   const [localFields, setLocalFields] = useState<CalendarCardField[]>(["formato", "etapa", "responsavel", "link"]);
   const fields = cardFields ?? localFields;
   const [dragId, setDragId] = useState<string | null>(null);
@@ -294,7 +294,7 @@ export function PlanCalendar<T extends CalendarTask>({
       {projects && showUndated && !undatedTasks.length && (
         <p className="no-dates">Nenhuma tarefa sem data neste recorte.</p>
       )}
-      <div className="calendar-scroll" ref={calendarRef} tabIndex={isTaskView ? 0 : undefined}>
+      <div className="calendar-scroll" ref={calendarRef}>
         <div className="vz-cal__weekdays">
           {["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"].map((day) => (
             <span key={day}>{day}</span>
@@ -323,10 +323,10 @@ export function PlanCalendar<T extends CalendarTask>({
                   }
                 }}
                 onDragLeave={() => setDropDate((current) => (current === cell.iso ? null : current))}
-                onDrop={() => {
-                  if (dragId && !cell.outside) onMove(dragId, cell.iso);
-                  setDragId(null);
-                  setDropDate(null);
+                onDrop={(event) => {
+                  event.preventDefault();
+                  if (dragId && !cell.outside && !dayTasks.some((task) => task.id === dragId)) onMove(dragId, cell.iso);
+                  endDrag();
                 }}
               >
                 <span className="vz-cal__daynum">
@@ -386,10 +386,7 @@ export function PlanCalendar<T extends CalendarTask>({
                       title={task.name}
                       draggable={canEdit && !task.seasonal}
                       onDragStart={() => setDragId(task.id)}
-                      onDragEnd={() => {
-                        setDragId(null);
-                        setDropDate(null);
-                      }}
+                      onDragEnd={endDrag}
                       onClick={() => onOpen(task)}
                       key={task.id}
                     >
@@ -417,9 +414,9 @@ export function PlanCalendar<T extends CalendarTask>({
                       <div className={isTaskView ? "calendar-badges" : "plan-badges"}>
                         {show("formato") ? (
                           <div className="vz-cal-card__top">
-                            <span className={`vz-minitag vz-minitag--${format.tone}`}>
+                            <span className={`vz-minitag vz-minitag--${format.tone}`} title={format.label}>
                               <FormatIcon size={10} />
-                              {format.label}
+                              <span className="vz-cal-word">{format.label}</span>
                             </span>
                             {task.seasonal ? <Lock size={10} /> : null}
                           </div>
@@ -435,9 +432,9 @@ export function PlanCalendar<T extends CalendarTask>({
                             <span className="vz-minitag vz-minitag--outline">{channel}</span>
                           ) : null}
                           {show("link") && task.driveLink ? (
-                            <span className="vz-minitag vz-minitag--outline">
+                            <span className="vz-minitag vz-minitag--outline" title="Tem link do material">
                               <Link2 size={9} />
-                              Link
+                              <span className="vz-cal-word">Link</span>
                             </span>
                           ) : null}
                           {show("comentarios") &&
@@ -476,7 +473,7 @@ export function PlanCalendar<T extends CalendarTask>({
                     <PopoverTrigger className="task-cal-more">
                       + {dayTasks.length - room} {dayTasks.length - room === 1 ? noun[0] : noun[1]}
                     </PopoverTrigger>
-                    <PopoverContent align="center" className="choice-popup day-options !p-0 !gap-0">
+                    <PopoverContent align="center" data-away={!!dragId} className="choice-popup day-options !p-0 !gap-0">
                       <MenuTitle
                         title={date.toLocaleDateString("pt-BR", { day: "numeric", month: "long" })}
                         close={() => setDayOpen("")}
@@ -494,6 +491,17 @@ export function PlanCalendar<T extends CalendarTask>({
                               .join(" · "),
                             icon: project ? <Avatar name={project.name} imageUrl={project.avatarUrl} size={27} /> : undefined,
                             action: playOf(task)?.button,
+                            drag: canEdit && !task.seasonal ? {
+                              draggable: true,
+                              title: "Arraste para mudar o dia",
+                              onDragStart: (event) => {
+                                event.dataTransfer.effectAllowed = "move";
+                                event.dataTransfer.setData("text/plain", task.id);
+                                // O navegador fotografa a linha antes de o menu sair da frente.
+                                setTimeout(() => setDragId(task.id));
+                              },
+                              onDragEnd: endDrag,
+                            } : undefined,
                           };
                         })}
                         selected={[]}
@@ -531,7 +539,7 @@ export function PlanCalendar<T extends CalendarTask>({
         </span>
         <span>
           <i className="vz-dot vz-dot--amber" />
-          Anúncio
+          Vídeo longo
         </span>
       </div>
     </section>

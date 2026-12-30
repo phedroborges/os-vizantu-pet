@@ -25,8 +25,6 @@ import { questionsForTemplate, type SurveyTemplate } from "./survey-templates";
 import { isClientPlanAvailable, isPlanClosed, monthlyPlanTitle, planDisplayName } from "./plan-month";
 import { DEFAULT_STATUS_COLORS, OVERDUE_STATUSES, TASK_STATUSES } from "./types";
 import type {
-  Announcement,
-  AnnouncementScope,
   ClientSatisfactionScore,
   Contract,
   ContractStatus,
@@ -2097,112 +2095,6 @@ export async function setStatusColors(colors: Partial<Record<TaskStatus, string>
     );
   }
   return listStatusColors();
-}
-
-// ---------- Aviso (broadcast com confirmação obrigatória) ----------
-// Nunca some da tela do destinatário por timeout ou fechar sem clicar — só
-// quando ele confirma explicitamente (ver acknowledgeAnnouncement). Ver
-// AdminShell (o único componente presente em toda página autenticada) pra
-// onde isso é renderizado como modal bloqueante.
-
-type AnnouncementRow = {
-  id: string;
-  title: string | null;
-  body: string;
-  created_by: string | null;
-  scope: AnnouncementScope;
-  scope_role: UserRole | null;
-  scope_member_id: string | null;
-  active: boolean;
-  expires_at: string | null;
-  created_at: string;
-};
-
-function mapAnnouncement(row: AnnouncementRow): Announcement {
-  return {
-    id: row.id,
-    title: row.title ?? undefined,
-    body: row.body,
-    createdBy: row.created_by ?? undefined,
-    scope: row.scope,
-    scopeRole: row.scope_role ?? undefined,
-    scopeMemberId: row.scope_member_id ?? undefined,
-    active: row.active,
-    expiresAt: row.expires_at ?? undefined,
-    createdAt: row.created_at,
-  };
-}
-
-export async function listAnnouncements(): Promise<Announcement[]> {
-  const rows = unwrap(await getSupabase().from("announcements").select("*").order("created_at", { ascending: false }));
-  return (rows as AnnouncementRow[]).map(mapAnnouncement);
-}
-
-export async function createAnnouncement(input: {
-  title?: string;
-  body: string;
-  createdBy?: string;
-  scope: AnnouncementScope;
-  scopeRole?: UserRole;
-  scopeMemberId?: string;
-  expiresAt?: string;
-}): Promise<Announcement> {
-  const row = unwrap(
-    await getSupabase()
-      .from("announcements")
-      .insert({
-        id: newId(),
-        title: input.title?.trim() || null,
-        body: input.body.trim(),
-        created_by: input.createdBy || null,
-        scope: input.scope,
-        scope_role: input.scope === "role" ? input.scopeRole : null,
-        scope_member_id: input.scope === "member" ? input.scopeMemberId : null,
-        active: true,
-        expires_at: input.expiresAt || null,
-        created_at: nowIso(),
-      })
-      .select()
-      .single(),
-  );
-  return mapAnnouncement(row as AnnouncementRow);
-}
-
-export async function deactivateAnnouncement(id: string): Promise<void> {
-  unwrap(await getSupabase().from("announcements").update({ active: false }).eq("id", id));
-}
-
-// Só os avisos ainda pendentes de confirmação PARA ESTE usuário específico —
-// escopo (all/role/member) e ack já filtrados, é isso que o AdminShell busca
-// no mount pra decidir se mostra o modal bloqueante.
-export async function listPendingAnnouncementsForMember(member: { id: string; role: UserRole }): Promise<Announcement[]> {
-  const db = getSupabase();
-  const now = nowIso();
-  const activeRows = unwrap(await db.from("announcements").select("*").eq("active", true)) as AnnouncementRow[];
-  const notExpired = activeRows.filter((row) => !row.expires_at || row.expires_at > now);
-  const inScope = notExpired.filter(
-    (row) => row.scope === "all" || (row.scope === "role" && row.scope_role === member.role) || (row.scope === "member" && row.scope_member_id === member.id),
-  );
-  if (!inScope.length) return [];
-
-  const ackRows = unwrap(
-    await db
-      .from("announcement_acknowledgements")
-      .select("announcement_id")
-      .eq("member_id", member.id)
-      .in("announcement_id", inScope.map((row) => row.id)),
-  ) as { announcement_id: string }[];
-  const ackedIds = new Set(ackRows.map((r) => r.announcement_id));
-
-  return inScope.filter((row) => !ackedIds.has(row.id)).map(mapAnnouncement).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-}
-
-export async function acknowledgeAnnouncement(announcementId: string, memberId: string): Promise<void> {
-  unwrap(
-    await getSupabase()
-      .from("announcement_acknowledgements")
-      .upsert({ announcement_id: announcementId, member_id: memberId, acknowledged_at: nowIso() }),
-  );
 }
 
 // ---------- Contratos ----------

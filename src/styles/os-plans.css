@@ -2,10 +2,6 @@
 .pl-page {
   font-size: 13px;
 }
-.pl-page > .os-title > h1:after {
-  content: ".";
-  color: var(--violet);
-}
 .pl-line,
 .pl-person,
 .pl-actions,
@@ -45,9 +41,8 @@
 }
 .pl-page h2,
 .pl-dialog [data-slot="dialog-title"] {
-  font:
-    750 22px/1.22 OsDisplay,
-    sans-serif;
+  /* Com var(): escrita direto, a fonte junto de font-stretch vira uma regra que o navegador descarta. */
+  font: 750 22px/1.22 var(--display, OsDisplay, sans-serif);
   letter-spacing: -0.04em;
   font-stretch: 110%;
 }

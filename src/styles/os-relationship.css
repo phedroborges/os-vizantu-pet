@@ -255,24 +255,7 @@
   flex: none;
   margin-top: 1px;
 }
-.rl-gate-icon {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 13px;
-  background: var(--pc-soft);
-  color: var(--accent);
-}
-.pl-dialog .rl-gate-text {
-  margin: 0;
-  color: var(--vz-text);
-  font-size: 15px;
-  line-height: 1.65;
-  white-space: pre-wrap;
-}
 body:has(.os-shell) .os-confirm {
-  --accent: #6931dc;
   padding: 26px;
   border-radius: 20px;
   font-family: OsText, sans-serif;
@@ -396,18 +379,6 @@ body:has(.os-shell) .os-confirm [data-slot="dialog-title"] {
   font-weight: 500;
   text-align: center;
 }
-.os-shell .notification-bell > span {
-  background: #7b3ef3;
-  color: #fff;
-}
-
-/* Sem o aviso de atualização (prévia), o título não precisa reservar o lugar dele. */
-@media (min-width: 901px) {
-  .os-shell .admin-global-actions:not(:has(.live-status)) ~ .rl-page .os-title {
-    padding-right: 96px;
-  }
-}
-
 /* No celular, o sino ocupa o lugar do rótulo da prévia. */
 @media (max-width: 900px) {
   .os-shell:has(.notification-bell) .os-mobile-preview {

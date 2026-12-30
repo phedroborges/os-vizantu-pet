@@ -10,7 +10,7 @@
   .os-shell :is(.os-mobile-preview, .os-preview, .os-group small, .os-axis-narrow, .dash-footnote, .task-cal-project b),
   .os-shell :is(.vz-minitag, .os-key, .os-key b, .os-strip small, .os-col-label, .os-hist small, .os-people small),
   .os-shell :is(.os-segment button, .mg-nav a, .mg-shortcuts button, .pc-muted, .board-tags span, .toolbar-count),
-  .os-shell :is(.task-board header button, .due-value small, .vz-cal small, .dash-kpi small, .dash-kpi b),
+  .os-shell :is(.board-top header button, .due-value small, .vz-cal small, .dash-kpi small, .dash-kpi b),
   .os-detail [data-label]:before,
   .os-task-detail :is(.meta-inheritance-hint, .status-cell span, .activity-toggle b),
   .choice-foot,

@@ -19,6 +19,7 @@ import type { Task, Plan, ProjectProfile } from "@/lib/types";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AdminShell } from "@/components/admin-shell";
+import { ReadyNudge } from "@/components/ready-nudge";
 import { TarefasView } from "@/components/tarefas-view";
 import { defaultPreferences } from "@/lib/preferences";
 import { CANAIS, CATEGORIAS, FORMATOS, MEMBROS, USUARIO, CORES_STATUS } from "../previa/mock";
@@ -36,6 +37,7 @@ type Props = {
   aba?: string;
   pacote?: string;
   taskId?: string;
+  nudge?: boolean;
   /** Leitura real de um mês, guardada só neste computador. */
   local?: LocalMonth;
 };
@@ -51,6 +53,16 @@ export function DemoWorkspace(props: Props) {
     </AdminShell>
   );
 }
+function DemoNudge() {
+  const [tasks] = useState(() => {
+    const { projects, tasks: all } = demoData();
+    return all.slice(0, 6).map((task, i) => {
+      const project = projects.find((item) => item.id === task.projectId);
+      return { id: task.id, name: task.name, projectName: project?.name ?? "", avatarUrl: project?.avatarUrl, avatarColor: project?.avatarColor, waitingMs: (6.5 - i) * 86_400_000 };
+    });
+  });
+  return <ReadyNudge preview={tasks} />;
+}
 function Workspace(props: Props) {
   const { area, id, aba, taskId, local } = props;
   const [{ projects, tasks, key, nowIso }, setData] = useState(demoData);
@@ -60,6 +72,8 @@ function Workspace(props: Props) {
   }
   if (area === "tarefas")
     return (
+      <>
+      {props.nudge && <DemoNudge />}
       <TarefasView
         preview
         onPreviewTasks={save}
@@ -74,6 +88,7 @@ function Workspace(props: Props) {
         initialPreferences={defaultPreferences()}
         currentUserId={USUARIO.id}
       />
+      </>
     );
   const allPlans = read<Plan[]>("demo-plans-" + key, demoPlans(projects, nowIso));
   if (area === "planos")
