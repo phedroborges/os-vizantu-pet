@@ -140,6 +140,7 @@ export type McpAccess = {
   createPackage?(projectId: string, plan: string, input: McpPackageInput & { name: string; kind: "capture" | "creation" }): Promise<McpPackageResult>;
   updatePackage?(packageId: string, input: McpPackageInput): Promise<McpPackageResult>;
   deletePackage?(packageId: string): Promise<McpPackageResult>;
+  deletePlan?(planId: string): Promise<{ plan?: { title: string; projectId: string; projectName: string }; error?: string }>;
   commentTask?(taskId: string, text: string): Promise<{ ok: boolean; error?: string }>;
   deleteTask?(taskId: string): Promise<{ ok: boolean; removedName?: string; projectId?: string; projectName?: string; error?: string }>;
 };
@@ -428,6 +429,21 @@ export const MCP_TOOLS: McpToolSpec[] = [
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   },
   {
+    name: "apagar_plano",
+    title: "Apagar plano",
+    group: "escrita",
+    description: "Apaga um plano vazio de tráfego pago ou de campanha. Com conteúdo ou pacote dentro, o sistema recusa e diz o que ainda está lá. O plano orgânico do mês é criado pelo sistema e não pode ser apagado. Não tem como desfazer: confirme com a pessoa o cliente e o plano antes. Exige confirmar=true.",
+    roles: PLANNERS,
+    requiresWrite: true,
+    inputSchema: {
+      type: "object",
+      properties: { plano_id: text("ID do plano (retornado por listar_planos)."), confirmar: bool("Obrigatório enviar true.") },
+      required: ["plano_id", "confirmar"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  },
+  {
     name: "comentar_tarefa",
     title: "Comentar em tarefa",
     group: "escrita",
@@ -556,6 +572,7 @@ function toolEnabled(tool: McpToolSpec, access: McpAccess): boolean {
     case "criar_pacote": return Boolean(access.createPackage);
     case "editar_pacote": return Boolean(access.updatePackage);
     case "apagar_pacote": return Boolean(access.deletePackage);
+    case "apagar_plano": return Boolean(access.deletePlan);
     case "comentar_tarefa": return Boolean(access.commentTask);
     case "apagar_tarefa": return Boolean(access.deleteTask && role && (podePlanejar(role) || role === "agente"));
     default: return true;
@@ -585,7 +602,7 @@ function buildInstructions(access: McpAccess): string {
     "6. Senhas/credenciais de clientes nunca são expostas aqui e projetos inteiros nunca são apagados pelo MCP.",
     "7. Contratos, valores e financeiro não passam por aqui. Se pedirem, diga para abrir a tela Contratos ou Financeiro no Vizantu OS e nunca estime esses números.",
     `8. Cada parte do conteúdo vai no seu campo. ${CONTENT_FIELD_RULES.map((item) => `${item.field}: ${item.rule}`).join(" ")} ${PLAIN_TEXT_RULE} ${EASY_LANGUAGE_RULE} O sistema recusa roteiro com instrução de gravação, roteiro ou legenda com travessão, dois-pontos ou ponto e vírgula, e referência que não seja link.`,
-    "9. Pacotes: organize os conteúdos do plano com criar_pacote e editar_pacote. Antes, veja com listar_planos os que já existem, para não repetir.",
+    "9. Pacotes: organize os conteúdos do plano com criar_pacote e editar_pacote. Antes, veja com listar_planos os que já existem, para não repetir. Para apagar um plano use apagar_plano, que só aceita plano vazio. Nunca apague conteúdos só para esvaziar o plano sem a pessoa pedir.",
     "10. Demanda com status problema é descartada: não conta em total, progresso, atraso nem pendência.",
     `11. Tipo de peça (campo formato): a lista é fixa e cada demanda tem um só. ${PIECE_RULE} Anúncio não é tipo de peça: escolha o que ela é, por exemplo Reels ou Estático, e use o canal Meta.`,
   ];
@@ -991,6 +1008,16 @@ async function callTool(name: string, args: Record<string, unknown>, access: Mcp
     if (error || !pack) return { text: error || "Não foi possível apagar o pacote.", isError: true };
     await access.log("apagou", `Pacote ${pack.label}`, pack.projectId);
     return { text: `Pacote apagado: ${pack.label} (${pack.projectName}). ${pack.tasks.length ? `Continuam no plano, sem pacote: ${pack.tasks.join(", ")}.` : "Estava vazio."}` };
+  }
+
+  if (name === "apagar_plano") {
+    const planId = read("plano_id", 80);
+    if (!planId) return { text: "Informe o plano_id.", isError: true };
+    if (args.confirmar !== true) return { text: "Para apagar um plano, envie confirmar: true.", isError: true };
+    const { plan, error } = await access.deletePlan!(planId);
+    if (error || !plan) return { text: error || "Não foi possível apagar o plano.", isError: true };
+    await access.log("apagou", `Plano ${plan.title}`, plan.projectId);
+    return { text: `Plano apagado: ${plan.title} (${plan.projectName}). Estava vazio, nenhum conteúdo foi perdido.` };
   }
 
   if (name === "comentar_tarefa") {

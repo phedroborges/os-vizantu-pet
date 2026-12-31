@@ -81,6 +81,7 @@ function previewMcpAccess(memberId: string, canWrite: boolean, canSuggest: boole
     }),
     updateTask: async (input) => ({ error: `Prévia local: edição de ${input.taskId} simulada sem gravar no banco.` }),
     commentTask: async () => ({ ok: true }),
+    deletePlan: async () => ({ error: "Prévia local: nenhum plano foi apagado." }),
     deleteTask: async (taskId) => ({ ok: true, removedName: taskId }),
     suggest: async () => "",
     log: async () => {},

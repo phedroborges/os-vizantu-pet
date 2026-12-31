@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
-import { monthLabel, monthlyPlanFor, monthlyPlanTitle, trackLabel } from "@/lib/plan-month";
+import { isAutomaticPlan, monthLabel, monthlyPlanFor, monthlyPlanTitle, trackLabel } from "@/lib/plan-month";
 import type { Plan, PlanTrack, Project } from "@/lib/types";
 import { useConfirm } from "./confirm-dialog";
 import { InlineNotes } from "./project-controls";
@@ -41,8 +41,7 @@ export function PlanSettings({
   const changed = monthly
     ? period !== plan.periodMonth || track !== (plan.track || "organic")
     : title.trim() !== plan.title;
-  // O orgânico do mês nasce sozinho: excluir só faria ele voltar.
-  const removable = empty && (!monthly || plan.track === "paid");
+  const removable = empty && !isAutomaticPlan(plan);
 
   async function send(method: "PATCH" | "DELETE", body?: Partial<Plan>) {
     setBusy(true);

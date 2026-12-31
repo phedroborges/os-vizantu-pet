@@ -49,6 +49,11 @@ export function targetMonth(_task: { kind: string; dueDate?: string | null }, pl
   return plan ? null : month;
 }
 
+/** O orgânico do mês nasce sozinho: excluir só faria ele voltar. */
+export function isAutomaticPlan(plan: { periodMonth?: string | null; track?: string | null }): boolean {
+  return Boolean(plan.periodMonth) && plan.track !== "paid";
+}
+
 export function isPlanClosed(plan: { periodMonth?: string | null; status?: string }, month = currentMonthKey()): boolean {
   return plan.status === "archived" || plan.status === "completed" || Boolean(plan.periodMonth && plan.periodMonth < month);
 }

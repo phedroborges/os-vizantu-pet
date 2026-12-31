@@ -19,6 +19,8 @@ vi.mock("../src/lib/storage", () => {
     listPlans: async (id?: string) => plans().filter((plan) => !id || plan.projectId === id),
     getPlan: async (id: string) => plans().find((plan) => plan.id === id),
     listPlanCaptacoes: async (planId: string) => packs().filter((pack) => pack.planId === planId),
+    listPlanTasks: async (planId: string) => tasks().filter((item) => item.planId === planId),
+    deletePlan: async (id: string) => { db.calls.push(["apagou plano", id]); db.plans = plans().filter((plan) => plan.id !== id); return true; },
     planIdOfCaptacao: async (id: string) => packs().find((pack) => pack.id === id)?.planId,
     listTasks: async () => structuredClone(tasks()),
     getTask: async (id: string) => tasks().find((task) => task.id === id),
@@ -110,6 +112,48 @@ describe("pacotes pelo MCP", () => {
     const { text } = await run("listar_planos", { cliente: "caramelo" });
     expect(text).toContain(`[${PACK}] Carrosséis (criação): V2`);
     expect(text).toContain("0/2 entregas");
+  });
+});
+
+describe("apagar plano pelo MCP", () => {
+  const PAID = "00000000-0000-4000-8000-0000000000a1", ORGANIC = "00000000-0000-4000-8000-0000000000a2";
+  const remove = (plano_id: string, extra: Record<string, unknown> = {}, role?: Member["role"], canWrite?: boolean) => run("apagar_plano", { plano_id, confirmar: true, ...extra }, role, canWrite);
+  beforeEach(() => {
+    db.plans.push(
+      { id: PAID, projectId: "a", title: "Tráfego de janeiro", kind: "content", status: "active", periodMonth: "2099-01", track: "paid" },
+      { id: ORGANIC, projectId: "a", title: "Orgânico de janeiro", kind: "content", status: "active", periodMonth: "2099-01", track: "organic" },
+    );
+  });
+  const kept = () => { expect(db.calls).toEqual([]); expect(plans()).toHaveLength(4); };
+
+  it("apaga o plano vazio e diz qual foi", async () => {
+    const result = await remove(PAID);
+    expect(result).toMatchObject({ isError: false });
+    expect(result.text).toContain("Tráfego de janeiro (Casa Caramelo)");
+    expect(db.calls).toEqual([["apagou plano", PAID]]);
+  });
+  it("com conteúdo, mesmo descartado, ou com pacote, recusa e mostra o que tem dentro", async () => {
+    db.tasks.push(task("t7", "V7 · Descartado", { planId: PAID, status: "problema" }));
+    expect((await remove(PAID)).text).toContain("V7 (descartado) [t7]");
+    db.tasks = [];
+    db.packs.push({ id: "pk", planId: PAID, label: "Vazio", packageKind: "creation", sequenceOrder: 0 });
+    const result = await remove(PAID);
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain("pacotes: Vazio [pk]");
+    kept();
+  });
+  it("não apaga o orgânico do mês nem sem confirmar", async () => {
+    expect((await remove(ORGANIC)).text).toContain("não pode ser apagado");
+    expect((await remove(PAID, { confirmar: false })).isError).toBe(true);
+    expect((await remove("2099-01")).text).toContain("não encontrado");
+    kept();
+  });
+  it("só quem planeja, com escrita ligada e acesso ao cliente", async () => {
+    expect((await remove(PAID, {}, "diretor_criativo")).isError).toBe(true);
+    expect((await remove(PAID, {}, "dono", false)).isError).toBe(true);
+    db.scope = [];
+    expect((await remove(PAID, {}, "social_media")).text).toContain("não encontrado");
+    kept();
   });
 });
 

@@ -5,11 +5,12 @@ import { isOverdue, todayIso } from "../dates";
 import { referenceLinks } from "../content-fields";
 import { emptySections, parseDescription, patchDescription, serializeDescription } from "../description-sections";
 import { podeApagarTarefa, podePlanejar } from "../permissions";
-import { isPlanClosed } from "../plan-month";
+import { isAutomaticPlan, isPlanClosed } from "../plan-month";
 import {
   addComment,
   createPlanCaptacao,
   createTask,
+  deletePlan,
   deletePlanCaptacao,
   deleteTask,
   getMember,
@@ -23,6 +24,7 @@ import {
   listPlanCaptacoes,
   listPlanItemApprovals,
   listPlans,
+  listPlanTasks,
   listProjectProfiles,
   listProjects,
   listProjectSources,
@@ -537,6 +539,25 @@ export async function memberMcpAccess(member: Member, options: MemberMcpOptions)
       const [project, members, tasks] = await Promise.all([getProject(found.plan.projectId), listMembers(), planTasks(found.plan)]);
       if (!(await deletePlanCaptacao(packageId))) return { error: "Pacote não encontrado." };
       return { pack: { ...toPackage(found.pack, tasks, members), projectId: found.plan.projectId, projectName: project?.name ?? "Projeto", planTitle: found.plan.title } };
+    },
+    /** Mesma regra da tela: só plano vazio, porque apagar o plano leva os conteúdos junto. */
+    async deletePlan(planId) {
+      if (!options.canWrite) return { error: "Escrita desativada nesta conexão." };
+      if (!podePlanejar(member.role)) return { error: "Seu cargo não apaga planos." };
+      const plan = /^[0-9a-f-]{36}$/i.test(planId) ? await getPlan(planId) : undefined;
+      if (!plan || !podeAbrirProjeto(user, plan.projectId)) return { error: "Plano não encontrado. Veja os IDs com listar_planos." };
+      if (isAutomaticPlan(plan)) return { error: `${plan.title} é o plano orgânico do mês. O sistema cria esse plano sozinho, então ele não pode ser apagado.` };
+      // Conta tudo, até a descartada: ela também sumiria junto.
+      const [project, tasks, packages] = await Promise.all([getProject(plan.projectId), listPlanTasks(plan.id), listPlanCaptacoes(plan.id)]);
+      if (tasks.length || packages.length) {
+        const inside = [
+          tasks.length ? `conteúdos: ${tasks.map((task) => `${codeOf(task)}${isDiscarded(task) ? " (descartado)" : ""} [${task.id}]`).join(", ")}` : "",
+          packages.length ? `pacotes: ${packages.map((pack) => `${pack.label} [${pack.id}]`).join(", ")}` : "",
+        ].filter(Boolean).join(". Também há ");
+        return { error: `Nada foi apagado. ${plan.title} ainda tem ${inside}. Pergunte à pessoa se quer levar os conteúdos para outro plano (atualizar_tarefa) ou apagar um por um (apagar_tarefa). Pacote sai com apagar_pacote.` };
+      }
+      if (!(await deletePlan(plan.id))) return { error: "Plano não encontrado." };
+      return { plan: { title: plan.title, projectId: plan.projectId, projectName: project?.name ?? "Projeto" } };
     },
     async commentTask(taskId, text) {
       if (!options.canWrite) return { ok: false, error: "Escrita desativada nesta conexão." };
